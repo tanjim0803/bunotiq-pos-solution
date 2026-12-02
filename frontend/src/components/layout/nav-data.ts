@@ -14,11 +14,9 @@ import {
   FileChartColumn,
   FileOutput,
   FileText,
-  KeyRound,
   Landmark,
   LayoutDashboard,
   Layers,
-  LogIn,
   Package,
   PackageCheck,
   PieChart,
@@ -360,7 +358,7 @@ export const navItems: NavItem[] = [
   { label: "Help & Support", icon: CircleHelp, href: "/support" },
   {
     label: "Profile",
-    icon: User,
     href: "/profile",
+    icon: User,
   },
 ];
