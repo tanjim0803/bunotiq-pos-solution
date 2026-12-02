@@ -27,6 +27,13 @@ const crumbLabels = new Map<string, string>([
   ["/prescriptions", "All"],
   ["/prescriptions/details", "Details"],
   ["/prescriptions/history", "History"],
+  ["/reports/sales", "Sales"],
+  ["/reports/purchases", "Purchases"],
+  ["/reports/inventory", "Inventory"],
+  ["/reports/expiry", "Expiry Management"],
+  ["/reports/profit-loss", "Profit & Loss"],
+  ["/reports/tax", "Tax Reports"],
+  ["/reports/customers", "Customers"],
 ]);
 
 for (const item of navItems) {
