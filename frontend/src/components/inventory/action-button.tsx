@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 type ActionButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "outline" | "secondary";
+  variant?: "primary" | "outline" | "secondary" | "soft";
   size?: "md" | "sm";
 };
 
@@ -13,6 +13,7 @@ const variants = {
     "border-brand/35 bg-brand/[0.04] text-brand-strong hover:bg-brand/10",
   secondary:
     "border-line bg-panel-raised text-body hover:border-line-strong hover:bg-surface-hover hover:text-foreground",
+  soft: "border-brand/20 bg-brand/[0.06] text-body hover:bg-brand/10 hover:text-strong",
 } as const;
 
 const sizes = {

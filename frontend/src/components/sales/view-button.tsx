@@ -1,0 +1,23 @@
+import { Eye } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+type ViewButtonProps = {
+  label: string;
+  className?: string;
+};
+
+export function ViewButton({ label, className }: ViewButtonProps) {
+  return (
+    <button
+      type="button"
+      aria-label={`View ${label}`}
+      title={`View ${label}`}
+      className={cn(
+        "grid size-7 place-items-center rounded-md text-faint transition-colors hover:bg-surface-hover hover:text-foreground",
+        className
+      )}
+    >
+      <Eye className="size-4" strokeWidth={1.8} />
+    </button>
+  );
+}

@@ -17,11 +17,22 @@ type TopbarProps = {
 };
 
 const navLabels = new Map<string, string>();
+const groupLabels = new Map<string, string>();
+const crumbLabels = new Map<string, string>([
+  ["/sales", "All"],
+  ["/sales/returns", "Returns"],
+]);
 
 for (const item of navItems) {
   if (item.href) navLabels.set(item.href, item.label);
   for (const child of item.children ?? []) {
     navLabels.set(child.href, child.label);
+  }
+
+  const firstChild = item.children?.[0];
+  if (firstChild) {
+    const segment = firstChild.href.split("/").filter(Boolean)[0];
+    if (segment) groupLabels.set(segment, item.label);
   }
 }
 
@@ -35,16 +46,24 @@ function toLabel(segment: string) {
 export function Topbar({ onMenuClick }: TopbarProps) {
   const pathname = usePathname();
   const segments = pathname.split("/").filter(Boolean);
-  const crumbs = [
+  const crumbs: { label: string; href: string }[] = [
     { label: "Home", href: "/" },
-    ...segments.map((segment, index) => {
-      const href = `/${segments.slice(0, index + 1).join("/")}`;
-      return {
-        label: navLabels.get(href) ?? toLabel(segment),
-        href,
-      };
-    }),
   ];
+
+  segments.forEach((segment, index) => {
+    const href = `/${segments.slice(0, index + 1).join("/")}`;
+    const label =
+      crumbLabels.get(href) ?? navLabels.get(href) ?? toLabel(segment);
+    const group = index === 0 ? groupLabels.get(segment) : undefined;
+
+    if (group && group !== label) {
+      crumbs.push({ label: group, href });
+      if (segments.length === 1) crumbs.push({ label, href });
+      return;
+    }
+
+    crumbs.push({ label, href });
+  });
 
   return (
     <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-2 border-b border-sidebar-border bg-background/90 px-4 backdrop-blur-xl sm:gap-3 sm:px-6">
