@@ -4,13 +4,10 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock,
-  Download,
   Pill,
-  Printer,
   Stethoscope,
   UserRound,
 } from "lucide-react";
-import { ActionButton } from "@/components/inventory/action-button";
 import {
   StatusBadge,
   type StatusTone,
@@ -20,6 +17,7 @@ import {
   InfoField,
   SummaryRow,
 } from "@/components/prescriptions/detail-card";
+import { PrescriptionActions } from "@/components/prescriptions/prescription-actions";
 import { formatCurrency } from "@/lib/format";
 
 type MedicineStatus = "Dispensed" | "Pending";
@@ -71,6 +69,9 @@ const dispensedCount = medicines.filter(
 ).length;
 const pendingCount = medicines.filter((item) => item.status === "Pending").length;
 const totalAmount = medicines.reduce((sum, item) => sum + item.price, 0);
+const pendingMedicines = medicines
+  .filter((item) => item.status === "Pending")
+  .map((item) => ({ name: item.name, qty: item.qty }));
 
 function MedicineStatusBadge({ status }: { status: MedicineStatus }) {
   const Icon = status === "Dispensed" ? CheckCircle2 : Clock;
@@ -104,20 +105,10 @@ export default function PrescriptionDetailsPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <ActionButton variant="outline">
-            <Download className="size-4" strokeWidth={1.9} />
-            Download
-          </ActionButton>
-          <ActionButton variant="secondary">
-            <Printer className="size-4" strokeWidth={1.9} />
-            Print
-          </ActionButton>
-          <ActionButton variant="primary">
-            <Pill className="size-4" strokeWidth={2} />
-            Dispense
-          </ActionButton>
-        </div>
+        <PrescriptionActions
+          rx="RX-2024-001"
+          medicines={pendingMedicines}
+        />
       </header>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">

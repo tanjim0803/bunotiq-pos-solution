@@ -16,6 +16,7 @@ import {
   StaffAvatar,
   type StaffAvatarTone,
 } from "@/components/staff/staff-avatar";
+import { AddMemberModal } from "@/components/staff/add-member-modal";
 
 type StaffRole = "Pharmacist" | "Cashier" | "Manager" | "Inventory Clerk";
 
@@ -175,6 +176,7 @@ const inactiveCount = staff.length - activeCount;
 export default function StaffMembersPage() {
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("all");
+  const [addOpen, setAddOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -204,7 +206,7 @@ export default function StaffMembersPage() {
               <Download className="size-4" strokeWidth={1.9} />
               Export
             </ActionButton>
-            <ActionButton variant="primary">
+            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
               Add Member
             </ActionButton>
@@ -241,6 +243,8 @@ export default function StaffMembersPage() {
         minWidth="min-w-[900px]"
         emptyMessage="No staff members match your search."
       />
+
+      <AddMemberModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }

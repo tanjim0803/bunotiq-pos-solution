@@ -14,6 +14,7 @@ import { RowMenu } from "@/components/inventory/row-menu";
 import { SummaryCard } from "@/components/inventory/summary-card";
 import { Pagination } from "@/components/inventory/pagination";
 import { MethodCell } from "@/components/finance/method-cell";
+import { RecordPaymentModal } from "@/components/finance/record-payment-modal";
 import { formatCurrency } from "@/lib/format";
 
 type PaymentStatus = "Completed" | "Pending" | "Partial";
@@ -175,6 +176,7 @@ export default function PaymentsPage() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
+  const [addOpen, setAddOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -223,7 +225,7 @@ export default function PaymentsPage() {
               <Download className="size-4" strokeWidth={1.9} />
               Export
             </ActionButton>
-            <ActionButton variant="primary">
+            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
               Record Payment
             </ActionButton>
@@ -290,6 +292,8 @@ export default function PaymentsPage() {
           />
         }
       />
+
+      <RecordPaymentModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }

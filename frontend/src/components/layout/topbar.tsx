@@ -1,15 +1,10 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import {
-  Bell,
-  ChevronDown,
-  ChevronRight,
-  Menu,
-  Search,
-} from "lucide-react";
-import { Avatar } from "@/components/ui/avatar";
+import { ChevronRight, Menu, Search } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { NotificationsMenu } from "@/components/layout/notifications-menu";
+import { ProfileMenu } from "@/components/layout/profile-menu";
 import { navItems } from "@/components/layout/nav-data";
 
 type TopbarProps = {
@@ -133,36 +128,11 @@ export function Topbar({ onMenuClick }: TopbarProps) {
 
         <ThemeToggle />
 
-        <button
-          type="button"
-          className="relative grid size-9 place-items-center rounded-lg text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
-          aria-label="Notifications"
-        >
-          <Bell className="size-[18px]" strokeWidth={1.8} />
-          <span className="absolute top-2 right-2 size-1.5 rounded-full bg-brand-strong ring-2 ring-background" />
-        </button>
+        <NotificationsMenu />
 
         <span className="mx-1 hidden h-6 w-px bg-line sm:block" />
 
-        <button
-          type="button"
-          className="flex items-center gap-2.5 rounded-lg py-1 pr-1.5 pl-1 transition-colors hover:bg-surface-hover"
-          aria-label="Open profile menu"
-        >
-          <Avatar name="Sarah Mitchell" className="size-8" />
-          <span className="hidden text-left leading-tight xl:block">
-            <span className="block text-[13px] font-medium text-foreground">
-              Sarah Mitchell
-            </span>
-            <span className="block text-[11px] text-muted-foreground">
-              Owner
-            </span>
-          </span>
-          <ChevronDown
-            className="hidden size-3.5 text-faint xl:block"
-            strokeWidth={2}
-          />
-        </button>
+        <ProfileMenu />
       </div>
     </header>
   );

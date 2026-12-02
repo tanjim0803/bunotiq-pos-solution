@@ -20,6 +20,7 @@ import { ActionButton } from "@/components/inventory/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import { IconTile, type IconTone } from "@/components/inventory/icon-tile";
 import { RowMenu } from "@/components/inventory/row-menu";
+import { AddCategoryModal } from "@/components/inventory/add-category-modal";
 
 type Category = {
   name: string;
@@ -104,6 +105,7 @@ const categories: Category[] = [
 
 export default function CategoriesPage() {
   const [query, setQuery] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -122,7 +124,7 @@ export default function CategoriesPage() {
         title="Categories"
         description={`Organize medicines into categories (${categories.length} categories)`}
         actions={
-          <ActionButton variant="primary">
+          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
             Add Category
           </ActionButton>
@@ -169,6 +171,8 @@ export default function CategoriesPage() {
           ))}
         </div>
       )}
+
+      <AddCategoryModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }

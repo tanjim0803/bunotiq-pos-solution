@@ -26,6 +26,7 @@ import {
 } from "@/components/inventory/status-badge";
 import { RowMenu } from "@/components/inventory/row-menu";
 import { Pagination } from "@/components/inventory/pagination";
+import { NewAdjustmentModal } from "@/components/inventory/new-adjustment-modal";
 import { cn } from "@/lib/utils";
 
 type AdjustmentType = "Addition" | "Subtraction" | "Expiry" | "Damage";
@@ -259,6 +260,7 @@ export default function StockAdjustmentsPage() {
   const [query, setQuery] = useState("");
   const [type, setType] = useState("all");
   const [cardFilter, setCardFilter] = useState<"all" | AdjustmentType>("all");
+  const [addOpen, setAddOpen] = useState(false);
   const [page, setPage] = useState(1);
 
   const filtered = useMemo(() => {
@@ -299,7 +301,7 @@ export default function StockAdjustmentsPage() {
               <Download className="size-4" strokeWidth={1.9} />
               Export
             </ActionButton>
-            <ActionButton variant="primary">
+            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
               New Adjustment
             </ActionButton>
@@ -359,6 +361,8 @@ export default function StockAdjustmentsPage() {
           />
         }
       />
+
+      <NewAdjustmentModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }

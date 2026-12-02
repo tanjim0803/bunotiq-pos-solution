@@ -11,6 +11,7 @@ import {
 } from "@/components/inventory/data-table";
 import { StatusBadge, type StatusTone } from "@/components/inventory/status-badge";
 import { ViewButton } from "@/components/sales/view-button";
+import { CreateQuotationModal } from "@/components/sales/create-quotation-modal";
 import { formatCurrency } from "@/lib/format";
 
 type QuoteStatus = "Pending" | "Accepted" | "Expired";
@@ -146,6 +147,7 @@ const columns: TableColumn<Quotation>[] = [
 
 export default function QuotationsPage() {
   const [query, setQuery] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -164,7 +166,7 @@ export default function QuotationsPage() {
         title="Quotations"
         description="Create and manage price quotations"
         actions={
-          <ActionButton variant="primary">
+          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
             New Quotation
           </ActionButton>
@@ -186,6 +188,8 @@ export default function QuotationsPage() {
         minWidth="min-w-[1080px]"
         emptyMessage="No quotations match your search."
       />
+
+      <CreateQuotationModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
 import { StatusBadge, type StatusTone } from "@/components/inventory/status-badge";
 import { RowMenu } from "@/components/inventory/row-menu";
 import { Pagination } from "@/components/inventory/pagination";
+import { CreatePurchaseOrderModal } from "@/components/purchases/create-purchase-order-modal";
 import { formatCurrency } from "@/lib/format";
 
 type OrderStatus =
@@ -175,6 +176,7 @@ export default function PurchaseOrdersPage() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
+  const [addOpen, setAddOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -209,7 +211,7 @@ export default function PurchaseOrdersPage() {
               <Download className="size-4" strokeWidth={1.9} />
               Export
             </ActionButton>
-            <ActionButton variant="primary">
+            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
               New Order
             </ActionButton>
@@ -253,6 +255,11 @@ export default function PurchaseOrdersPage() {
             onPageChange={setPage}
           />
         }
+      />
+
+      <CreatePurchaseOrderModal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
       />
     </div>
   );

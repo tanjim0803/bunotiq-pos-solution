@@ -18,6 +18,7 @@ import { IconTile, type IconTone } from "@/components/inventory/icon-tile";
 import { StatusBadge } from "@/components/inventory/status-badge";
 import { RowMenu } from "@/components/inventory/row-menu";
 import { Pagination } from "@/components/inventory/pagination";
+import { AddMedicineModal } from "@/components/inventory/add-medicine-modal";
 import { cn } from "@/lib/utils";
 
 type Medicine = {
@@ -337,6 +338,7 @@ export default function MedicinesPage() {
   const [status, setStatus] = useState("all");
   const [category, setCategory] = useState("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [page, setPage] = useState(1);
 
   const filtered = useMemo(() => {
@@ -375,7 +377,7 @@ export default function MedicinesPage() {
         title="Medicines"
         description={`Manage your medicine inventory (${medicines.length} products)`}
         actions={
-          <ActionButton variant="primary">
+          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
             Add Medicine
           </ActionButton>
@@ -457,6 +459,8 @@ export default function MedicinesPage() {
           />
         }
       />
+
+      <AddMedicineModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }

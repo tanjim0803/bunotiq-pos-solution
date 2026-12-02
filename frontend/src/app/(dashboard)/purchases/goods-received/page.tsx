@@ -13,6 +13,7 @@ import { StatusBadge, type StatusTone } from "@/components/inventory/status-badg
 import { Pagination } from "@/components/inventory/pagination";
 import { ViewButton } from "@/components/sales/view-button";
 import { IconStatCard } from "@/components/purchases/icon-stat-card";
+import { CreateGrnModal } from "@/components/purchases/create-grn-modal";
 import { formatCurrency } from "@/lib/format";
 
 type ReceiptStatus = "Complete" | "Partial" | "Pending";
@@ -191,6 +192,7 @@ export default function GoodsReceivedPage() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
+  const [addOpen, setAddOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -253,7 +255,7 @@ export default function GoodsReceivedPage() {
               <Download className="size-4" strokeWidth={1.9} />
               Export
             </ActionButton>
-            <ActionButton variant="primary">
+            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
               New GRN
             </ActionButton>
@@ -315,6 +317,8 @@ export default function GoodsReceivedPage() {
           />
         }
       />
+
+      <CreateGrnModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }

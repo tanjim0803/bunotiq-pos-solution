@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/inventory/page-header";
 import { ActionButton } from "@/components/inventory/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import { RoleCard, type Role } from "@/components/staff/role-card";
+import { AddRoleModal } from "@/components/staff/add-role-modal";
 
 const roles: Role[] = [
   {
@@ -64,6 +65,7 @@ const roles: Role[] = [
 
 export default function RolesPage() {
   const [query, setQuery] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -83,7 +85,7 @@ export default function RolesPage() {
         title="Roles & Permissions"
         description={`Manage user roles and access levels (${roles.length} roles)`}
         actions={
-          <ActionButton variant="primary">
+          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
             Add Role
           </ActionButton>
@@ -109,6 +111,8 @@ export default function RolesPage() {
           ))}
         </div>
       )}
+
+      <AddRoleModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }

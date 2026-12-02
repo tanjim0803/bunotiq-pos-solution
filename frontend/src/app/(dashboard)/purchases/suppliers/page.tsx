@@ -9,6 +9,7 @@ import {
   SupplierCard,
   type Supplier,
 } from "@/components/purchases/supplier-card";
+import { AddSupplierModal } from "@/components/purchases/add-supplier-modal";
 
 const suppliers: Supplier[] = [
   {
@@ -63,6 +64,7 @@ const suppliers: Supplier[] = [
 
 export default function SuppliersPage() {
   const [query, setQuery] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -83,7 +85,7 @@ export default function SuppliersPage() {
         title="Suppliers"
         description={`Manage supplier directory (${suppliers.length} suppliers)`}
         actions={
-          <ActionButton variant="primary">
+          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
             Add Supplier
           </ActionButton>
@@ -109,6 +111,8 @@ export default function SuppliersPage() {
           ))}
         </div>
       )}
+
+      <AddSupplierModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }

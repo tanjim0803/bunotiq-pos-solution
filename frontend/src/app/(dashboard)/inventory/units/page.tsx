@@ -18,6 +18,7 @@ import { ActionButton } from "@/components/inventory/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import { IconTile } from "@/components/inventory/icon-tile";
 import { RowMenu } from "@/components/inventory/row-menu";
+import { AddUnitModal } from "@/components/inventory/add-unit-modal";
 
 type Unit = {
   name: string;
@@ -88,6 +89,7 @@ const units: Unit[] = [
 
 export default function UnitsPage() {
   const [query, setQuery] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -107,7 +109,7 @@ export default function UnitsPage() {
         title="Units"
         description={`Manage measurement units (${units.length} units)`}
         actions={
-          <ActionButton variant="primary">
+          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
             Add Unit
           </ActionButton>
@@ -157,6 +159,8 @@ export default function UnitsPage() {
           ))}
         </div>
       )}
+
+      <AddUnitModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }

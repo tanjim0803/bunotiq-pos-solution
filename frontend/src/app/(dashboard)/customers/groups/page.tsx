@@ -10,6 +10,7 @@ import {
   CustomerGroupCard,
   type CustomerGroup,
 } from "@/components/customers/customer-group-card";
+import { AddGroupModal } from "@/components/customers/add-group-modal";
 
 const groups: CustomerGroup[] = [
   {
@@ -75,6 +76,7 @@ const averageDiscount = Math.round(
 
 export default function CustomerGroupsPage() {
   const [query, setQuery] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -93,7 +95,7 @@ export default function CustomerGroupsPage() {
         title="Customer Groups"
         description={`Organize customers into groups with special benefits (${groups.length} groups)`}
         actions={
-          <ActionButton variant="primary">
+          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
             Add Group
           </ActionButton>
@@ -125,6 +127,8 @@ export default function CustomerGroupsPage() {
           ))}
         </div>
       )}
+
+      <AddGroupModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
 import { StatusBadge, type StatusTone } from "@/components/inventory/status-badge";
 import { RowMenu } from "@/components/inventory/row-menu";
 import { CustomerAvatar } from "@/components/customers/customer-avatar";
+import { AddCustomerModal } from "@/components/customers/add-customer-modal";
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -186,6 +187,7 @@ const columns: TableColumn<Customer>[] = [
 
 export default function CustomersPage() {
   const [query, setQuery] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -206,7 +208,7 @@ export default function CustomersPage() {
         title="Customers"
         description={`Manage your customer directory (${customers.length} customers)`}
         actions={
-          <ActionButton variant="primary">
+          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
             Add Customer
           </ActionButton>
@@ -228,6 +230,8 @@ export default function CustomersPage() {
         minWidth="min-w-[920px]"
         emptyMessage="No customers match your search."
       />
+
+      <AddCustomerModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }

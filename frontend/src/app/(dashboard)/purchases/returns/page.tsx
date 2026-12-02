@@ -13,6 +13,7 @@ import { StatusBadge, type StatusTone } from "@/components/inventory/status-badg
 import { RowMenu } from "@/components/inventory/row-menu";
 import { SummaryCard } from "@/components/inventory/summary-card";
 import { Pagination } from "@/components/inventory/pagination";
+import { CreateReturnModal } from "@/components/purchases/create-return-modal";
 import { formatCurrency } from "@/lib/format";
 
 type ReturnStatus = "Approved" | "Pending" | "Rejected" | "Completed";
@@ -170,6 +171,7 @@ export default function PurchaseReturnsPage() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
+  const [addOpen, setAddOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -212,7 +214,7 @@ export default function PurchaseReturnsPage() {
               <Download className="size-4" strokeWidth={1.9} />
               Export
             </ActionButton>
-            <ActionButton variant="primary">
+            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
               New Return
             </ActionButton>
@@ -273,6 +275,8 @@ export default function PurchaseReturnsPage() {
           />
         }
       />
+
+      <CreateReturnModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }

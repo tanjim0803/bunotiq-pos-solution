@@ -15,6 +15,7 @@ import {
 } from "@/components/inventory/status-badge";
 import { RowMenu } from "@/components/inventory/row-menu";
 import { Pagination } from "@/components/inventory/pagination";
+import { NewTransferModal } from "@/components/inventory/new-transfer-modal";
 
 type TransferStatus = "Completed" | "In Transit" | "Pending" | "Cancelled";
 
@@ -180,6 +181,7 @@ const columns: TableColumn<Transfer>[] = [
 export default function StockTransfersPage() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
+  const [addOpen, setAddOpen] = useState(false);
   const [page, setPage] = useState(1);
 
   const filtered = useMemo(() => {
@@ -220,7 +222,7 @@ export default function StockTransfersPage() {
               <Download className="size-4" strokeWidth={1.9} />
               Export
             </ActionButton>
-            <ActionButton variant="primary">
+            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
               New Transfer
             </ActionButton>
@@ -262,6 +264,8 @@ export default function StockTransfersPage() {
           />
         }
       />
+
+      <NewTransferModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }

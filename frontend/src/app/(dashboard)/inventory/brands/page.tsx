@@ -12,6 +12,7 @@ import {
 import { iconTones, type IconTone } from "@/components/inventory/icon-tile";
 import { StatusBadge } from "@/components/inventory/status-badge";
 import { RowMenu } from "@/components/inventory/row-menu";
+import { AddBrandModal } from "@/components/inventory/add-brand-modal";
 import { cn } from "@/lib/utils";
 
 type Brand = {
@@ -111,6 +112,7 @@ const columns: TableColumn<Brand>[] = [
 
 export default function BrandsPage() {
   const [query, setQuery] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -129,7 +131,7 @@ export default function BrandsPage() {
         title="Brands"
         description={`Manage medicine brands (${brands.length} brands)`}
         actions={
-          <ActionButton variant="primary">
+          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
             Add Brand
           </ActionButton>
@@ -151,6 +153,8 @@ export default function BrandsPage() {
         minWidth="min-w-[780px]"
         emptyMessage="No brands match your search."
       />
+
+      <AddBrandModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }

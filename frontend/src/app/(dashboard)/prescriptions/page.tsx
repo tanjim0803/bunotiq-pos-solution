@@ -13,6 +13,7 @@ import { StatusBadge, type StatusTone } from "@/components/inventory/status-badg
 import { RowMenu } from "@/components/inventory/row-menu";
 import { SummaryCard } from "@/components/inventory/summary-card";
 import { Pagination } from "@/components/inventory/pagination";
+import { AddPrescriptionModal } from "@/components/prescriptions/add-prescription-modal";
 
 type PrescriptionStatus = "Active" | "Expired";
 
@@ -208,6 +209,7 @@ export default function AllPrescriptionsPage() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
+  const [addOpen, setAddOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -259,7 +261,7 @@ export default function AllPrescriptionsPage() {
               <Download className="size-4" strokeWidth={1.9} />
               Export
             </ActionButton>
-            <ActionButton variant="primary">
+            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
               New Prescription
             </ActionButton>
@@ -326,6 +328,8 @@ export default function AllPrescriptionsPage() {
           />
         }
       />
+
+      <AddPrescriptionModal open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }
