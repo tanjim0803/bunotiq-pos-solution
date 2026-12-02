@@ -19,9 +19,9 @@ export function CreateQuotationModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Create New Quotation"
+      title="Create quotation"
       size="md"
-      submitLabel="Create Quotation"
+      submitLabel="Create quotation"
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Customer Name" placeholder="Enter customer name" />

@@ -19,7 +19,7 @@ type NewTransferModalProps = {
 
 export function NewTransferModal({ open, onClose }: NewTransferModalProps) {
   return (
-    <Modal open={open} onClose={onClose} title="New Transfer" size="sm">
+    <Modal open={open} onClose={onClose} title="New transfer" size="sm">
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Medicine Name" placeholder="Medicine name" />
         <TextField label="Batch Number" placeholder="Batch number" />

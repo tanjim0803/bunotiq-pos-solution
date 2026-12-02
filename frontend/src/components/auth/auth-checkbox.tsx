@@ -23,11 +23,11 @@ export function AuthCheckbox({
   return (
     <label
       className={cn(
-        "flex cursor-pointer items-start gap-2.5 text-[13px] leading-5 text-[#5f6b6b] select-none",
+        "flex cursor-pointer items-start gap-2.5 text-[12.5px] leading-5 text-body select-none",
         className
       )}
     >
-      <span className="relative mt-px grid size-[18px] shrink-0 place-items-center rounded-[5px] border border-[#cfd8d8] bg-white transition-colors has-[:checked]:border-[#c9f15a] has-[:checked]:bg-[#c9f15a]">
+      <span className="relative mt-px grid size-[18px] shrink-0 place-items-center rounded-sm border border-line-strong bg-panel transition-colors has-[:checked]:border-primary has-[:checked]:bg-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/40 has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background">
         <input
           id={id}
           name={name}
@@ -38,7 +38,7 @@ export function AuthCheckbox({
         />
         <Check
           aria-hidden
-          className="pointer-events-none size-3 text-[#15200c] opacity-0 peer-checked:opacity-100"
+          className="pointer-events-none size-3 text-primary-foreground opacity-0 peer-checked:opacity-100"
           strokeWidth={3.2}
         />
       </span>

@@ -10,7 +10,7 @@ type AddSupplierModalProps = {
 
 export function AddSupplierModal({ open, onClose }: AddSupplierModalProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Add Supplier" size="md">
+    <Modal open={open} onClose={onClose} title="Add supplier" size="md">
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Supplier Name" placeholder="Enter supplier name" />
         <TextField label="Company" placeholder="Enter company name" />

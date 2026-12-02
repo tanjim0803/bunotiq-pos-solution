@@ -9,7 +9,7 @@ import {
 import { SettingToggle } from "@/components/settings/setting-toggle";
 
 export const metadata: Metadata = {
-  title: "Invoice Settings — BunotiQ",
+  title: "Invoice Settings",
 };
 
 const paperSizes = [

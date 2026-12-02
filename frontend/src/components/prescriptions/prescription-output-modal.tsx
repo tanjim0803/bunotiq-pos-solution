@@ -28,11 +28,11 @@ function StyleOption({
     <button
       type="button"
       onClick={onClick}
-      className="group flex w-full items-start gap-3.5 rounded-xl border border-line bg-panel px-4 py-3.5 text-left transition-colors hover:border-brand-strong/45 hover:bg-surface-hover focus-visible:border-brand-strong/60 focus-visible:ring-2 focus-visible:ring-brand/20 focus-visible:outline-none"
+      className="group flex w-full items-start gap-3.5 rounded-lg border border-line bg-panel px-4 py-3.5 text-left transition-colors hover:border-brand-strong/45 hover:bg-surface-hover focus-visible:border-brand-strong/60 focus-visible:ring-2 focus-visible:ring-brand/20 focus-visible:outline-none"
     >
       <span
         className={cn(
-          "grid size-12 shrink-0 place-items-center rounded-lg",
+          "grid size-12 shrink-0 place-items-center rounded-md",
           accent === "modern" ? "bg-brand" : "bg-brand-soft"
         )}
       >

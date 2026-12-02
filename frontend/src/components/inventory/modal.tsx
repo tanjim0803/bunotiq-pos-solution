@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ActionButton } from "@/components/inventory/action-button";
+import { ActionButton } from "@/components/ui/action-button";
 
 const emptySubscribe = () => () => {};
 
@@ -17,6 +17,15 @@ function useIsClient() {
     () => false
   );
 }
+
+const focusableSelector = [
+  "a[href]",
+  "button:not([disabled])",
+  "textarea:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(",");
 
 type ModalProps = {
   open: boolean;
@@ -60,23 +69,77 @@ export function Modal({
   className,
 }: ModalProps) {
   const mounted = useIsClient();
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
 
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-
-    document.addEventListener("keydown", handleKeyDown);
+    const previouslyFocused = document.activeElement as HTMLElement | null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
+    const focusTimer = window.setTimeout(() => {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const target =
+        dialog.querySelector<HTMLElement>("[data-autofocus]") ??
+        dialog.querySelector<HTMLElement>(focusableSelector) ??
+        dialog;
+      target.focus();
+    }, 0);
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(focusableSelector)
+      ).filter((element) => element.offsetParent !== null);
+
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (
+        event.shiftKey &&
+        (document.activeElement === first || document.activeElement === dialog)
+      ) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+
     return () => {
+      window.clearTimeout(focusTimer);
       document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = previousOverflow;
+      previouslyFocused?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!mounted || !open) return null;
 
@@ -87,26 +150,32 @@ export function Modal({
         tabIndex={-1}
         aria-label="Close dialog"
         onClick={onClose}
-        className="fixed inset-0 cursor-default bg-black/60 backdrop-blur-sm"
+        className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
       />
 
       <div
         className="relative flex min-h-full items-center justify-center p-4 sm:p-6"
-        onClick={onClose}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) onClose();
+        }}
       >
         <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label={title}
-          onClick={(event) => event.stopPropagation()}
+          aria-labelledby={titleId}
+          tabIndex={-1}
           className={cn(
-            "animate-in fade-in zoom-in-95 relative z-10 w-full overflow-hidden rounded-2xl border border-line bg-panel shadow-[0_30px_90px_-20px_rgba(0,0,0,0.75)] duration-200",
+            "relative z-10 w-full overflow-hidden rounded-lg border border-line bg-panel shadow-modal outline-none motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 motion-safe:duration-150",
             sizes[size],
             className
           )}
         >
-          <div className="flex items-center justify-between gap-3 px-5 pt-5 sm:px-6">
-            <h2 className="flex items-center gap-2 text-[17px] leading-tight font-semibold tracking-tight text-strong">
+          <div className="flex items-center justify-between gap-3 border-b border-line-soft px-5 py-4 sm:px-6">
+            <h2
+              id={titleId}
+              className="flex items-center gap-2 text-[16px] leading-tight font-semibold tracking-tight text-strong"
+            >
               {titleIcon ? (
                 <span className="text-brand-strong">{titleIcon}</span>
               ) : null}
@@ -116,7 +185,7 @@ export function Modal({
               type="button"
               onClick={onClose}
               aria-label="Close dialog"
-              className="grid size-8 place-items-center rounded-md text-faint transition-colors hover:bg-surface-hover hover:text-foreground"
+              className="grid size-8 place-items-center rounded-sm text-faint transition-colors hover:bg-surface-hover hover:text-foreground"
             >
               <X className="size-4" strokeWidth={2} />
             </button>
@@ -128,7 +197,7 @@ export function Modal({
               onSubmit?.();
               onClose();
             }}
-            className="px-5 pt-3 pb-5 sm:px-6"
+            className="px-5 pt-4 pb-5 sm:px-6"
           >
             <div className="space-y-4">{children}</div>
 

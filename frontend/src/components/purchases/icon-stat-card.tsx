@@ -40,7 +40,7 @@ export function IconStatCard({
     <>
       <span
         className={cn(
-          "grid size-11 shrink-0 place-items-center rounded-[11px]",
+          "grid size-11 shrink-0 place-items-center rounded-md",
           tileTones[tone]
         )}
       >
@@ -63,7 +63,7 @@ export function IconStatCard({
   );
 
   const classes = cn(
-    "dash-in flex w-full items-center gap-3.5 rounded-xl border p-4 text-left transition-colors outline-none",
+    "flex w-full items-center gap-3.5 rounded-lg border p-4 text-left transition-colors outline-none",
     active
       ? "border-brand/45 bg-brand/[0.06] ring-1 ring-brand/15"
       : "border-line bg-panel hover:border-line-strong hover:bg-panel-raised",

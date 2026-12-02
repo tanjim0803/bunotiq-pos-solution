@@ -12,8 +12,8 @@ import {
   TrendingDown,
   type LucideIcon,
 } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -118,11 +118,11 @@ const entries: Entry[] = [
 ];
 
 const typeConfig: Record<EntryType, { icon: LucideIcon; className: string }> = {
-  Opening: { icon: DollarSign, className: "bg-[#eff6ff] text-[#2563eb]" },
-  Sale: { icon: ShoppingCart, className: "bg-[#ecfdf5] text-[#16a34a]" },
-  Payment: { icon: Banknote, className: "bg-[#ecfdf5] text-[#16a34a]" },
-  Expense: { icon: TrendingDown, className: "bg-[#fff1f2] text-[#e11d48]" },
-  Withdrawal: { icon: ArrowDownRight, className: "bg-[#fff1f2] text-[#e11d48]" },
+  Opening: { icon: DollarSign, className: "bg-info/12 text-info" },
+  Sale: { icon: ShoppingCart, className: "bg-positive/12 text-positive" },
+  Payment: { icon: Banknote, className: "bg-positive/12 text-positive" },
+  Expense: { icon: TrendingDown, className: "bg-negative/12 text-negative" },
+  Withdrawal: { icon: ArrowDownRight, className: "bg-negative/12 text-negative" },
 };
 
 function TypeCell({ type }: { type: EntryType }) {
@@ -132,7 +132,7 @@ function TypeCell({ type }: { type: EntryType }) {
     <span className="flex items-center gap-2.5 whitespace-nowrap">
       <span
         className={cn(
-          "grid size-6 shrink-0 place-items-center rounded-full ring-1 ring-black/[0.04] ring-inset",
+          "grid size-7 shrink-0 place-items-center rounded-sm",
           className
         )}
       >
@@ -226,7 +226,7 @@ export default function CashRegisterPage() {
     <div className="space-y-5">
       <PageHeader
         title="Cash Register"
-        description="Manage cash register sessions and transactions"
+        description="Opening floats, cash movement and the day's close."
         actions={
           <>
             <ActionButton variant="outline">
@@ -242,7 +242,7 @@ export default function CashRegisterPage() {
       />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="dash-in rounded-xl border border-line bg-panel p-4">
+        <div className="rounded-lg border border-line bg-panel p-4">
           <p className="text-[12.5px] font-medium text-subtle">
             Opening Balance
           </p>
@@ -251,7 +251,7 @@ export default function CashRegisterPage() {
           </p>
         </div>
 
-        <div className="dash-in rounded-xl border border-line bg-panel p-4">
+        <div className="rounded-lg border border-line bg-panel p-4">
           <p className="text-[12.5px] font-medium text-subtle">
             Current Balance
           </p>
@@ -260,7 +260,7 @@ export default function CashRegisterPage() {
           </p>
         </div>
 
-        <div className="dash-in rounded-xl border border-line bg-panel p-4">
+        <div className="rounded-lg border border-line bg-panel p-4">
           <p className="text-[12.5px] font-medium text-subtle">Status</p>
           <p className="mt-3.5 flex items-center gap-2 text-[20px] leading-none font-semibold tracking-tight text-positive">
             <span className="size-2.5 rounded-full bg-positive" />
@@ -268,7 +268,7 @@ export default function CashRegisterPage() {
           </p>
         </div>
 
-        <div className="dash-in rounded-xl border border-line bg-panel p-4">
+        <div className="rounded-lg border border-line bg-panel p-4">
           <p className="text-[12.5px] font-medium text-subtle">Opened By</p>
           <p className="mt-2.5 text-[15px] leading-none font-semibold text-strong">
             Sarah Wilson

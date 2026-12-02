@@ -14,7 +14,7 @@ type AddBrandModalProps = {
 
 export function AddBrandModal({ open, onClose }: AddBrandModalProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Add Brand" size="sm">
+    <Modal open={open} onClose={onClose} title="Add brand" size="sm">
       <ImageUploadField
         label="Brand Logo"
         description="Upload brand logo (PNG, JPG, SVG)"

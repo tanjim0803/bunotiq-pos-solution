@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Download, Eye, FileText, Printer } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import { IconTile } from "@/components/inventory/icon-tile";
 import { StatusBadge, type StatusTone } from "@/components/inventory/status-badge";
@@ -111,11 +111,11 @@ export default function InvoicesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Invoices"
-        description="Manage and print sales invoices"
+        description="Every sale, ready to print or send."
         actions={
           <ActionButton variant="outline">
             <Download className="size-4" strokeWidth={1.9} />
-            Export All
+            Export all
           </ActionButton>
         }
       />
@@ -129,16 +129,15 @@ export default function InvoicesPage() {
       </Toolbar>
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-line bg-panel px-5 py-14 text-center text-[13px] text-faint">
+        <div className="rounded-lg border border-line bg-panel px-5 py-14 text-center text-[13px] text-faint">
           No invoices match your search.
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((invoice, index) => (
+          {filtered.map((invoice) => (
             <article
               key={invoice.number}
-              className="dash-in flex flex-col rounded-xl border border-line bg-panel p-4 transition-colors duration-200 hover:border-line-strong"
-              style={{ animationDelay: `${40 + index * 25}ms` }}
+              className="flex flex-col rounded-lg border border-line bg-panel p-4 transition-colors duration-200 hover:border-line-strong"
             >
               <div className="flex items-start gap-3">
                 <IconTile icon={FileText} tone="brand" />

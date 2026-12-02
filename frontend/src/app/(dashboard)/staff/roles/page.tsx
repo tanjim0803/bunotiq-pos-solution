@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import { RoleCard, type Role } from "@/components/staff/role-card";
 import { AddRoleModal } from "@/components/staff/add-role-modal";
@@ -83,11 +83,11 @@ export default function RolesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Roles & Permissions"
-        description={`Manage user roles and access levels (${roles.length} roles)`}
+        description="What each role can see and change."
         actions={
           <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
-            Add Role
+            Add role
           </ActionButton>
         }
       />
@@ -101,7 +101,7 @@ export default function RolesPage() {
       </Toolbar>
 
       {filtered.length === 0 ? (
-        <div className="dash-in rounded-xl border border-line bg-panel px-5 py-12 text-center text-[13px] text-faint">
+        <div className="rounded-lg border border-line bg-panel px-5 py-12 text-center text-[13px] text-faint">
           No roles match your search.
         </div>
       ) : (

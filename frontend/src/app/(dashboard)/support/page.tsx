@@ -11,7 +11,7 @@ import {
   Search,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
 import { SectionCard } from "@/components/dashboard/section-card";
 import { FilterChip } from "@/components/ui/filter-chip";
 import { cn } from "@/lib/utils";
@@ -37,7 +37,7 @@ const faqs: Faq[] = [
     category: "getting-started",
     question: "How do I add a new medicine to inventory?",
     answer:
-      "Open Inventory > Medicines and select Add Medicine. Enter the medicine name, generic name, category, brand, unit and reorder level, then save. You can add batch numbers and expiry dates from the Batches page.",
+      "Open Inventory > Medicines and select Add medicine. Enter the medicine name, generic name, category, brand, unit and reorder level, then save. You can add batch numbers and expiry dates from the Batches page.",
   },
   {
     id: "process-sale",
@@ -51,21 +51,21 @@ const faqs: Faq[] = [
     category: "getting-started",
     question: "How do I create a purchase order?",
     answer:
-      "Navigate to Purchases > Purchase Orders and choose New Purchase Order. Pick a supplier, add the medicines and quantities you need, review the totals and save or send the order to the supplier.",
+      "Navigate to Purchases > Purchase Orders and choose New purchase order. Pick a supplier, add the medicines and quantities you need, review the totals and save or send the order to the supplier.",
   },
   {
     id: "add-customer",
     category: "getting-started",
     question: "How do I add a new customer?",
     answer:
-      "Open Customers and select Add Customer. Add the customer's name, phone number, email and group, then save to make them available at checkout and in customer reports.",
+      "Open Customers and select Add customer. Add the customer's name, phone number, email and group, then save to make them available at checkout and in customer reports.",
   },
   {
     id: "stock-adjustment",
     category: "inventory",
     question: "How do I record a stock adjustment?",
     answer:
-      "Go to Inventory > Stock Adjustments and select New Adjustment. Choose the medicine and batch, enter the quantity change, select a reason and add a note before saving. The adjustment is recorded in the stock history.",
+      "Go to Inventory > Stock Adjustments and select New adjustment. Choose the medicine and batch, enter the quantity change, select a reason and add a note before saving. The adjustment is recorded in the stock history.",
   },
   {
     id: "transfer-stock",
@@ -93,7 +93,7 @@ const faqs: Faq[] = [
     category: "financial",
     question: "How do I record an expense?",
     answer:
-      "Navigate to Finance > Expenses and select Add Expense. Choose a category, enter the amount, date and payment method, attach a receipt if needed and save the entry to your books.",
+      "Navigate to Finance > Expenses and select Add expense. Choose a category, enter the amount, date and payment method, attach a receipt if needed and save the entry to your books.",
   },
   {
     id: "close-register",
@@ -181,17 +181,22 @@ export default function SupportPage() {
   }, [category, query]);
 
   return (
-    <div className="space-y-6">
-      <div className="dash-in mx-auto max-w-3xl pt-2 text-center">
-        <h1 className="text-[26px] leading-tight font-semibold tracking-tight text-foreground">
-          Help &amp; Support
-        </h1>
-        <p className="mt-1.5 text-[13.5px] text-muted-foreground">
-          Find answers to common questions or contact the BunotiQ support team
-        </p>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Help and support"
+        description="Answers for the counter, plus a direct line to the BunotiQ team."
+        actions={
+          <a
+            href="mailto:support@bunotiq.com"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-line bg-panel px-4 text-[13px] font-semibold whitespace-nowrap text-body transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-foreground"
+          >
+            <Mail className="size-4" strokeWidth={1.9} />
+            Email support
+          </a>
+        }
+      />
 
-      <SectionCard className="dash-in p-2.5">
+      <SectionCard className="p-2.5">
         <label className="relative block">
           <span className="sr-only">Search help articles and FAQs</span>
           <Search
@@ -203,7 +208,7 @@ export default function SupportPage() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search help articles and FAQs..."
-            className="h-12 w-full rounded-lg border border-transparent bg-surface-input pr-4 pl-11 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-brand-strong/50 focus:ring-2 focus:ring-brand/12 focus:outline-none"
+            className="h-11 w-full rounded-md border border-transparent bg-surface-input pr-4 pl-11 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-brand-strong/50 focus:ring-2 focus:ring-brand/12 focus:outline-none"
           />
         </label>
       </SectionCard>
@@ -215,11 +220,11 @@ export default function SupportPage() {
             <a
               key={link.title}
               href={link.href}
-              className="group flex flex-col items-start gap-3 rounded-xl border border-line bg-panel p-4 transition-colors outline-none hover:border-brand/40 hover:bg-panel-raised focus-visible:ring-2 focus-visible:ring-brand/40"
+              className="group flex flex-col items-start gap-3 rounded-lg border border-line bg-panel p-4 transition-colors outline-none hover:border-brand/40 hover:bg-panel-raised focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               <span
                 className={cn(
-                  "grid size-11 place-items-center rounded-[11px] ring-1 ring-inset transition-transform duration-200 group-hover:-translate-y-0.5",
+                  "grid size-11 place-items-center rounded-md ring-1 ring-inset transition-transform duration-200",
                   link.tile
                 )}
               >
@@ -238,7 +243,7 @@ export default function SupportPage() {
         })}
       </div>
 
-      <div className="dash-in flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <FilterChip
           active={category === "all"}
           onClick={() => setCategory("all")}
@@ -259,7 +264,7 @@ export default function SupportPage() {
       <div id="faqs" className="scroll-mt-24 space-y-4">
         {groups.length === 0 ? (
           <SectionCard className="flex flex-col items-center px-6 py-16 text-center">
-            <span className="grid size-12 place-items-center rounded-2xl bg-surface-hover text-faint ring-1 ring-line ring-inset">
+            <span className="grid size-12 place-items-center rounded-lg bg-surface-hover text-faint ring-1 ring-line ring-inset">
               <Search className="size-6" strokeWidth={1.7} />
             </span>
             <p className="mt-4 text-[14px] font-medium text-strong">
@@ -271,8 +276,8 @@ export default function SupportPage() {
           </SectionCard>
         ) : (
           groups.map((group) => (
-            <SectionCard key={group.id} className="dash-in overflow-hidden">
-              <h2 className="border-b border-line px-5 py-4 text-[14.5px] font-medium tracking-tight text-strong">
+            <SectionCard key={group.id} className="overflow-hidden">
+              <h2 className="border-b border-line px-5 py-4 text-[14px] font-semibold tracking-tight text-strong">
                 {group.label}
               </h2>
               <div>
@@ -303,7 +308,7 @@ export default function SupportPage() {
                       </button>
                       <div
                         className={cn(
-                          "grid transition-all duration-200 ease-out",
+                          "grid transition-colors duration-200 ease-out",
                           open
                             ? "grid-rows-[1fr] opacity-100"
                             : "grid-rows-[0fr] opacity-0"
@@ -325,26 +330,25 @@ export default function SupportPage() {
       </div>
 
       <div id="contact" className="scroll-mt-24">
-        <SectionCard className="dash-in flex flex-col items-center px-6 py-10 text-center">
-          <span className="grid size-11 place-items-center rounded-xl bg-surface-hover text-subtle ring-1 ring-line ring-inset">
+        <SectionCard className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
+          <span className="grid size-11 shrink-0 place-items-center rounded-md bg-surface-hover text-subtle ring-1 ring-line ring-inset">
             <Mail className="size-5" strokeWidth={1.8} />
           </span>
-          <h2 className="mt-4 text-[15.5px] font-semibold tracking-tight text-strong">
-            Still need help?
-          </h2>
-          <p className="mt-1 text-[12.5px] text-muted-foreground">
-            Our support team is available Monday–Friday, 9AM–6PM EST
-          </p>
-          <ActionButton
-            variant="outline"
-            className="mt-5"
-            onClick={() => {
-              window.location.href = "mailto:support@bunotiq.com";
-            }}
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[15px] font-semibold tracking-tight text-strong">
+              Still need help?
+            </h2>
+            <p className="mt-1 text-[12.5px] text-muted-foreground">
+              Our support team is available Monday–Friday, 9AM–6PM EST.
+            </p>
+          </div>
+          <a
+            href="mailto:support@bunotiq.com"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
           >
             <MessageSquare className="size-4" strokeWidth={1.9} />
-            Contact Support
-          </ActionButton>
+            Email support
+          </a>
         </SectionCard>
       </div>
     </div>

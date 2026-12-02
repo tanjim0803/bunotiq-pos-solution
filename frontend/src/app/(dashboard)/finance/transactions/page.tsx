@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Download, Eye, Minus, Plus, type LucideIcon } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -128,8 +128,8 @@ type Direction = { icon: LucideIcon; className: string };
 
 function direction(amount: number): Direction {
   return amount >= 0
-    ? { icon: Plus, className: "bg-[#ecfdf5] text-[#16a34a]" }
-    : { icon: Minus, className: "bg-[#fff1f2] text-[#e11d48]" };
+    ? { icon: Plus, className: "bg-positive/12 text-positive" }
+    : { icon: Minus, className: "bg-negative/12 text-negative" };
 }
 
 const columns: TableColumn<Transaction>[] = [
@@ -150,7 +150,7 @@ const columns: TableColumn<Transaction>[] = [
         <div className="flex items-center gap-3">
           <span
             className={cn(
-              "grid size-5 shrink-0 place-items-center rounded-full ring-1 ring-black/[0.04] ring-inset",
+              "grid size-7 shrink-0 place-items-center rounded-sm",
               className
             )}
           >

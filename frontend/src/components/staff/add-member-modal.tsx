@@ -27,7 +27,7 @@ type AddMemberModalProps = {
 
 export function AddMemberModal({ open, onClose }: AddMemberModalProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Add Member" size="md">
+    <Modal open={open} onClose={onClose} title="Add member" size="md">
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Full Name" placeholder="Enter full name" />
         <TextField label="Email" type="email" placeholder="Enter email address" />

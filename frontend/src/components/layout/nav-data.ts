@@ -36,7 +36,6 @@ import {
   User,
   UserCheck,
   UserCog,
-  UserPlus,
   Users,
   Wallet,
   Waypoints,

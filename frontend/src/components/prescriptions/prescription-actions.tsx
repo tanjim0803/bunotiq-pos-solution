@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Download, Pill, Printer } from "lucide-react";
-import { ActionButton } from "@/components/inventory/action-button";
+import { ActionButton } from "@/components/ui/action-button";
 import {
   DispensePrescriptionModal,
   type DispenseMedicine,

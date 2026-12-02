@@ -83,7 +83,7 @@ const medicines: Medicine[] = [
     units: 87,
     stock: 34,
     icon: Droplets,
-    tone: "bg-[#14b8a6]/12 text-[#0f766e] dark:text-[#2dd4bf]",
+    tone: "bg-info/12 text-info",
   },
   {
     name: "Vitamin D3",
@@ -98,10 +98,10 @@ const medicines: Medicine[] = [
 
 export function TopSelling() {
   return (
-    <SectionCard className="dash-in h-full overflow-hidden">
+    <SectionCard className="h-full overflow-hidden">
       <div className="px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
         <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
-          Top Selling Medicines
+          Top selling medicines
         </h2>
         <p className="mt-0.5 text-[12.5px] text-muted-foreground">
           Best performers this month
@@ -124,7 +124,7 @@ export function TopSelling() {
 
               <span
                 className={cn(
-                  "grid size-8 shrink-0 place-items-center rounded-[9px]",
+                  "grid size-8 shrink-0 place-items-center rounded-sm",
                   medicine.tone
                 )}
               >
@@ -151,7 +151,7 @@ export function TopSelling() {
 
               <span
                 className={cn(
-                  "ml-1 inline-flex h-[19px] w-[48px] shrink-0 items-center justify-center rounded-md border text-[10px] font-medium tabular-nums",
+                  "ml-1 inline-flex h-[19px] w-[48px] shrink-0 items-center justify-center rounded-sm border text-[10px] font-medium tabular-nums",
                   lowStock
                     ? "border-warning/25 bg-warning/10 text-warning"
                     : "border-positive/25 bg-positive/10 text-positive"

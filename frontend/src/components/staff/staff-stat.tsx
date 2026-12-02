@@ -34,13 +34,13 @@ export function StaffStat({
   return (
     <div
       className={cn(
-        "dash-in flex items-center gap-3.5 rounded-xl border border-line bg-panel p-4",
+        "flex items-center gap-3.5 rounded-lg border border-line bg-panel p-4",
         className
       )}
     >
       <span
         className={cn(
-          "grid size-11 shrink-0 place-items-center rounded-[11px]",
+          "grid size-11 shrink-0 place-items-center rounded-md",
           tileTones[tone]
         )}
       >

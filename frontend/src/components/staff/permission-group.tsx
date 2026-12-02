@@ -22,7 +22,7 @@ export function PermissionGroupPanel({
   );
 
   return (
-    <section className="dash-in overflow-hidden rounded-xl border border-line bg-panel">
+    <section className="overflow-hidden rounded-lg border border-line bg-panel">
       <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
         <div className="flex items-center gap-2.5">
           <Icon className="size-[17px] shrink-0 text-strong" strokeWidth={1.9} />

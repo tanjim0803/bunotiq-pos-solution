@@ -18,7 +18,7 @@ export type Role = {
 
 export function RoleCard({ role }: { role: Role }) {
   return (
-    <article className="dash-in flex flex-col rounded-xl border border-line bg-panel p-5 transition-colors duration-200 hover:border-line-strong hover:bg-panel-raised">
+    <article className="flex flex-col rounded-lg border border-line bg-panel p-5 transition-colors duration-200 hover:border-line-strong hover:bg-panel-raised">
       <div className="flex items-start gap-3">
         <IconTile icon={ShieldCheck} tone={role.tone} />
         <div className="min-w-0 flex-1 pt-0.5">
@@ -42,7 +42,7 @@ export function RoleCard({ role }: { role: Role }) {
           <span
             key={tag.label}
             className={cn(
-              "inline-flex h-6 items-center rounded-md border px-2 text-[10.5px] font-medium whitespace-nowrap",
+              "inline-flex h-6 items-center rounded-sm border px-2 text-[11px] font-medium whitespace-nowrap",
               tag.tone === "brand"
                 ? "border-brand/35 bg-brand/10 text-brand-strong"
                 : "border-line bg-surface-soft text-subtle"

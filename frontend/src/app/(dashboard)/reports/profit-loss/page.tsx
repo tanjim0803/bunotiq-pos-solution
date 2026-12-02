@@ -11,7 +11,7 @@ import {
 import { formatCurrency } from "@/lib/format";
 
 export const metadata: Metadata = {
-  title: "Profit & Loss — BunotiQ",
+  title: "Profit & Loss",
 };
 
 type MonthRow = {
@@ -175,7 +175,6 @@ export default function ProfitLossReportPage() {
           icon={DollarSign}
           tone="positive"
           valueTone="positive"
-          delay={40}
         />
         <ReportStat
           label="COGS"
@@ -183,7 +182,6 @@ export default function ProfitLossReportPage() {
           icon={Package}
           tone="warning"
           valueTone="warning"
-          delay={80}
         />
         <ReportStat
           label="Gross Profit"
@@ -191,7 +189,6 @@ export default function ProfitLossReportPage() {
           icon={ChartColumnBig}
           tone="positive"
           valueTone="positive"
-          delay={120}
         />
         <ReportStat
           label="Net Profit"
@@ -199,7 +196,6 @@ export default function ProfitLossReportPage() {
           icon={Percent}
           tone="positive"
           valueTone="positive"
-          delay={160}
         />
       </div>
 

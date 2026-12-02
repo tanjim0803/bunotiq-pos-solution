@@ -18,7 +18,7 @@ const tones: Record<StatusTone, string> = {
   neutral: "border-line-strong/70 bg-surface-hover text-muted-foreground",
   brand: "border-brand/30 bg-brand/10 text-brand-strong",
   violet:
-    "border-[#8b5cf6]/30 bg-[#8b5cf6]/10 text-[#7c3aed] dark:text-[#b39dfb]",
+    "border-[#8b5cf6]/25 bg-[#8b5cf6]/10 text-[#6f5587] dark:text-[#c6b3da]",
 };
 
 type StatusBadgeProps = {
@@ -35,7 +35,7 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex h-[22px] items-center justify-center gap-1 rounded-full border px-2.5 text-[10.5px] font-medium whitespace-nowrap",
+        "inline-flex h-[22px] items-center justify-center gap-1 rounded-sm border px-2 text-[11px] font-medium whitespace-nowrap",
         tones[tone],
         className
       )}

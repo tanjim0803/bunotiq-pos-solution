@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { SettingsSection } from "@/components/settings/settings-section";
-import { ActionButton } from "@/components/inventory/action-button";
+import { ActionButton } from "@/components/ui/action-button";
 import { StatusBadge } from "@/components/inventory/status-badge";
 
 type TaxRule = {
@@ -43,7 +43,7 @@ export function TaxRulesTable() {
       ...current,
       {
         id: Date.now(),
-        name: "New Tax Rule",
+        name: "New tax rule",
         rate: "0%",
         type: "Sales",
         status: "Inactive",
@@ -62,7 +62,7 @@ export function TaxRulesTable() {
       action={
         <ActionButton variant="primary" size="sm" onClick={addRule}>
           <Plus className="size-4" strokeWidth={2.2} />
-          Add Rule
+          Add rule
         </ActionButton>
       }
     >
@@ -74,7 +74,7 @@ export function TaxRulesTable() {
                 <th
                   key={header.label}
                   scope="col"
-                  className={`px-5 py-3 text-[10.5px] font-medium tracking-[0.09em] whitespace-nowrap text-faint uppercase sm:px-6 ${header.className}`}
+                  className={`px-5 py-3 text-[11.5px] font-medium whitespace-nowrap text-subtle sm:px-6 ${header.className}`}
                 >
                   {header.label}
                 </th>

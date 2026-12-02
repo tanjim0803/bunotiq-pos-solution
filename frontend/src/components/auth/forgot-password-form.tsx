@@ -32,23 +32,26 @@ export function ForgotPasswordForm() {
     window.setTimeout(() => {
       setSubmitting(false);
       setSent(true);
-    }, 700);
+    }, 600);
   }
 
   return (
     <>
       {sent ? (
         <div className="py-2 text-center">
-          <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#f2fadf] text-[#4d7c0f]">
-            <MailCheck className="size-7" strokeWidth={1.8} />
+          <span className="mx-auto grid size-12 place-items-center rounded-md bg-brand-soft text-brand-strong">
+            <MailCheck className="size-6" strokeWidth={1.8} />
           </span>
-          <h2 className="mt-5 text-[19px] font-semibold tracking-tight text-[#1f2b2b]">
+          <h2 className="mt-5 font-display text-[26px] leading-tight font-medium text-foreground">
             Check your email
           </h2>
-          <p className="mx-auto mt-2 max-w-xs text-[13px] leading-relaxed text-[#6b7878]">
-            We sent a password reset link to{" "}
-            <span className="font-medium text-[#2f3b3b]">{email.trim()}</span>.
-            The link expires in 30 minutes.
+          <p className="mx-auto mt-2 max-w-xs text-[13px] leading-relaxed text-muted-foreground">
+            We sent a reset link to{" "}
+            <span className="font-medium text-body">{email.trim()}</span>. The
+            link expires in 30 minutes.
+          </p>
+          <p className="mx-auto mt-2 max-w-xs text-[11.5px] leading-relaxed text-faint">
+            Demo build. No email is actually sent.
           </p>
           <button
             type="button"
@@ -56,7 +59,7 @@ export function ForgotPasswordForm() {
               setSent(false);
               setEmail("");
             }}
-            className="mt-4 text-[12.5px] font-medium text-[#5c6a6a] underline underline-offset-2 transition-colors hover:text-[#4d7c0f] focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#c9f15a]/60 focus-visible:outline-none"
+            className="mt-4 text-[12.5px] font-medium text-body underline underline-offset-2 transition-colors hover:text-brand-strong focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
             Use a different email
           </button>
@@ -65,7 +68,7 @@ export function ForgotPasswordForm() {
         <form onSubmit={handleSubmit} noValidate>
           <AuthField
             id="forgot-email"
-            label="Email Address"
+            label="Email address"
             icon={Mail}
             type="email"
             value={email}
@@ -73,17 +76,16 @@ export function ForgotPasswordForm() {
               setEmail(value);
               if (error) setError("");
             }}
-            placeholder="admin@bunotiq.com"
+            placeholder="you@pharmacy.com"
             autoComplete="email"
+            inputMode="email"
+            maxLength={254}
+            required
             error={error}
           />
 
-          <AuthSubmitButton
-            type="submit"
-            loading={submitting}
-            className="mt-6"
-          >
-            Send Reset Link
+          <AuthSubmitButton type="submit" loading={submitting} className="mt-6">
+            Send reset link
           </AuthSubmitButton>
         </form>
       )}
@@ -91,10 +93,10 @@ export function ForgotPasswordForm() {
       <div className="mt-10 text-center">
         <Link
           href="/login"
-          className="inline-flex items-center gap-2 text-[13px] font-medium text-[#5c6a6a] transition-colors hover:text-[#4d7c0f] focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#c9f15a]/60 focus-visible:outline-none"
+          className="inline-flex items-center gap-2 text-[12.5px] font-medium text-body transition-colors hover:text-brand-strong focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           <ArrowLeft className="size-4" strokeWidth={2} />
-          Back to login
+          Back to sign in
         </Link>
       </div>
     </>

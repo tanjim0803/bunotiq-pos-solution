@@ -6,7 +6,7 @@ import { InlineToggle } from "@/components/settings/inline-toggle";
 import { TaxRulesTable } from "@/components/settings/tax-rules-table";
 
 export const metadata: Metadata = {
-  title: "Tax Settings — BunotiQ",
+  title: "Tax Settings",
 };
 
 export default function TaxSettingsPage() {

@@ -13,7 +13,7 @@ type AddUnitModalProps = {
 
 export function AddUnitModal({ open, onClose }: AddUnitModalProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Add Unit" size="sm">
+    <Modal open={open} onClose={onClose} title="Add unit" size="sm">
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Unit Name" placeholder="Unit name" />
         <TextField label="Short Name" placeholder="Short name" />

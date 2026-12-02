@@ -11,7 +11,7 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const controlClass =
-  "h-11 w-full rounded-lg border border-line bg-surface-input px-3.5 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-brand-strong/50 focus:ring-2 focus:ring-brand/12 focus:outline-none";
+  "h-11 w-full rounded-md border border-line bg-surface-input px-3.5 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-brand-strong/50 focus:ring-2 focus:ring-brand/12 focus:outline-none";
 
 export type SelectOption = {
   value: string;
@@ -180,21 +180,23 @@ export function ColorField({
   defaultValue,
   className,
 }: ColorFieldProps) {
+  const inputId = useId();
+
   return (
     <div className={cn("min-w-0", className)}>
-      <FieldLabel>{label}</FieldLabel>
-      <span className="flex h-11 items-center gap-2 rounded-lg border border-line bg-surface-input pr-3 pl-2 focus-within:border-brand-strong/50 focus-within:ring-2 focus-within:ring-brand/12">
+      <FieldLabel htmlFor={inputId}>{label}</FieldLabel>
+      <span className="flex h-11 items-center gap-2 rounded-md border border-line bg-surface-input pr-3 pl-2 focus-within:border-brand-strong/50 focus-within:ring-2 focus-within:ring-brand/12">
         <input
           type="color"
           defaultValue={defaultValue}
           aria-label={`${label} color picker`}
-          className="size-7 shrink-0 cursor-pointer rounded-md border border-line-strong bg-transparent p-0"
+          className="size-7 shrink-0 cursor-pointer rounded-sm border border-line-strong bg-transparent p-0"
         />
         <input
+          id={inputId}
           type="text"
           defaultValue={defaultValue}
-          aria-label={label}
-          className="h-full min-w-0 flex-1 bg-transparent font-mono text-[12.5px] tracking-tight text-body uppercase outline-none placeholder:text-faint"
+          className="h-full min-w-0 flex-1 bg-transparent font-mono text-[12.5px] tracking-tight text-body outline-none placeholder:text-faint"
         />
       </span>
     </div>

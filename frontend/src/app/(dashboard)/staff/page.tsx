@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Download, Plus, Shield, UserCheck, UserX } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -35,7 +35,7 @@ type StaffMember = {
 const staff: StaffMember[] = [
   {
     name: "Sarah Wilson",
-    email: "sarah@pharmaly.com",
+    email: "sarah@bunotiq.com",
     role: "Pharmacist",
     department: "Pharmacy",
     status: "active",
@@ -44,7 +44,7 @@ const staff: StaffMember[] = [
   },
   {
     name: "Mike Johnson",
-    email: "mike@pharmaly.com",
+    email: "mike@bunotiq.com",
     role: "Cashier",
     department: "Sales",
     status: "active",
@@ -53,7 +53,7 @@ const staff: StaffMember[] = [
   },
   {
     name: "Emily Chen",
-    email: "emily@pharmaly.com",
+    email: "emily@bunotiq.com",
     role: "Pharmacist",
     department: "Pharmacy",
     status: "active",
@@ -62,7 +62,7 @@ const staff: StaffMember[] = [
   },
   {
     name: "James Taylor",
-    email: "james@pharmaly.com",
+    email: "james@bunotiq.com",
     role: "Manager",
     department: "Management",
     status: "active",
@@ -71,7 +71,7 @@ const staff: StaffMember[] = [
   },
   {
     name: "Amanda Clark",
-    email: "amanda@pharmaly.com",
+    email: "amanda@bunotiq.com",
     role: "Cashier",
     department: "Sales",
     status: "active",
@@ -80,7 +80,7 @@ const staff: StaffMember[] = [
   },
   {
     name: "David Kim",
-    email: "david@pharmaly.com",
+    email: "david@bunotiq.com",
     role: "Inventory Clerk",
     department: "Inventory",
     status: "inactive",
@@ -89,7 +89,7 @@ const staff: StaffMember[] = [
   },
   {
     name: "Lisa Brown",
-    email: "lisa@pharmaly.com",
+    email: "lisa@bunotiq.com",
     role: "Pharmacist",
     department: "Pharmacy",
     status: "active",
@@ -199,7 +199,7 @@ export default function StaffMembersPage() {
     <div className="space-y-5">
       <PageHeader
         title="Staff Members"
-        description={`Manage your pharmacy staff (${staff.length} members)`}
+        description="Who works the counter, and what they can open."
         actions={
           <>
             <ActionButton variant="outline">
@@ -208,7 +208,7 @@ export default function StaffMembersPage() {
             </ActionButton>
             <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
-              Add Member
+              Add member
             </ActionButton>
           </>
         }

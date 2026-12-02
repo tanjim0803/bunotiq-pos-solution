@@ -74,7 +74,7 @@ export function PaymentMethods() {
       {methods.map((method) => (
         <div
           key={method.id}
-          className="flex items-center gap-3.5 rounded-xl border border-line bg-panel-raised p-3"
+          className="flex items-center gap-3.5 rounded-lg border border-line bg-panel-raised p-3"
         >
           <IconTile icon={method.icon} tone="brand" size="md" />
           <div className="min-w-0 flex-1">

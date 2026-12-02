@@ -8,12 +8,10 @@ import {
   Pill,
   Plus,
   ReceiptText,
-  ScanBarcode,
-  ScanLine,
   ShoppingCart,
   UserRound,
 } from "lucide-react";
-import { ActionButton } from "@/components/inventory/action-button";
+import { ActionButton } from "@/components/ui/action-button";
 import { IconTile } from "@/components/inventory/icon-tile";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import {
@@ -348,20 +346,14 @@ export default function PointOfSalePage() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
             <div className="min-w-0 flex-1">
               <SearchField
-                placeholder="Search by name, batch, barcode, or scan..."
+                placeholder="Search medicines or scan a barcode…"
                 value={query}
                 onChange={setQuery}
               />
-              <p className="mt-1.5 flex items-center gap-1.5 pl-1 text-[10.5px] text-faint">
-                <ScanBarcode className="size-3" strokeWidth={1.9} />
-                Type a barcode and press Enter or click Scan to use your camera.
-                USB scanners work automatically.
+              <p className="mt-1.5 pl-1 text-[11px] text-faint">
+                A USB barcode scanner sends the code straight into this field.
               </p>
             </div>
-            <ActionButton variant="secondary">
-              <ScanLine className="size-4" strokeWidth={1.9} />
-              Scan
-            </ActionButton>
           </div>
 
           <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line-soft pt-3">
@@ -371,9 +363,9 @@ export default function PointOfSalePage() {
                 type="button"
                 onClick={() => setCategory(item)}
                 className={cn(
-                  "h-7 shrink-0 rounded-md border px-3 text-[11.5px] font-medium transition-colors",
+                  "h-8 shrink-0 rounded-sm border px-3 text-[12px] font-medium transition-colors",
                   category === item
-                    ? "border-line-strong/60 bg-surface-hover text-strong"
+                    ? "border-primary bg-primary text-primary-foreground"
                     : "border-transparent text-subtle hover:bg-surface-hover hover:text-foreground"
                 )}
               >
@@ -384,12 +376,12 @@ export default function PointOfSalePage() {
         </Toolbar>
 
         {filtered.length === 0 ? (
-          <div className="rounded-xl border border-line bg-panel px-5 py-16 text-center text-[13px] text-faint">
+          <div className="rounded-lg border border-line bg-panel px-5 py-16 text-center text-[13px] text-faint">
             No products match your search.
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 2xl:grid-cols-4">
-            {filtered.map((product, index) => {
+            {filtered.map((product) => {
               const low = product.stock <= 10;
 
               return (
@@ -397,12 +389,11 @@ export default function PointOfSalePage() {
                   key={product.id}
                   type="button"
                   onClick={() => addToCart(product)}
-                  className="dash-in group flex flex-col overflow-hidden rounded-xl border border-line bg-panel text-left transition-[border-color,transform,background-color] duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:bg-panel-raised focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
-                  style={{ animationDelay: `${20 + index * 18}ms` }}
+                  className="group flex flex-col overflow-hidden rounded-lg border border-line bg-panel text-left transition-[border-color,background-color] duration-200 hover:border-line-strong hover:bg-panel-raised focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
                 >
                   <div className="relative h-[168px] w-full">
                     {low ? (
-                      <span className="absolute top-2.5 left-2.5 z-10 inline-flex h-[19px] items-center rounded-full border border-warning/40 bg-warning/15 px-2 text-[9.5px] font-semibold text-warning">
+                      <span className="absolute top-2.5 left-2.5 z-10 inline-flex h-[20px] items-center rounded-sm border border-warning/40 bg-warning/15 px-2 text-[10.5px] font-semibold text-warning">
                         Low
                       </span>
                     ) : null}
@@ -443,40 +434,42 @@ export default function PointOfSalePage() {
         )}
       </div>
 
-      <aside className="dash-in flex flex-col overflow-hidden rounded-xl border border-line bg-panel xl:sticky xl:top-[80px] xl:h-[calc(100dvh-104px)]">
-        <div className="flex items-center gap-2.5 border-b border-line px-4 py-3.5">
-          <IconTile icon={ShoppingCart} tone="brand" size="sm" />
+      <aside className="flex flex-col overflow-hidden rounded-lg border border-[#173b2a] bg-[#173b2a] text-[#eef3e6] dark:border-[#1f5c3a] dark:bg-[linear-gradient(160deg,#123a26,#0a2517)] xl:sticky xl:top-[80px] xl:h-[calc(100dvh-104px)]">
+        <div className="flex items-center gap-2.5 border-b border-white/10 px-4 py-3.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-sm bg-white/10 text-signal">
+            <ShoppingCart className="size-[15px]" strokeWidth={1.9} />
+          </span>
           <div className="min-w-0">
-            <h2 className="text-[13.5px] font-semibold tracking-tight text-strong">
-              Current Order
+            <h2 className="text-[13.5px] font-semibold tracking-tight text-[#f3f7ec]">
+              Current order
             </h2>
-            <p className="text-[10.5px] text-faint">
-              {itemCount} {itemCount === 1 ? "item" : "items"} ·{" "}
-              {cart.length} {cart.length === 1 ? "line" : "lines"}
+            <p className="text-[10.5px] text-[#a9bca6]" aria-live="polite">
+              {itemCount} {itemCount === 1 ? "item" : "items"} in {cart.length}{" "}
+              {cart.length === 1 ? "line" : "lines"}
             </p>
           </div>
         </div>
 
-        <div className="border-b border-line-soft px-4 py-3">
+        <div className="border-b border-white/10 px-4 py-3">
           <label className="relative block">
             <span className="sr-only">Select customer</span>
             <UserRound
-              className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-faint"
+              className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[#a9bca6]"
               strokeWidth={1.9}
             />
             <select
               value={customer}
               onChange={(event) => setCustomer(event.target.value)}
-              className="h-10 w-full appearance-none rounded-lg border border-line bg-panel-raised pr-8 pl-9 text-[12.5px] text-body transition-colors hover:border-line-strong focus:border-brand-strong/50 focus:ring-2 focus:ring-brand/10 focus:outline-none"
+              className="h-10 w-full appearance-none rounded-md border border-white/15 bg-white/5 pr-8 pl-9 text-[12.5px] text-[#eef3e6] transition-colors hover:border-white/30 focus:border-signal/60 focus:ring-2 focus:ring-signal/15 focus:outline-none"
             >
               {customers.map((name) => (
-                <option key={name} value={name}>
+                <option key={name} value={name} className="text-foreground">
                   {name}
                 </option>
               ))}
             </select>
             <ChevronDown
-              className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-faint"
+              className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-[#a9bca6]"
               strokeWidth={2}
             />
           </label>
@@ -485,14 +478,14 @@ export default function PointOfSalePage() {
         <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4">
           {cartItems.length === 0 ? (
             <div className="flex h-full min-h-[220px] flex-col items-center justify-center px-4 text-center">
-              <span className="grid size-12 place-items-center rounded-full bg-surface-hover text-faint">
+              <span className="grid size-11 place-items-center rounded-md bg-white/[0.06] text-[#a9bca6]">
                 <ShoppingCart className="size-6" strokeWidth={1.6} />
               </span>
-              <p className="mt-4 text-[13px] font-medium text-body">
-                Cart is empty
+              <p className="mt-4 text-[13px] font-medium text-[#e7ece4]">
+                No items yet
               </p>
-              <p className="mt-1 max-w-[180px] text-[11px] leading-relaxed text-faint">
-                Click on products to add them to the current order
+              <p className="mt-1 max-w-[190px] text-[11.5px] leading-relaxed text-[#a9bca6]">
+                Add a medicine from the shelf to start an order.
               </p>
             </div>
           ) : (
@@ -500,40 +493,40 @@ export default function PointOfSalePage() {
               {cartItems.map(({ product, qty }) => (
                 <li
                   key={product.id}
-                  className="flex items-center gap-2.5 border-b border-line-soft py-2.5 last:border-b-0"
+                  className="flex items-center gap-2.5 border-b border-white/10 py-2.5 last:border-b-0"
                 >
                   <IconTile icon={Pill} tone={product.tone} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12px] font-medium text-strong">
+                    <p className="truncate text-[12px] font-medium text-[#f3f7ec]">
                       {product.name}
                     </p>
-                    <p className="text-[10.5px] text-faint tabular-nums">
+                    <p className="text-[10.5px] text-[#a9bca6] tabular-nums">
                       {formatCurrency(product.price)} each
                     </p>
                   </div>
-                  <div className="flex shrink-0 items-center rounded-md border border-line bg-panel-raised">
+                  <div className="flex shrink-0 items-center rounded-md border border-white/15 bg-white/5">
                     <button
                       type="button"
                       onClick={() => changeQty(product.id, -1)}
-                      className="grid size-6 place-items-center rounded-l-md text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+                      className="grid size-7 place-items-center rounded-l-sm text-[#c6d4c3] transition-colors hover:bg-white/10 hover:text-white"
                       aria-label={`Decrease ${product.name} quantity`}
                     >
                       <Minus className="size-3" strokeWidth={2.2} />
                     </button>
-                    <span className="w-5 text-center text-[11px] font-medium text-strong tabular-nums">
+                    <span className="w-5 text-center text-[11px] font-medium text-[#eef3e6] tabular-nums">
                       {qty}
                     </span>
                     <button
                       type="button"
                       onClick={() => changeQty(product.id, 1)}
                       disabled={qty >= product.stock}
-                      className="grid size-6 place-items-center rounded-r-md text-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+                      className="grid size-7 place-items-center rounded-r-sm text-[#c6d4c3] transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                       aria-label={`Increase ${product.name} quantity`}
                     >
                       <Plus className="size-3" strokeWidth={2.2} />
                     </button>
                   </div>
-                  <span className="w-[52px] shrink-0 text-right text-[11.5px] font-semibold text-strong tabular-nums">
+                  <span className="w-[52px] shrink-0 text-right text-[11.5px] font-semibold text-[#f3f7ec] tabular-nums">
                     {formatCurrency(product.price * qty)}
                   </span>
                 </li>
@@ -542,23 +535,25 @@ export default function PointOfSalePage() {
           )}
         </div>
 
-        <div className="mt-auto border-t border-line p-4">
+        <div className="mt-auto border-t border-white/10 p-4">
           <dl className="space-y-1.5">
             <div className="flex items-center justify-between text-[12px]">
-              <dt className="text-muted-foreground">Subtotal</dt>
-              <dd className="font-medium text-strong tabular-nums">
+              <dt className="text-[#a9bca6]">Subtotal</dt>
+              <dd className="font-medium text-[#e7ece4] tabular-nums">
                 {formatCurrency(subtotal)}
               </dd>
             </div>
             <div className="flex items-center justify-between text-[12px]">
-              <dt className="text-muted-foreground">Tax (10%)</dt>
-              <dd className="font-medium text-strong tabular-nums">
+              <dt className="text-[#a9bca6]">Tax (10%)</dt>
+              <dd className="font-medium text-[#e7ece4] tabular-nums">
                 {formatCurrency(tax)}
               </dd>
             </div>
-            <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2.5">
-              <dt className="text-[14.5px] font-semibold text-strong">Total</dt>
-              <dd className="text-[18px] leading-none font-semibold text-brand-strong tabular-nums">
+            <div className="mt-2.5 flex items-center justify-between border-t border-white/10 pt-2.5">
+              <dt className="text-[14.5px] font-semibold text-[#f3f7ec]">
+                Total
+              </dt>
+              <dd className="text-[18px] leading-none font-semibold text-signal tabular-nums">
                 {formatCurrency(total)}
               </dd>
             </div>
@@ -566,7 +561,8 @@ export default function PointOfSalePage() {
 
           <div className="mt-3.5 grid grid-cols-2 gap-2">
             <ActionButton
-              variant="soft"
+              variant="secondary"
+              className="border-white/15 bg-white/5 text-[#eef3e6] hover:border-white/25 hover:bg-white/10 hover:text-white"
               onClick={() => {
                 if (cart.length > 0) setCart([]);
               }}
@@ -576,6 +572,7 @@ export default function PointOfSalePage() {
             </ActionButton>
             <ActionButton
               variant="primary"
+              className="border-signal bg-signal text-[#173b2a] hover:bg-signal/90"
               onClick={() => {
                 if (cart.length > 0) setCart([]);
               }}

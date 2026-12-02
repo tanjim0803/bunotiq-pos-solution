@@ -9,7 +9,7 @@ import { SegmentedControl } from "@/components/settings/segmented-control";
 import { SettingToggle } from "@/components/settings/setting-toggle";
 
 export const metadata: Metadata = {
-  title: "Appearance Settings — BunotiQ",
+  title: "Appearance Settings",
 };
 
 export default function AppearanceSettingsPage() {
@@ -34,7 +34,7 @@ export default function AppearanceSettingsPage() {
           </div>
           <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
             <ColorField label="Primary Color" defaultValue="#0f3d32" />
-            <ColorField label="Accent Color" defaultValue="#c9f15a" />
+            <ColorField label="Accent Color" defaultValue="#c3e06a" />
           </div>
         </div>
       </SettingsSection>

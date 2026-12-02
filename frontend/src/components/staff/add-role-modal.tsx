@@ -13,7 +13,7 @@ type AddRoleModalProps = {
 
 export function AddRoleModal({ open, onClose }: AddRoleModalProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Add Role" size="sm">
+    <Modal open={open} onClose={onClose} title="Add role" size="sm">
       <TextField label="Role Name" placeholder="Enter role name" />
 
       <TextAreaField

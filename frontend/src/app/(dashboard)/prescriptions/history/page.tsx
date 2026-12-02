@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -249,7 +249,7 @@ export default function PrescriptionHistoryPage() {
         actions={
           <ActionButton variant="outline">
             <Download className="size-4" strokeWidth={1.9} />
-            Export History
+            Export history
           </ActionButton>
         }
       />

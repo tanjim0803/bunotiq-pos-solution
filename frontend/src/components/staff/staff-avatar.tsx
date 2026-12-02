@@ -10,14 +10,12 @@ export type StaffAvatarTone =
 
 const tones: Record<StaffAvatarTone, string> = {
   green:
-    "bg-[radial-gradient(circle_at_30%_25%,#3f5a35,#22371c_58%,#13210d)] text-[#cdeb9e]",
-  blue: "bg-[radial-gradient(circle_at_30%_25%,#274a63,#183448_58%,#0e2030)] text-[#a9d6f5]",
-  amber:
-    "bg-[radial-gradient(circle_at_30%_25%,#5a4726,#3a2d15_58%,#221a0b)] text-[#f1d79b]",
-  violet:
-    "bg-[radial-gradient(circle_at_30%_25%,#463a63,#2d2545_58%,#1a1530)] text-[#d0c2f5]",
-  rose: "bg-[radial-gradient(circle_at_30%_25%,#5e3540,#3f2229_58%,#271318)] text-[#f4bccb]",
-  cyan: "bg-[radial-gradient(circle_at_30%_25%,#265359,#163a3f_58%,#0c2427)] text-[#a5e6ed]",
+    "bg-[#e7efe4] text-[#2e7d4f] dark:bg-[#22352a] dark:text-[#8fd0aa]",
+  blue: "bg-[#e8eef4] text-[#2f5f8f] dark:bg-[#223140] dark:text-[#9cc4e4]",
+  amber: "bg-[#f4efdd] text-[#856714] dark:bg-[#362f1c] dark:text-[#d9c27a]",
+  violet: "bg-[#ece8f1] text-[#6f5587] dark:bg-[#2e2838] dark:text-[#c6b3da]",
+  rose: "bg-[#f4e9e7] text-[#a9403a] dark:bg-[#382524] dark:text-[#e8a6a1]",
+  cyan: "bg-[#e5eff0] text-[#2b6d74] dark:bg-[#203436] dark:text-[#93c9cf]",
 };
 
 function initials(name: string) {
@@ -44,13 +42,12 @@ export function StaffAvatar({
     <span
       aria-hidden="true"
       className={cn(
-        "relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-full text-[11px] font-semibold tracking-wide ring-1 ring-black/10 ring-inset",
+        "grid size-9 shrink-0 place-items-center rounded-full text-[11px] font-semibold tracking-wide ring-1 ring-line-strong/50",
         tones[tone],
         className
       )}
     >
-      <span className="absolute inset-0 bg-[linear-gradient(140deg,rgba(255,255,255,0.14),transparent_55%)]" />
-      <span className="relative z-10">{initials(name)}</span>
+      {initials(name)}
     </span>
   );
 }

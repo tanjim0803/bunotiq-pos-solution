@@ -36,7 +36,6 @@ type ReportStatProps = {
   icon: LucideIcon;
   tone?: ReportTone;
   valueTone?: ReportTone;
-  delay?: number;
 };
 
 export function ReportStat({
@@ -45,16 +44,14 @@ export function ReportStat({
   icon: Icon,
   tone = "brand",
   valueTone = "neutral",
-  delay = 0,
 }: ReportStatProps) {
   return (
     <article
-      className="dash-in flex items-center gap-3.5 rounded-2xl border border-line bg-panel p-4 transition-colors hover:border-line-strong hover:bg-panel-raised"
-      style={{ animationDelay: `${delay}ms` }}
+      className="flex items-center gap-3.5 rounded-lg border border-line bg-panel p-4 transition-colors hover:border-line-strong hover:bg-panel-raised"
     >
       <span
         className={cn(
-          "grid size-10 shrink-0 place-items-center rounded-xl",
+          "grid size-10 shrink-0 place-items-center rounded-lg",
           iconStyles[tone]
         )}
       >
@@ -67,7 +64,7 @@ export function ReportStat({
         </p>
         <p
           className={cn(
-            "mt-1 text-[22px] leading-none font-semibold tracking-tight tabular-nums",
+            "mt-1 text-[24px] leading-none font-semibold tracking-tight tabular-nums",
             valueStyles[valueTone]
           )}
         >

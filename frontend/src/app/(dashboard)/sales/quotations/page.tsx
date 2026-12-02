@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -168,7 +168,7 @@ export default function QuotationsPage() {
         actions={
           <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
-            New Quotation
+            New quotation
           </ActionButton>
         }
       />

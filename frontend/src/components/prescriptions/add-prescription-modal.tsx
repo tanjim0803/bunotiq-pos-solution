@@ -16,9 +16,9 @@ export function AddPrescriptionModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Add New Prescription"
+      title="Add prescription"
       size="md"
-      submitLabel="Create Prescription"
+      submitLabel="Create prescription"
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Patient Name" placeholder="Enter patient name" />

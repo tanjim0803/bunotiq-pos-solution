@@ -29,9 +29,9 @@ export function CreatePurchaseOrderModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Create New Purchase Order"
+      title="Create purchase order"
       size="md"
-      submitLabel="Create Order"
+      submitLabel="Create order"
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <SelectField

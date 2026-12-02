@@ -20,7 +20,7 @@ export function DetailCard({
   return (
     <section
       className={cn(
-        "dash-in overflow-hidden rounded-xl border border-line bg-panel",
+        "overflow-hidden rounded-lg border border-line bg-panel",
         className
       )}
     >

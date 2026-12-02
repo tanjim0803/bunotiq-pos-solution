@@ -8,12 +8,12 @@ type ActionButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 const variants = {
   primary:
-    "border-brand bg-brand text-brand-ink shadow-[0_10px_26px_-14px_rgba(201,241,90,0.85)] hover:bg-[#d6f77f]",
+    "border-primary bg-primary text-primary-foreground hover:bg-primary/90",
   outline:
-    "border-brand/35 bg-brand/[0.04] text-brand-strong hover:bg-brand/10",
+    "border-line bg-panel text-body hover:border-line-strong hover:bg-surface-hover hover:text-foreground",
   secondary:
     "border-line bg-panel-raised text-body hover:border-line-strong hover:bg-surface-hover hover:text-foreground",
-  soft: "border-brand/20 bg-brand/[0.06] text-body hover:bg-brand/10 hover:text-strong",
+  soft: "border-brand/20 bg-brand/[0.06] text-brand-strong hover:bg-brand/10",
 } as const;
 
 const sizes = {
@@ -32,7 +32,7 @@ export function ActionButton({
     <button
       type={type}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0",
+        "inline-flex shrink-0 items-center justify-center gap-2 rounded-md border font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:shrink-0",
         variants[variant],
         sizes[size],
         className

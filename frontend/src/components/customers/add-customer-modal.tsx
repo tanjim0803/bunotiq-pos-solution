@@ -23,7 +23,7 @@ type AddCustomerModalProps = {
 
 export function AddCustomerModal({ open, onClose }: AddCustomerModalProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Add Customer" size="md">
+    <Modal open={open} onClose={onClose} title="Add customer" size="md">
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Full Name" placeholder="Enter full name" />
         <TextField label="Phone" placeholder="Enter phone number" />
@@ -40,6 +40,7 @@ export function AddCustomerModal({ open, onClose }: AddCustomerModalProps) {
       </div>
 
       <TextAreaField
+        label="Notes"
         placeholder="Additional notes about the customer"
         rows={4}
       />

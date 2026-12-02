@@ -315,7 +315,6 @@ export function MedicineArt({
       style={{ backgroundColor: palette.surface }}
       aria-hidden="true"
     >
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_36%,rgba(255,255,255,0.72),transparent_66%)]" />
       <svg
         viewBox="0 0 180 170"
         className="relative h-[158px] w-[134px] drop-shadow-[0_8px_14px_rgba(15,23,42,0.08)]"

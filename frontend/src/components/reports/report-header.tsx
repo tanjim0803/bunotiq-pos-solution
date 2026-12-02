@@ -1,6 +1,6 @@
 import { Download } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 
 type ReportHeaderProps = {
   title: string;
@@ -15,7 +15,7 @@ export function ReportHeader({ title, description }: ReportHeaderProps) {
       actions={
         <ActionButton variant="outline">
           <Download className="size-4" strokeWidth={1.9} />
-          Export Report
+          Export report
         </ActionButton>
       }
     />

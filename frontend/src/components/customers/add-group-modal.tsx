@@ -13,7 +13,7 @@ type AddGroupModalProps = {
 
 export function AddGroupModal({ open, onClose }: AddGroupModalProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Add Group" size="sm">
+    <Modal open={open} onClose={onClose} title="Add group" size="sm">
       <TextField label="Group Name" placeholder="Enter group name" />
 
       <TextAreaField

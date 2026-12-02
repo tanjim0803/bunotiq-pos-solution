@@ -19,12 +19,11 @@ export function CustomerAvatar({ name, className }: CustomerAvatarProps) {
     <span
       aria-hidden="true"
       className={cn(
-        "relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-[radial-gradient(circle_at_30%_25%,#46542f,#2b3620_58%,#1b2315)] text-[11px] font-semibold tracking-wide text-[#d6f77f] ring-1 ring-brand/15 ring-inset",
+        "grid size-9 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-semibold tracking-wide text-brand-strong ring-1 ring-line-strong/70",
         className
       )}
     >
-      <span className="absolute inset-0 bg-[linear-gradient(140deg,rgba(201,241,90,0.18),transparent_58%)]" />
-      <span className="relative z-10">{initials(name)}</span>
+      {initials(name)}
     </span>
   );
 }

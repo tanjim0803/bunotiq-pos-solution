@@ -1,12 +1,12 @@
 import { SectionCard } from "@/components/dashboard/section-card";
 
 const segments = [
-  { label: "Antibiotics", value: 28, color: "var(--chart-sales)" },
-  { label: "Analgesics", value: 22, color: "#22c55e" },
-  { label: "Gastrointestinal", value: 16, color: "#3b82f6" },
-  { label: "Cardiovascular", value: 14, color: "#eab308" },
-  { label: "Antihistamines", value: 12, color: "#f43f5e" },
-  { label: "Vitamins", value: 8, color: "#8b5cf6" },
+  { label: "Antibiotics", value: 28, color: "var(--chart-1)" },
+  { label: "Analgesics", value: 22, color: "var(--chart-2)" },
+  { label: "Gastrointestinal", value: 16, color: "var(--chart-3)" },
+  { label: "Cardiovascular", value: 14, color: "var(--chart-4)" },
+  { label: "Antihistamines", value: 12, color: "var(--chart-5)" },
+  { label: "Vitamins", value: 8, color: "var(--chart-6)" },
 ];
 
 const radius = 69;
@@ -15,10 +15,10 @@ const gap = 5;
 
 export function CategoryDonut() {
   return (
-    <SectionCard className="dash-in flex h-full flex-col p-4 sm:p-5">
+    <SectionCard className="flex h-full flex-col p-4 sm:p-5">
       <div>
         <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
-          Inventory by Category
+          Inventory by category
         </h2>
         <p className="mt-0.5 text-[12.5px] text-muted-foreground">
           Product distribution across categories
@@ -28,7 +28,7 @@ export function CategoryDonut() {
       <div className="flex flex-1 flex-col items-center justify-center gap-3 py-4">
         <svg
           viewBox="0 0 200 200"
-          className="chart-donut size-[184px]"
+          className="size-[184px]"
           role="img"
           aria-label="Donut chart showing inventory distribution by category"
         >

@@ -6,10 +6,10 @@ import {
   TextAreaField,
   TextField,
 } from "@/components/settings/form-controls";
-import { ActionButton } from "@/components/inventory/action-button";
+import { ActionButton } from "@/components/ui/action-button";
 
 export const metadata: Metadata = {
-  title: "Pharmacy Profile — BunotiQ",
+  title: "Pharmacy Profile",
 };
 
 export default function PharmacyProfilePage() {
@@ -17,13 +17,13 @@ export default function PharmacyProfilePage() {
     <div className="space-y-5">
       <SettingsHeader
         title="Pharmacy Profile"
-        description="Manage your pharmacy profile and licensing information"
+        description="The name, address and licence behind the counter."
       />
 
       <SettingsSection title="Logo & Branding">
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-4">
-            <div className="grid size-[104px] shrink-0 place-items-center rounded-xl border border-dashed border-line-strong bg-panel-raised text-faint">
+            <div className="grid size-[104px] shrink-0 place-items-center rounded-lg border border-dashed border-line-strong bg-panel-raised text-faint">
               <Camera className="size-6" strokeWidth={1.7} />
             </div>
             <div className="space-y-2">
@@ -38,7 +38,7 @@ export default function PharmacyProfilePage() {
           </div>
 
           <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
-            <TextField label="Pharmacy Name" defaultValue="Pharmaly Pharmacy" />
+            <TextField label="Pharmacy Name" defaultValue="BunotiQ Pharmacy" />
             <TextField label="Owner / Director" defaultValue="Dr. James Taylor" />
             <TextField
               label="Established Year"

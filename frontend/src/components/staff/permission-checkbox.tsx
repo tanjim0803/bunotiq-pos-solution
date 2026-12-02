@@ -18,9 +18,9 @@ export function PermissionCheckbox({
     <label className="flex cursor-pointer items-center gap-2.5 select-none">
       <span
         className={cn(
-          "grid size-[18px] shrink-0 place-items-center rounded-[5px] border transition-colors",
+          "grid size-[18px] shrink-0 place-items-center rounded-sm border transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/40 has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-panel",
           checked
-            ? "border-brand bg-brand text-brand-ink"
+            ? "border-primary bg-primary text-primary-foreground"
             : "border-line-strong bg-surface-soft"
         )}
       >

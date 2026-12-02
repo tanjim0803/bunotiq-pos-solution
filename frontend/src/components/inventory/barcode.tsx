@@ -38,7 +38,7 @@ export function Barcode({ value, className }: BarcodeProps) {
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-1.5 rounded-lg bg-white px-4 py-3.5",
+        "flex flex-col items-center justify-center gap-1.5 rounded-md bg-white px-4 py-3.5",
         className
       )}
     >

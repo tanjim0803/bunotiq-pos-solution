@@ -1,18 +1,19 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import {
+  ArrowLeft,
+  Boxes,
+  CalendarClock,
+  Cross,
+  Pill,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BrandLogo } from "@/components/auth/brand-logo";
 
 type AuthRoute = "login" | "register" | "forgot-password";
 
 const tabs: { key: AuthRoute; href: string; label: string }[] = [
-  { key: "login", href: "/login", label: "Login" },
-  { key: "register", href: "/register", label: "Register" },
-  {
-    key: "forgot-password",
-    href: "/forgot-password",
-    label: "Forgot Password",
-  },
+  { key: "login", href: "/login", label: "Sign in" },
+  { key: "register", href: "/register", label: "Create account" },
 ];
 
 type AuthShellProps = {
@@ -31,65 +32,111 @@ export function AuthShell({
   compact = false,
 }: AuthShellProps) {
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-hidden bg-[#003032] text-white">
-      <header className="relative z-10 mx-auto w-full max-w-[452px] -translate-y-4 px-5 pt-8 sm:px-0">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-[13px] font-medium text-white/55 transition-colors hover:text-white focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#c9f15a]/50 focus-visible:outline-none"
-        >
-          <ArrowLeft className="size-4" strokeWidth={2} />
-          Back to Dashboard
-        </Link>
+    <div className="pharmacy-pattern grid min-h-dvh bg-background lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+      <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#173b2a] px-10 py-10 text-[#eef3e6] lg:flex xl:px-14 xl:py-12">
+        <Cross
+          aria-hidden
+          className="pointer-events-none absolute -right-20 -bottom-24 size-[420px] text-[#c3e06a] opacity-[0.055]"
+          strokeWidth={0.7}
+        />
 
-        <nav
-          aria-label="Authentication"
-          className="mt-4 grid h-[38px] grid-cols-3 rounded-[10px] bg-[#0d3a3c] p-0"
-        >
-          {tabs.map((tab) => {
-            const isActive = tab.key === active;
+        <BrandLogo variant="inverse" />
 
-            return (
-              <Link
-                key={tab.key}
-                href={tab.href}
-                aria-current={isActive ? "page" : undefined}
-                className={cn(
-                  "flex h-full items-center justify-center rounded-[10px] text-[13.5px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[#c9f15a]/60 focus-visible:outline-none",
-                  isActive
-                    ? "bg-[#c9f15a] text-[#14200a]"
-                    : "text-white/60 hover:bg-white/[0.04] hover:text-white"
-                )}
-              >
-                {tab.label}
-              </Link>
-            );
-          })}
-        </nav>
-      </header>
+        <div className="relative max-w-[30rem] pb-10">
+          <p className="text-[13px] font-medium text-[#c3e06a]">
+            Pharmacy operations
+          </p>
+          <h2 className="mt-3 font-display text-[44px] leading-[1.05] font-medium text-[#f3f7ec] xl:text-[52px]">
+            Every script, every shelf, every sale, accounted for.
+          </h2>
+          <p className="mt-5 max-w-[34ch] text-[14px] leading-relaxed text-[#c6d4c3]">
+            One quiet workspace for stock, prescriptions and the day&apos;s
+            takings. Built for the counter, not the boardroom.
+          </p>
 
-      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 py-6">
-        <BrandLogo />
+          <div className="mt-8 flex flex-wrap gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[11.5px] font-medium text-[#c6d4c3]">
+              <Pill className="size-3.5 text-[#c3e06a]" strokeWidth={2} />
+              Prescriptions
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[11.5px] font-medium text-[#c6d4c3]">
+              <Boxes className="size-3.5 text-[#c3e06a]" strokeWidth={2} />
+              Stock control
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[11.5px] font-medium text-[#c6d4c3]">
+              <CalendarClock
+                className="size-3.5 text-[#c3e06a]"
+                strokeWidth={2}
+              />
+              Expiry tracking
+            </span>
+          </div>
+        </div>
 
-        <h1 className="mt-4 text-center text-[22px] leading-tight font-semibold tracking-tight text-white">
-          {title}
-        </h1>
-        <p className="mt-1.5 max-w-sm text-center text-[13.5px] leading-relaxed text-white/55">
-          {subtitle}
-        </p>
+        <div className="relative border-t border-white/10 pt-5 text-[12px] text-[#a9bca6]">
+          © 2026 BunotiQ. All rights reserved.
+        </div>
+      </aside>
 
-        <div
+      <div className="flex min-h-dvh flex-col px-5 py-6 sm:px-8 lg:px-10">
+        <div className="flex items-center justify-between lg:hidden">
+          <BrandLogo />
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ArrowLeft className="size-3.5" strokeWidth={2} />
+            Dashboard
+          </Link>
+        </div>
+
+        <main
           className={cn(
-            "mt-5 w-full max-w-[452px] rounded-[14px] bg-white text-[#1f2b2b] shadow-[0_30px_80px_-32px_rgba(0,0,0,0.7)]",
-            compact ? "p-6 sm:px-8 sm:py-7" : "p-6 sm:p-8"
+            "mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center",
+            compact ? "py-6" : "py-10"
           )}
         >
-          {children}
-        </div>
-      </main>
+          <nav aria-label="Authentication" className="mb-8 flex items-center gap-6">
+            {tabs.map((tab) => {
+              const isActive = tab.key === active;
+              return (
+                <Link
+                  key={tab.key}
+                  href={tab.href}
+                  aria-current={isActive ? "page" : undefined}
+                  className={cn(
+                    "border-b-2 pb-2 text-[13px] font-medium transition-colors",
+                    isActive
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {tab.label}
+                </Link>
+              );
+            })}
+          </nav>
 
-      <footer className="relative z-10 -translate-y-2 pb-6 text-center text-[11px] text-white/35">
-        © 2026 BunotiQ. All rights reserved.
-      </footer>
+          <h1 className="font-display text-[32px] leading-[1.05] font-medium text-foreground">
+            {title}
+          </h1>
+          <p className="mt-2 max-w-[42ch] text-[13.5px] leading-relaxed text-muted-foreground">
+            {subtitle}
+          </p>
+
+          <div className="mt-7">{children}</div>
+        </main>
+
+        <footer className="mx-auto flex w-full max-w-[420px] flex-wrap items-center justify-between gap-2 border-t border-line pt-4 text-[11.5px] text-faint">
+          <span>© 2026 BunotiQ</span>
+          <a
+            href="mailto:support@bunotiq.com"
+            className="transition-colors hover:text-foreground"
+          >
+            support@bunotiq.com
+          </a>
+        </footer>
+      </div>
     </div>
   );
 }

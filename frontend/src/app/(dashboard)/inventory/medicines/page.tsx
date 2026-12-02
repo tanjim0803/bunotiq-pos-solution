@@ -7,8 +7,8 @@ import {
   Plus,
   SlidersHorizontal,
 } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -375,11 +375,11 @@ export default function MedicinesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Medicines"
-        description={`Manage your medicine inventory (${medicines.length} products)`}
+        description="Stock counts, prices and reorder levels for the dispensary."
         actions={
           <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
-            Add Medicine
+            Add medicine
           </ActionButton>
         }
       />
@@ -409,7 +409,7 @@ export default function MedicinesPage() {
         </div>
 
         {filtersOpen ? (
-          <div className="dash-in flex flex-wrap items-center gap-2 border-t border-line-soft pt-3">
+          <div className="flex flex-wrap items-center gap-2 border-t border-line-soft pt-3">
             <Select
               ariaLabel="Filter by category"
               options={categoryOptions}
@@ -436,7 +436,7 @@ export default function MedicinesPage() {
                 setQuery("");
                 setPage(1);
               }}
-              className="h-11 rounded-lg px-3 text-[12.5px] font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
+              className="h-11 rounded-md px-3 text-[12.5px] font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
             >
               Reset
             </button>

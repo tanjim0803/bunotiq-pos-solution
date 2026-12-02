@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -75,7 +75,7 @@ const columns: TableColumn<Brand>[] = [
       <div className="flex items-center gap-3">
         <span
           className={cn(
-            "grid size-9 shrink-0 place-items-center rounded-[9px] text-[10.5px] font-semibold tracking-wide ring-1 ring-black/[0.04] ring-inset",
+            "grid size-9 shrink-0 place-items-center rounded-sm text-[10.5px] font-semibold tracking-wide",
             iconTones[brand.tone]
           )}
         >
@@ -129,11 +129,11 @@ export default function BrandsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Brands"
-        description={`Manage medicine brands (${brands.length} brands)`}
+        description="The manufacturers behind the medicines on the shelf."
         actions={
           <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
-            Add Brand
+            Add brand
           </ActionButton>
         }
       />

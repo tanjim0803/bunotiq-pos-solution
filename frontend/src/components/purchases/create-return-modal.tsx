@@ -26,9 +26,9 @@ export function CreateReturnModal({ open, onClose }: CreateReturnModalProps) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Create New Return"
+      title="Create return"
       size="md"
-      submitLabel="Create Return"
+      submitLabel="Create return"
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField

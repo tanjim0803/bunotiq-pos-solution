@@ -71,7 +71,7 @@ export function SummaryCard({
   );
 
   const classes = cn(
-    "dash-in w-full rounded-xl border p-4 text-left transition-colors outline-none",
+    "w-full rounded-lg border p-4 text-left transition-colors outline-none",
     active
       ? "border-brand/45 bg-brand/[0.06] ring-1 ring-brand/15"
       : "border-line bg-panel hover:border-line-strong hover:bg-panel-raised",

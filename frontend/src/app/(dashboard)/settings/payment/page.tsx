@@ -5,7 +5,7 @@ import { TextField } from "@/components/settings/form-controls";
 import { PaymentMethods } from "@/components/settings/payment-methods";
 
 export const metadata: Metadata = {
-  title: "Payment Settings — BunotiQ",
+  title: "Payment Settings",
 };
 
 export default function PaymentSettingsPage() {

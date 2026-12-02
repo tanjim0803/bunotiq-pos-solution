@@ -18,7 +18,7 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={toggleTheme}
-      className="grid size-9 place-items-center rounded-lg text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+      className="grid size-9 place-items-center rounded-md text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
       aria-label="Toggle color theme"
       title="Toggle color theme"
     >

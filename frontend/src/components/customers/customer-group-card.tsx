@@ -16,7 +16,7 @@ export type CustomerGroup = {
 
 export function CustomerGroupCard({ group }: { group: CustomerGroup }) {
   return (
-    <article className="dash-in flex flex-col rounded-xl border border-line bg-panel p-5 pb-8 transition-colors duration-200 hover:border-line-strong hover:bg-panel-raised">
+    <article className="flex flex-col rounded-lg border border-line bg-panel p-5 pb-8 transition-colors duration-200 hover:border-line-strong hover:bg-panel-raised">
       <div className="flex items-start gap-3">
         <IconTile icon={group.icon} tone={group.tone} />
         <div className="min-w-0 flex-1 pt-0.5">

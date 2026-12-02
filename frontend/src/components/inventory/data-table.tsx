@@ -39,7 +39,7 @@ export function DataTable<T>({
   return (
     <div
       className={cn(
-        "dash-in overflow-hidden rounded-xl border border-line bg-panel",
+        "overflow-hidden rounded-lg border border-line bg-panel",
         className
       )}
     >
@@ -52,7 +52,7 @@ export function DataTable<T>({
                   key={index}
                   scope="col"
                   className={cn(
-                    "px-5 py-3.5 text-[10.5px] font-medium tracking-[0.09em] whitespace-nowrap text-faint uppercase",
+                    "px-5 py-3 text-[11.5px] font-medium whitespace-nowrap text-subtle",
                     alignments[column.align ?? "left"],
                     column.headerClassName
                   )}

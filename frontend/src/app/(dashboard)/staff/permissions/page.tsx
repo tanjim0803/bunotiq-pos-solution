@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { Save } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { cn } from "@/lib/utils";
 import {
   permissionGroups,
@@ -66,12 +66,12 @@ export default function PermissionsPage() {
         actions={
           <ActionButton variant="primary">
             <Save className="size-4" strokeWidth={2} />
-            Save Changes
+            Save changes
           </ActionButton>
         }
       />
 
-      <div className="dash-in rounded-xl border border-line bg-panel p-5">
+      <div className="rounded-lg border border-line bg-panel p-5">
         <p className="text-[12.5px] font-medium text-subtle">Select Role</p>
         <div className="mt-3 flex flex-wrap gap-2">
           {permissionRoles.map((role) => {
@@ -83,7 +83,7 @@ export default function PermissionsPage() {
                 aria-pressed={active}
                 onClick={() => setActiveRole(role.id)}
                 className={cn(
-                  "inline-flex h-9 items-center rounded-lg border px-4 text-[12.5px] font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                  "inline-flex h-9 items-center rounded-md border px-4 text-[12.5px] font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
                   active
                     ? "border-brand bg-brand text-brand-ink"
                     : "border-line bg-panel-raised text-body hover:border-line-strong hover:bg-surface-hover hover:text-foreground"

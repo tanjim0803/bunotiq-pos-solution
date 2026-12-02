@@ -21,7 +21,7 @@ export function AuthSubmitButton({
       {...props}
       disabled={disabled || loading}
       className={cn(
-        "inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#c9f15a] text-[15px] font-semibold text-[#16220b] shadow-[0_10px_24px_-14px_rgba(201,241,90,0.9)] transition-all hover:bg-[#d5f66d] focus-visible:ring-2 focus-visible:ring-[#c9f15a]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:outline-none active:translate-y-px disabled:cursor-not-allowed disabled:bg-[#def5a1] disabled:text-[#7c8964] disabled:shadow-none",
+        "inline-flex h-11 w-full items-center justify-center gap-2 rounded-md bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-55",
         className
       )}
     >

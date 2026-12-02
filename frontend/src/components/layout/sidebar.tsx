@@ -3,12 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import {
-  ChevronDown,
-  ChevronRight,
-  Cross,
-  X,
-} from "lucide-react";
+import { ChevronDown, ChevronRight, Cross, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
 import { navItems } from "@/components/layout/nav-data";
@@ -16,6 +11,8 @@ import { navItems } from "@/components/layout/nav-data";
 type SidebarProps = {
   open: boolean;
   onClose: () => void;
+  collapsed: boolean;
+  onExpand: () => void;
 };
 
 function isChildActive(pathname: string, href: string) {
@@ -28,7 +25,7 @@ function getActiveChildHref(pathname: string, hrefs: string[]) {
     .sort((a, b) => b.length - a.length)[0];
 }
 
-export function Sidebar({ open, onClose }: SidebarProps) {
+export function Sidebar({ open, onClose, collapsed, onExpand }: SidebarProps) {
   const pathname = usePathname();
   const [expanded, setExpanded] = useState<string[]>(() =>
     navItems
@@ -49,34 +46,45 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   return (
     <aside
       className={cn(
-        "fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col border-r border-sidebar-border bg-sidebar transition-transform duration-300 ease-out lg:translate-x-0",
-        open ? "translate-x-0" : "-translate-x-full"
+        "fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col border-r border-sidebar-border bg-sidebar pharmacy-pattern transition-[width,transform] duration-200 ease-out lg:translate-x-0",
+        open ? "translate-x-0" : "-translate-x-full",
+        collapsed && "lg:w-[72px]"
       )}
       aria-label="Main navigation"
     >
-      <div className="flex h-16 shrink-0 items-center gap-3 border-b border-sidebar-border px-4">
-        <span className="grid size-9 shrink-0 place-items-center rounded-[11px] bg-brand shadow-[0_0_20px_-6px_rgba(201,241,90,0.65)]">
-          <Cross className="size-[18px] text-brand-ink" strokeWidth={2.6} />
+      <div
+        className={cn(
+          "flex h-16 shrink-0 items-center gap-3 border-b border-sidebar-border px-4",
+          collapsed && "lg:justify-center lg:gap-0 lg:px-0"
+        )}
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground">
+          <Cross className="size-[17px]" strokeWidth={2.4} />
         </span>
-        <div className="min-w-0 flex-1">
+        <div className={cn("min-w-0 flex-1", collapsed && "lg:hidden")}>
           <p className="truncate text-[16px] leading-tight font-semibold tracking-tight text-foreground">
             BunotiQ
           </p>
-          <p className="truncate text-[10.5px] leading-tight tracking-wide text-muted-foreground">
-            Inventory Management
+          <p className="truncate text-[11px] leading-tight text-muted-foreground">
+            Pharmacy operations
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground lg:hidden"
+          className="grid size-8 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground lg:hidden"
           aria-label="Close navigation"
         >
           <X className="size-4" />
         </button>
       </div>
 
-      <nav className="scrollbar-thin flex-1 overflow-y-auto px-2.5 py-4">
+      <nav
+        className={cn(
+          "scrollbar-thin flex-1 overflow-y-auto px-2.5 py-4",
+          collapsed && "lg:px-2"
+        )}
+      >
         <ul className="flex flex-col gap-0.5">
           {navItems.map((item) => {
             const activeChildHref = item.children
@@ -86,9 +94,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                 )
               : undefined;
             const childActive = Boolean(activeChildHref);
-            const active = item.href
-              ? pathname === item.href
-              : childActive;
+            const active = item.href ? pathname === item.href : childActive;
             const isOpen = expanded.includes(item.label);
             const Icon = item.icon;
 
@@ -99,15 +105,17 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                     href={item.href}
                     onClick={onClose}
                     aria-current={active ? "page" : undefined}
+                    title={item.label}
                     className={cn(
-                      "group relative flex h-9 items-center gap-2.5 rounded-lg px-3 text-[14px] font-medium transition-colors",
+                      "group relative flex h-9 items-center gap-2.5 rounded-md px-3 text-[13.5px] font-medium transition-colors",
                       active
                         ? "bg-brand-soft text-brand-strong"
-                        : "text-body hover:bg-surface-hover hover:text-foreground"
+                        : "text-body hover:bg-surface-hover hover:text-foreground",
+                      collapsed && "lg:justify-center lg:px-0"
                     )}
                   >
                     {active && (
-                      <span className="absolute top-1/2 left-0 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-brand-strong" />
+                      <span className="absolute top-1/2 left-0 h-4 w-[2px] -translate-y-1/2 bg-primary" />
                     )}
                     <Icon
                       className={cn(
@@ -118,18 +126,38 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                       )}
                       strokeWidth={1.8}
                     />
-                    <span className="flex-1 truncate">{item.label}</span>
+                    <span
+                      className={cn(
+                        "flex-1 truncate",
+                        collapsed && "lg:hidden"
+                      )}
+                    >
+                      {item.label}
+                    </span>
                   </Link>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => toggleGroup(item.label)}
+                    onClick={() => {
+                      if (collapsed) {
+                        onExpand();
+                        setExpanded((current) =>
+                          current.includes(item.label)
+                            ? current
+                            : [...current, item.label]
+                        );
+                        return;
+                      }
+                      toggleGroup(item.label);
+                    }}
                     aria-expanded={isOpen}
+                    title={item.label}
                     className={cn(
-                      "group relative flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-[14px] font-medium transition-colors",
+                      "group relative flex h-9 w-full items-center gap-2.5 rounded-md px-3 text-[13.5px] font-medium transition-colors",
                       childActive
                         ? "text-brand-strong"
-                        : "text-body hover:bg-surface-hover hover:text-foreground"
+                        : "text-body hover:bg-surface-hover hover:text-foreground",
+                      collapsed && "lg:justify-center lg:px-0"
                     )}
                   >
                     <Icon
@@ -141,13 +169,19 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                       )}
                       strokeWidth={1.8}
                     />
-                    <span className="flex-1 truncate text-left">
+                    <span
+                      className={cn(
+                        "flex-1 truncate text-left",
+                        collapsed && "lg:hidden"
+                      )}
+                    >
                       {item.label}
                     </span>
                     <ChevronDown
                       className={cn(
                         "size-3.5 shrink-0 text-faint transition-transform duration-200",
-                        isOpen && "rotate-180"
+                        isOpen && "rotate-180",
+                        collapsed && "lg:hidden"
                       )}
                       strokeWidth={2}
                     />
@@ -155,21 +189,23 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                 )}
 
                 {item.children && isOpen && (
-                  <ul className="mt-0.5 mb-1 ml-[26px] flex flex-col gap-0.5 border-l border-line pl-3">
+                  <ul
+                    className={cn(
+                      "mt-0.5 mb-1 ml-[26px] flex flex-col gap-0.5 border-l border-line pl-3",
+                      collapsed && "lg:hidden"
+                    )}
+                  >
                     {item.children.map((child) => {
-                      const childIsActive =
-                        child.href === activeChildHref;
+                      const childIsActive = child.href === activeChildHref;
                       const ChildIcon = child.icon;
                       return (
                         <li key={child.href}>
                           <Link
                             href={child.href}
                             onClick={onClose}
-                            aria-current={
-                              childIsActive ? "page" : undefined
-                            }
+                            aria-current={childIsActive ? "page" : undefined}
                             className={cn(
-                              "group flex h-8 items-center gap-2 rounded-md px-2 text-[13px] transition-colors",
+                              "group flex h-8 items-center gap-2 rounded-sm px-2 text-[12.5px] transition-colors",
                               childIsActive
                                 ? "bg-brand-soft font-medium text-brand-strong"
                                 : "text-subtle hover:bg-surface-hover hover:text-foreground"
@@ -200,25 +236,35 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       </nav>
 
       <div className="shrink-0 border-t border-sidebar-border p-2.5">
-        <button
-          type="button"
-          className="flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors hover:bg-surface-hover"
-          aria-label="Open account menu"
+        <Link
+          href="/profile"
+          onClick={onClose}
+          title="Profile"
+          className={cn(
+            "flex w-full items-center gap-2.5 rounded-md p-1.5 text-left transition-colors hover:bg-surface-hover",
+            collapsed && "lg:justify-center"
+          )}
+          aria-label="Open your profile"
         >
           <Avatar name="Sarah Mitchell" className="size-8" />
-          <span className="min-w-0 flex-1">
+          <span
+            className={cn("min-w-0 flex-1", collapsed && "lg:hidden")}
+          >
             <span className="block truncate text-[13px] font-medium text-foreground">
               Sarah Mitchell
             </span>
             <span className="block truncate text-[11px] text-muted-foreground">
-              Pharmacy Owner
+              Owner, BunotiQ
             </span>
           </span>
           <ChevronRight
-            className="size-4 shrink-0 text-faint"
+            className={cn(
+              "size-4 shrink-0 text-faint",
+              collapsed && "lg:hidden"
+            )}
             strokeWidth={1.8}
           />
-        </button>
+        </Link>
       </div>
     </aside>
   );

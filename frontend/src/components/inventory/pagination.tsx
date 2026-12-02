@@ -33,11 +33,11 @@ function PageButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "grid size-7 place-items-center rounded-md text-[12px] font-medium tabular-nums transition-colors",
+        "grid size-8 place-items-center rounded-sm text-[12px] font-medium tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-ring/40",
         active
-          ? "bg-brand text-brand-ink"
+          ? "bg-primary text-primary-foreground"
           : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
-        disabled && "pointer-events-none opacity-40"
+        disabled && "opacity-40"
       )}
     >
       {children}

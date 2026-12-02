@@ -20,7 +20,7 @@ export function ReportBreakdown({
   className,
 }: ReportBreakdownProps) {
   return (
-    <SectionCard className={cn("dash-in flex flex-col p-4 sm:p-5", className)}>
+    <SectionCard className={cn("flex flex-col p-4 sm:p-5", className)}>
       <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
         {title}
       </h2>
@@ -37,9 +37,9 @@ export function ReportBreakdown({
                 ) : null}
               </span>
             </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-hover">
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-sm bg-surface-hover">
               <div
-                className="h-full rounded-full bg-brand transition-[width] duration-500"
+                className="h-full rounded-sm bg-brand transition-[width] duration-300"
                 style={{
                   width: `${Math.min(Math.max(item.bar, 0), 100)}%`,
                 }}

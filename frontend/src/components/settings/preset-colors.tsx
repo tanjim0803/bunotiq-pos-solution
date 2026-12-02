@@ -11,7 +11,7 @@ type Preset = {
 };
 
 const presets: Preset[] = [
-  { id: "teal", label: "Teal", primary: "#0f3d32", accent: "#c9f15a" },
+  { id: "teal", label: "Teal", primary: "#173b2a", accent: "#c3e06a" },
   { id: "blue", label: "Blue", primary: "#1e3a8a", accent: "#38bdf8" },
   { id: "purple", label: "Purple", primary: "#4c1d95", accent: "#a78bfa" },
   { id: "green", label: "Green", primary: "#14532d", accent: "#4ade80" },
@@ -33,7 +33,7 @@ export function PresetColors() {
             onClick={() => setSelected(preset.id)}
             aria-pressed={active}
             className={cn(
-              "inline-flex h-10 items-center gap-2.5 rounded-lg border px-3 text-[12.5px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+              "inline-flex h-10 items-center gap-2.5 rounded-md border px-3 text-[12.5px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
               active
                 ? "border-brand/60 bg-brand/[0.06] text-strong"
                 : "border-line bg-panel-raised text-subtle hover:border-line-strong hover:text-foreground"

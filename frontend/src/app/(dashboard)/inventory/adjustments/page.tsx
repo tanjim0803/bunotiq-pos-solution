@@ -9,8 +9,8 @@ import {
   Plus,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -303,7 +303,7 @@ export default function StockAdjustmentsPage() {
             </ActionButton>
             <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
-              New Adjustment
+              New adjustment
             </ActionButton>
           </>
         }

@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Plus, UserRound, UsersRound } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import { CustomerStat } from "@/components/customers/customer-stat";
 import {
@@ -97,7 +97,7 @@ export default function CustomerGroupsPage() {
         actions={
           <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
-            Add Group
+            Add group
           </ActionButton>
         }
       />
@@ -117,7 +117,7 @@ export default function CustomerGroupsPage() {
       </Toolbar>
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-line bg-panel px-5 py-14 text-center text-[13px] text-faint">
+        <div className="rounded-lg border border-line bg-panel px-5 py-14 text-center text-[13px] text-faint">
           No groups match your search.
         </div>
       ) : (

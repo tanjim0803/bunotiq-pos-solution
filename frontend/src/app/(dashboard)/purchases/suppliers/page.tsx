@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import {
   SupplierCard,
@@ -83,11 +83,11 @@ export default function SuppliersPage() {
     <div className="space-y-5">
       <PageHeader
         title="Suppliers"
-        description={`Manage supplier directory (${suppliers.length} suppliers)`}
+        description="Who supplies the shelf, and what is still owed."
         actions={
           <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
-            Add Supplier
+            Add supplier
           </ActionButton>
         }
       />
@@ -101,7 +101,7 @@ export default function SuppliersPage() {
       </Toolbar>
 
       {filtered.length === 0 ? (
-        <div className="dash-in rounded-xl border border-line bg-panel px-5 py-12 text-center text-[13px] text-faint">
+        <div className="rounded-lg border border-line bg-panel px-5 py-12 text-center text-[13px] text-faint">
           No suppliers match your search.
         </div>
       ) : (

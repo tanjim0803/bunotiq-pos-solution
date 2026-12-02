@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Download, FileText, Plus } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -254,7 +254,7 @@ export default function AllPrescriptionsPage() {
     <div className="space-y-5">
       <PageHeader
         title="All Prescriptions"
-        description={`Manage and track patient prescriptions (${prescriptions.length} prescriptions)`}
+        description="Scripts waiting to be dispensed, and the history behind them."
         actions={
           <>
             <ActionButton variant="outline">
@@ -263,7 +263,7 @@ export default function AllPrescriptionsPage() {
             </ActionButton>
             <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
-              New Prescription
+              New prescription
             </ActionButton>
           </>
         }

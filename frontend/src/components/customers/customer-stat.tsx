@@ -33,7 +33,7 @@ export function CustomerStat({
   return (
     <div
       className={cn(
-        "dash-in rounded-xl border border-line bg-panel p-5",
+        "rounded-lg border border-line bg-panel p-5",
         className
       )}
     >

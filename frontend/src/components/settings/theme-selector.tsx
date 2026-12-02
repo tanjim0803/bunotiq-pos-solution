@@ -49,7 +49,7 @@ export function ThemeSelector() {
             onClick={() => setSelected(theme.id)}
             aria-pressed={active}
             className={cn(
-              "flex flex-col items-start gap-2.5 rounded-xl border p-4 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+              "flex flex-col items-start gap-2.5 rounded-lg border p-4 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
               active
                 ? "border-brand/60 bg-brand/[0.06]"
                 : "border-line bg-panel-raised hover:border-line-strong hover:bg-surface-hover"

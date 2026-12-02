@@ -41,7 +41,7 @@ export const permissionGroups: PermissionGroup[] = [
     icon: Pill,
     permissions: [
       { id: "inventory.viewMedicines", label: "View Medicines" },
-      { id: "inventory.addMedicine", label: "Add Medicine" },
+      { id: "inventory.addMedicine", label: "Add medicine" },
       { id: "inventory.editMedicine", label: "Edit Medicine" },
       { id: "inventory.deleteMedicine", label: "Delete Medicine" },
       { id: "inventory.manageCategories", label: "Manage Categories" },
@@ -83,7 +83,7 @@ export const permissionGroups: PermissionGroup[] = [
     icon: Users,
     permissions: [
       { id: "customers.viewCustomers", label: "View Customers" },
-      { id: "customers.addCustomer", label: "Add Customer" },
+      { id: "customers.addCustomer", label: "Add customer" },
       { id: "customers.editCustomer", label: "Edit Customer" },
       { id: "customers.manageGroups", label: "Manage Groups" },
       { id: "customers.viewTransactions", label: "View Transactions" },

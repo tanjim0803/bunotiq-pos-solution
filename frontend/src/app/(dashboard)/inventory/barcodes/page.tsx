@@ -12,8 +12,8 @@ import {
   Trash2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import { Barcode } from "@/components/inventory/barcode";
 import { RowMenu } from "@/components/inventory/row-menu";
@@ -186,7 +186,7 @@ export default function BarcodeManagementPage() {
           <>
             <ActionButton variant="outline">
               <Download className="size-4" strokeWidth={1.9} />
-              Export All
+              Export all
             </ActionButton>
             <ActionButton
               variant="outline"
@@ -212,16 +212,15 @@ export default function BarcodeManagementPage() {
       </Toolbar>
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-line bg-panel px-5 py-14 text-center text-[13px] text-faint">
+        <div className="rounded-lg border border-line bg-panel px-5 py-14 text-center text-[13px] text-faint">
           No barcodes match your search.
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((item, index) => (
+          {filtered.map((item) => (
             <article
               key={item.code}
-              className="dash-in rounded-xl border border-line bg-panel p-4 transition-colors duration-200 hover:border-line-strong"
-              style={{ animationDelay: `${40 + index * 25}ms` }}
+              className="rounded-lg border border-line bg-panel p-4 transition-colors duration-200 hover:border-line-strong"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">

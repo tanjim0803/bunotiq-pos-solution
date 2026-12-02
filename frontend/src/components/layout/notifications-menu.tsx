@@ -28,7 +28,7 @@ const notifications: AppNotification[] = [
   },
   {
     id: 3,
-    title: "New Purchase Order",
+    title: "New purchase order",
     message: "PO-2024-0012 approved by admin",
     time: "3 hours ago",
   },
@@ -51,7 +51,7 @@ export function NotificationsMenu() {
         aria-expanded={open}
         aria-label="Notifications"
         className={cn(
-          "relative grid size-9 place-items-center rounded-lg text-subtle transition-colors hover:bg-surface-hover hover:text-foreground",
+          "relative grid size-9 place-items-center rounded-md text-subtle transition-colors hover:bg-surface-hover hover:text-foreground",
           open && "bg-surface-hover text-foreground"
         )}
       >
@@ -65,7 +65,7 @@ export function NotificationsMenu() {
         <div
           role="dialog"
           aria-label="Notifications"
-          className="animate-in fade-in zoom-in-95 slide-in-from-top-2 absolute top-[calc(100%+10px)] right-0 z-50 w-[min(340px,calc(100vw-2rem))] origin-top-right overflow-hidden rounded-2xl border border-line bg-popover shadow-[0_24px_70px_-24px_rgba(0,0,0,0.7)] duration-150"
+          className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 absolute top-[calc(100%+10px)] right-0 z-50 w-[min(340px,calc(100vw-2rem))] origin-top-right overflow-hidden rounded-md border border-line bg-popover shadow-popover duration-150"
         >
           <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5">
             <h2 className="text-[15.5px] leading-none font-semibold tracking-tight text-strong">
@@ -75,7 +75,7 @@ export function NotificationsMenu() {
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Close notifications"
-              className="grid size-7 place-items-center rounded-md text-faint transition-colors hover:bg-surface-hover hover:text-foreground"
+              className="grid size-8 place-items-center rounded-sm text-faint transition-colors hover:bg-surface-hover hover:text-foreground"
             >
               <X className="size-4" strokeWidth={2} />
             </button>
@@ -108,7 +108,7 @@ export function NotificationsMenu() {
             onClick={() => setOpen(false)}
             className="block border-t border-line px-4 py-3.5 text-center text-[13.5px] font-semibold text-brand-strong transition-colors hover:bg-brand/[0.06]"
           >
-            View All Notifications
+            View all notifications
           </Link>
         </div>
       )}

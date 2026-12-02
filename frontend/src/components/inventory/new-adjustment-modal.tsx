@@ -24,7 +24,7 @@ export function NewAdjustmentModal({
   onClose,
 }: NewAdjustmentModalProps) {
   return (
-    <Modal open={open} onClose={onClose} title="New Adjustment" size="sm">
+    <Modal open={open} onClose={onClose} title="New adjustment" size="sm">
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Medicine Name" placeholder="Medicine name" />
         <TextField label="Batch Number" placeholder="Batch number" />

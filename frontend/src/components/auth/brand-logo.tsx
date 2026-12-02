@@ -1,17 +1,43 @@
 import Link from "next/link";
-import { Pill } from "lucide-react";
+import { Cross } from "lucide-react";
+import { cn } from "@/lib/utils";
 
-export function BrandLogo() {
+type BrandLogoProps = {
+  variant?: "default" | "inverse";
+  className?: string;
+};
+
+export function BrandLogo({ variant = "default", className }: BrandLogoProps) {
+  const inverse = variant === "inverse";
+
   return (
     <Link
       href="/"
-      className="inline-flex items-center gap-3 rounded-xl focus-visible:ring-2 focus-visible:ring-[#c9f15a]/60 focus-visible:ring-offset-4 focus-visible:ring-offset-[#003032] focus-visible:outline-none"
+      className={cn(
+        "inline-flex items-center gap-2.5 rounded-sm focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-4 focus-visible:outline-none",
+        inverse
+          ? "focus-visible:ring-signal/50 focus-visible:ring-offset-[#173b2a]"
+          : "focus-visible:ring-offset-background",
+        className
+      )}
       aria-label="BunotiQ home"
     >
-      <span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-[#c9f15a]">
-        <Pill className="size-[21px] text-[#12200a]" strokeWidth={2.5} />
+      <span
+        className={cn(
+          "grid size-9 shrink-0 place-items-center rounded-md",
+          inverse
+            ? "bg-signal text-[#173b2a]"
+            : "bg-primary text-primary-foreground"
+        )}
+      >
+        <Cross className="size-[18px]" strokeWidth={2.4} />
       </span>
-      <span className="text-[26px] leading-none font-semibold tracking-[-0.03em] text-white">
+      <span
+        className={cn(
+          "text-[22px] leading-none font-semibold tracking-[-0.03em]",
+          inverse ? "text-[#f3f7ec]" : "text-foreground"
+        )}
+      >
         BunotiQ
       </span>
     </Link>

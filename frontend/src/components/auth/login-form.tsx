@@ -4,14 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Lock, Mail } from "lucide-react";
-import { AuthAlert } from "@/components/auth/auth-alert";
-import { AuthCheckbox } from "@/components/auth/auth-checkbox";
 import { AuthField } from "@/components/auth/auth-field";
 import { AuthSubmitButton } from "@/components/auth/auth-submit-button";
 import { isValidEmail } from "@/lib/validators";
-
-const DEMO_EMAIL = "admin@bunotiq.com";
-const DEMO_PASSWORD = "password";
 
 type FieldErrors = {
   email?: string;
@@ -22,9 +17,7 @@ export function LoginForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [remember, setRemember] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -45,45 +38,24 @@ export function LoginForm() {
     }
 
     setFieldErrors(errors);
-    setFormError("");
 
     if (Object.keys(errors).length > 0) return;
 
     setSubmitting(true);
 
+    // Demo build: there is no account backend, so a valid form opens the
+    // workspace directly. Replace this with a real sign-in request later.
     window.setTimeout(() => {
-      const isDemoAccount =
-        email.trim().toLowerCase() === DEMO_EMAIL &&
-        password === DEMO_PASSWORD;
-
-      if (isDemoAccount) {
-        if (remember) {
-          try {
-            window.localStorage.setItem("bunotiq-remembered-email", email);
-          } catch {
-            // Storage can be unavailable in private browsing modes.
-          }
-        }
-
-        router.push("/");
-        return;
-      }
-
-      setSubmitting(false);
-      setFormError(
-        "Those credentials don't match. Try the demo account shown below."
-      );
-    }, 650);
+      router.push("/");
+    }, 350);
   }
 
   return (
     <>
-      <form onSubmit={handleSubmit} noValidate className="space-y-5">
-        {formError && <AuthAlert>{formError}</AuthAlert>}
-
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <AuthField
           id="login-email"
-          label="Email Address"
+          label="Email address"
           icon={Mail}
           type="email"
           value={email}
@@ -93,8 +65,11 @@ export function LoginForm() {
               setFieldErrors((current) => ({ ...current, email: undefined }));
             }
           }}
-          placeholder={DEMO_EMAIL}
+          placeholder="you@pharmacy.com"
           autoComplete="email"
+          inputMode="email"
+          maxLength={254}
+          required
           error={fieldErrors.email}
         />
 
@@ -115,21 +90,15 @@ export function LoginForm() {
           }}
           placeholder="Enter your password"
           autoComplete="current-password"
+          maxLength={128}
+          required
           error={fieldErrors.password}
         />
 
-        <div className="flex items-center justify-between gap-3 pt-0.5">
-          <AuthCheckbox
-            id="login-remember"
-            checked={remember}
-            onChange={setRemember}
-          >
-            Remember me
-          </AuthCheckbox>
-
+        <div className="flex items-center justify-end pt-0.5">
           <Link
             href="/forgot-password"
-            className="text-[13px] font-medium text-[#2f3b3b] underline-offset-2 transition-colors hover:text-[#4d7c0f] hover:underline focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#c9f15a]/60 focus-visible:outline-none"
+            className="text-[12.5px] font-medium text-body underline-offset-2 transition-colors hover:text-brand-strong hover:underline"
           >
             Forgot password?
           </Link>
@@ -141,22 +110,22 @@ export function LoginForm() {
           icon={<ArrowRight className="size-4" strokeWidth={2.2} />}
           className="mt-1"
         >
-          Sign In
+          Sign in
         </AuthSubmitButton>
       </form>
 
-      <div className="mt-8 border-t border-[#eef1f1] pt-5 pb-2 text-center">
-        <p className="text-[12.5px] text-[#6b7878]">
+      <div className="mt-8 border-t border-line pt-5">
+        <p className="text-[12.5px] text-muted-foreground">
           Don&apos;t have an account?{" "}
           <Link
             href="/register"
-            className="font-medium text-[#2f3b3b] underline-offset-2 transition-colors hover:text-[#4d7c0f] hover:underline"
+            className="font-medium text-body underline-offset-2 transition-colors hover:text-brand-strong hover:underline"
           >
             Create one
           </Link>
         </p>
-        <p className="mt-1.5 text-[11.5px] text-[#98a2a2]">
-          Demo: {DEMO_EMAIL} / {DEMO_PASSWORD}
+        <p className="mt-3 text-[11.5px] text-faint">
+          Demo build. Any valid email and password opens the workspace.
         </p>
       </div>
     </>

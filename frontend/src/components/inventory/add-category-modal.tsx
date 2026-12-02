@@ -14,7 +14,7 @@ type AddCategoryModalProps = {
 
 export function AddCategoryModal({ open, onClose }: AddCategoryModalProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Add Category" size="sm">
+    <Modal open={open} onClose={onClose} title="Add category" size="sm">
       <ImageUploadField
         label="Category Image"
         description="Upload category icon (PNG, JPG, SVG)"

@@ -28,9 +28,9 @@ export function RecordPaymentModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Record New Payment"
+      title="Record payment"
       size="md"
-      submitLabel="Save Payment"
+      submitLabel="Save payment"
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Customer Name" placeholder="Enter customer name" />

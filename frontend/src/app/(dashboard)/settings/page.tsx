@@ -4,7 +4,7 @@ import { SettingsSection } from "@/components/settings/settings-section";
 import { SelectField, TextField } from "@/components/settings/form-controls";
 
 export const metadata: Metadata = {
-  title: "General Settings — BunotiQ",
+  title: "General Settings",
 };
 
 const timezones = [
@@ -41,11 +41,11 @@ export default function GeneralSettingsPage() {
 
       <SettingsSection title="Pharmacy Information">
         <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
-          <TextField label="Pharmacy Name" defaultValue="Pharmaly Pharmacy" />
+          <TextField label="Pharmacy Name" defaultValue="BunotiQ Pharmacy" />
           <TextField
             label="Email"
             type="email"
-            defaultValue="info@pharmaly.com"
+            defaultValue="info@bunotiq.com"
           />
           <TextField label="Phone" defaultValue="+1-555-0100" />
           <TextField

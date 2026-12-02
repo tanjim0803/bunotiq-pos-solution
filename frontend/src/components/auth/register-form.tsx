@@ -90,7 +90,7 @@ export function RegisterForm() {
     window.setTimeout(() => {
       setSubmitting(false);
       setCreated(true);
-    }, 800);
+    }, 700);
   }
 
   if (created) {
@@ -98,19 +98,19 @@ export function RegisterForm() {
 
     return (
       <div className="py-4 text-center">
-        <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#f2fadf] text-[#4d7c0f]">
-          <CircleCheckBig className="size-7" strokeWidth={1.9} />
+        <span className="mx-auto grid size-12 place-items-center rounded-md bg-brand-soft text-brand-strong">
+          <CircleCheckBig className="size-6" strokeWidth={1.9} />
         </span>
-        <h2 className="mt-5 text-[19px] font-semibold tracking-tight text-[#1f2b2b]">
-          Account created
+        <h2 className="mt-5 font-display text-[26px] leading-tight font-medium text-foreground">
+          Welcome to BunotiQ
         </h2>
-        <p className="mx-auto mt-2 max-w-xs text-[13px] leading-relaxed text-[#6b7878]">
-          Welcome to BunotiQ, {firstName}. Your pharmacy workspace is ready to
-          set up.
+        <p className="mx-auto mt-2 max-w-xs text-[13px] leading-relaxed text-muted-foreground">
+          Hi {firstName}. Your demo workspace is ready to explore. No live
+          account has been created.
         </p>
         <Link
           href="/login"
-          className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#c9f15a] text-[15px] font-semibold text-[#16220b] shadow-[0_10px_24px_-14px_rgba(201,241,90,0.9)] transition-all hover:bg-[#d5f66d] focus-visible:ring-2 focus-visible:ring-[#c9f15a]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-white focus-visible:outline-none active:translate-y-px"
+          className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-md bg-primary text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
         >
           Go to sign in
           <ArrowRight className="size-4" strokeWidth={2.2} />
@@ -124,7 +124,7 @@ export function RegisterForm() {
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <AuthField
           id="register-name"
-          label="Full Name"
+          label="Full name"
           icon={User}
           value={fullName}
           onChange={(value) => {
@@ -133,12 +133,14 @@ export function RegisterForm() {
           }}
           placeholder="John Smith"
           autoComplete="name"
+          maxLength={80}
+          required
           error={fieldErrors.fullName}
         />
 
         <AuthField
           id="register-email"
-          label="Email Address"
+          label="Email address"
           icon={Mail}
           type="email"
           value={email}
@@ -148,13 +150,16 @@ export function RegisterForm() {
           }}
           placeholder="you@example.com"
           autoComplete="email"
+          inputMode="email"
+          maxLength={254}
+          required
           error={fieldErrors.email}
         />
 
         <div className="grid gap-4 sm:grid-cols-2">
           <AuthField
             id="register-phone"
-            label="Phone Number"
+            label="Phone number"
             icon={Phone}
             type="tel"
             value={phone}
@@ -164,12 +169,15 @@ export function RegisterForm() {
             }}
             placeholder="+1-555-0000"
             autoComplete="tel"
+            inputMode="tel"
+            maxLength={24}
+            required
             error={fieldErrors.phone}
           />
 
           <AuthField
             id="register-pharmacy"
-            label="Pharmacy Name"
+            label="Pharmacy name"
             icon={Building2}
             value={pharmacy}
             onChange={(value) => {
@@ -178,6 +186,8 @@ export function RegisterForm() {
             }}
             placeholder="City Pharmacy"
             autoComplete="organization"
+            maxLength={80}
+            required
             error={fieldErrors.pharmacy}
           />
         </div>
@@ -194,12 +204,14 @@ export function RegisterForm() {
           }}
           placeholder="Create a strong password"
           autoComplete="new-password"
+          maxLength={128}
+          required
           error={fieldErrors.password}
         />
 
         <AuthField
           id="register-confirm-password"
-          label="Confirm Password"
+          label="Confirm password"
           icon={Lock}
           type="password"
           value={confirmPassword}
@@ -209,6 +221,8 @@ export function RegisterForm() {
           }}
           placeholder="Confirm your password"
           autoComplete="new-password"
+          maxLength={128}
+          required
           error={fieldErrors.confirmPassword}
         />
 
@@ -220,14 +234,14 @@ export function RegisterForm() {
           I agree to the{" "}
           <Link
             href="/terms"
-            className="font-medium text-[#2f3b3b] underline underline-offset-2 hover:text-[#4d7c0f]"
+            className="font-medium text-body underline underline-offset-2 hover:text-brand-strong"
           >
             Terms of Service
           </Link>{" "}
           and{" "}
           <Link
             href="/privacy"
-            className="font-medium text-[#2f3b3b] underline underline-offset-2 hover:text-[#4d7c0f]"
+            className="font-medium text-body underline underline-offset-2 hover:text-brand-strong"
           >
             Privacy Policy
           </Link>
@@ -239,19 +253,22 @@ export function RegisterForm() {
           disabled={!agreed}
           icon={<ArrowRight className="size-4" strokeWidth={2.2} />}
         >
-          Create Account
+          Create account
         </AuthSubmitButton>
       </form>
 
-      <div className="mt-6 border-t border-[#eef1f1] pt-5 text-center">
-        <p className="text-[12.5px] text-[#6b7878]">
+      <div className="mt-6 border-t border-line pt-5 text-center">
+        <p className="text-[12.5px] text-muted-foreground">
           Already have an account?{" "}
           <Link
             href="/login"
-            className="font-medium text-[#2f3b3b] underline-offset-2 transition-colors hover:text-[#4d7c0f] hover:underline"
+            className="font-medium text-body underline-offset-2 transition-colors hover:text-brand-strong hover:underline"
           >
             Sign in
           </Link>
+        </p>
+        <p className="mt-3 text-[11.5px] text-faint">
+          Demo build. This form does not create a live account.
         </p>
       </div>
     </>

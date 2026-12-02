@@ -16,56 +16,56 @@ const sales: Sale[] = [
   {
     invoice: "PH2401-0001",
     customer: "John Smith",
-    date: "Dec 15, 2024",
+    date: "Dec 2, 2026",
     amount: "$156.80",
     status: "Paid",
   },
   {
     invoice: "PH2401-0002",
     customer: "Emily Davis",
-    date: "Dec 15, 2024",
+    date: "Dec 2, 2026",
     amount: "$89.50",
     status: "Paid",
   },
   {
     invoice: "PH2401-0003",
     customer: "Robert Wilson",
-    date: "Dec 14, 2024",
+    date: "Dec 1, 2026",
     amount: "$234.00",
     status: "Partial",
   },
   {
     invoice: "PH2401-0004",
     customer: "Maria Garcia",
-    date: "Dec 14, 2024",
+    date: "Dec 1, 2026",
     amount: "$67.25",
     status: "Paid",
   },
   {
     invoice: "PH2401-0005",
     customer: "David Brown",
-    date: "Dec 13, 2024",
+    date: "Nov 30, 2026",
     amount: "$312.00",
     status: "Unpaid",
   },
   {
     invoice: "PH2401-0006",
     customer: "Sarah Johnson",
-    date: "Dec 13, 2024",
+    date: "Nov 30, 2026",
     amount: "$45.75",
     status: "Paid",
   },
   {
     invoice: "PH2401-0007",
     customer: "Michael Lee",
-    date: "Dec 12, 2024",
+    date: "Nov 29, 2026",
     amount: "$178.50",
     status: "Paid",
   },
   {
     invoice: "PH2401-0008",
     customer: "Jennifer White",
-    date: "Dec 12, 2024",
+    date: "Nov 29, 2026",
     amount: "$92.00",
     status: "Partial",
   },
@@ -79,20 +79,20 @@ const statusStyles: Record<SaleStatus, string> = {
 
 export function RecentSales() {
   return (
-    <SectionCard className="dash-in h-full overflow-hidden">
+    <SectionCard className="h-full overflow-hidden">
       <div className="px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
         <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
-          Recent Sales
+          Recent sales
         </h2>
         <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-          Latest transactions across the pharmacy
+          Latest transactions across the counter
         </p>
       </div>
 
       <div className="scrollbar-thin overflow-x-auto">
         <table className="w-full min-w-[620px] border-collapse">
           <thead>
-            <tr className="border-y border-line-soft bg-surface-soft text-left text-[10.5px] font-medium tracking-[0.08em] text-faint uppercase">
+            <tr className="border-y border-line-soft bg-surface-soft text-left text-[11px] font-medium text-subtle">
               <th className="py-2.5 pr-2 pl-4 font-medium sm:pl-5">
                 Invoice
               </th>
@@ -126,7 +126,7 @@ export function RecentSales() {
                 <td className="px-2 py-3 text-center">
                   <span
                     className={cn(
-                      "inline-flex h-[20px] items-center rounded-full border px-2 text-[10.5px] font-medium",
+                      "inline-flex h-[20px] items-center rounded-sm border px-2 text-[10.5px] font-medium",
                       statusStyles[sale.status]
                     )}
                   >
@@ -136,7 +136,7 @@ export function RecentSales() {
                 <td className="py-2.5 pr-4 pl-2 text-right sm:pr-5">
                   <button
                     type="button"
-                    className="grid size-6 place-items-center rounded-md text-faint transition-colors hover:bg-surface-hover hover:text-foreground"
+                    className="grid size-8 place-items-center rounded-sm text-faint transition-colors hover:bg-surface-hover hover:text-foreground"
                     aria-label={`Actions for ${sale.invoice}`}
                   >
                     <MoreHorizontal className="size-4" />

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { SectionCard } from "@/components/dashboard/section-card";
+import { smoothPath } from "@/lib/chart";
 import { cn } from "@/lib/utils";
 
 type Period = "Daily" | "Weekly" | "Monthly" | "Yearly";
@@ -73,27 +74,6 @@ function formatAxis(value: number) {
   return `$${value}`;
 }
 
-function smoothPath(points: { x: number; y: number }[]) {
-  if (points.length === 0) return "";
-  let path = `M ${points[0].x} ${points[0].y}`;
-
-  for (let index = 0; index < points.length - 1; index += 1) {
-    const p0 = points[index - 1] ?? points[index];
-    const p1 = points[index];
-    const p2 = points[index + 1];
-    const p3 = points[index + 2] ?? p2;
-
-    const cp1x = p1.x + (p2.x - p0.x) / 6;
-    const cp1y = p1.y + (p2.y - p0.y) / 6;
-    const cp2x = p2.x - (p3.x - p1.x) / 6;
-    const cp2y = p2.y - (p3.y - p1.y) / 6;
-
-    path += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
-  }
-
-  return path;
-}
-
 export function SalesChart() {
   const [period, setPeriod] = useState<Period>("Monthly");
   const [width, setWidth] = useState(760);
@@ -146,11 +126,11 @@ export function SalesChart() {
   ).reverse();
 
   return (
-    <SectionCard className="dash-in flex h-full flex-col p-4 sm:p-5">
+    <SectionCard className="flex h-full flex-col p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
-            Sales &amp; Purchase Overview
+            Sales and purchase overview
           </h2>
           <p className="mt-0.5 text-[12.5px] text-muted-foreground">
             Revenue and expenditure comparison
@@ -158,7 +138,7 @@ export function SalesChart() {
         </div>
 
         <div
-          className="flex items-center gap-0.5 rounded-lg border border-line bg-surface-input p-[3px]"
+          className="flex items-center gap-0.5 rounded-md border border-line bg-surface-input p-[3px]"
           role="tablist"
           aria-label="Chart period"
         >
@@ -172,7 +152,7 @@ export function SalesChart() {
               className={cn(
                 "h-[26px] rounded-md px-2.5 text-[11.5px] font-medium transition-colors",
                 period === item
-                  ? "bg-strong/10 text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.18)]"
+                  ? "bg-surface-hover text-foreground"
                   : "text-subtle hover:text-foreground"
               )}
             >

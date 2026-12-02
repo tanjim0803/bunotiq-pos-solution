@@ -11,7 +11,7 @@ import {
 import { formatCurrency } from "@/lib/format";
 
 export const metadata: Metadata = {
-  title: "Inventory Reports — BunotiQ",
+  title: "Inventory Reports",
 };
 
 const stockByCategory = {
@@ -136,28 +136,24 @@ export default function InventoryReportsPage() {
           value="254"
           icon={Boxes}
           tone="brand"
-          delay={40}
         />
         <ReportStat
           label="Inventory Value"
           value={formatCurrency(77400)}
           icon={ChartColumnBig}
           tone="positive"
-          delay={80}
         />
         <ReportStat
           label="Low Stock"
           value="4"
           icon={TriangleAlert}
           tone="warning"
-          delay={120}
         />
         <ReportStat
           label="Out of Stock"
           value="7"
           icon={Ban}
           tone="negative"
-          delay={160}
         />
       </div>
 

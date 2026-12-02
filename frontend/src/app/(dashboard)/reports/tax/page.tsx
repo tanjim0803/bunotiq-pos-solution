@@ -10,7 +10,7 @@ import {
 import { formatCurrency } from "@/lib/format";
 
 export const metadata: Metadata = {
-  title: "Tax Reports — BunotiQ",
+  title: "Tax Reports",
 };
 
 type TaxRow = {
@@ -91,7 +91,6 @@ export default function TaxReportsPage() {
           icon={DollarSign}
           tone="positive"
           valueTone="positive"
-          delay={40}
         />
         <ReportStat
           label="Purchase Tax Paid"
@@ -99,14 +98,12 @@ export default function TaxReportsPage() {
           icon={ReceiptText}
           tone="negative"
           valueTone="negative"
-          delay={80}
         />
         <ReportStat
           label="Net Tax Liability"
           value={formatCurrency(8130)}
           icon={FileText}
           tone="brand"
-          delay={120}
         />
       </div>
 

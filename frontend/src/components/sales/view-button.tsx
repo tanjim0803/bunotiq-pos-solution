@@ -13,7 +13,7 @@ export function ViewButton({ label, className }: ViewButtonProps) {
       aria-label={`View ${label}`}
       title={`View ${label}`}
       className={cn(
-        "inline-grid size-7 place-items-center rounded-md text-faint transition-colors hover:bg-surface-hover hover:text-foreground",
+        "inline-grid size-8 place-items-center rounded-sm text-faint transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40",
         className
       )}
     >

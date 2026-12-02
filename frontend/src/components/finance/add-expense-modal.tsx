@@ -35,9 +35,9 @@ export function AddExpenseModal({ open, onClose }: AddExpenseModalProps) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Add New Expense"
+      title="Add expense"
       size="lg"
-      submitLabel="Save Expense"
+      submitLabel="Save expense"
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <SelectField

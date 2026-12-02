@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -154,7 +154,7 @@ export default function SalesReturnsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Sales Returns"
-        description={`Manage and track product returns (${returns.length} returns)`}
+        description="Refunds and exchanges, kept against the original sale."
         actions={
           <ActionButton variant="outline">
             <Download className="size-4" strokeWidth={1.9} />

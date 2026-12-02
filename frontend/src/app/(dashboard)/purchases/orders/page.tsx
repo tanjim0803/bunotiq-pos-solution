@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Download, Plus } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -204,7 +204,7 @@ export default function PurchaseOrdersPage() {
     <div className="space-y-5">
       <PageHeader
         title="Purchase Orders"
-        description="Manage supplier purchase orders"
+        description="What is on order, and what is still outstanding."
         actions={
           <>
             <ActionButton variant="outline">
@@ -213,7 +213,7 @@ export default function PurchaseOrdersPage() {
             </ActionButton>
             <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
-              New Order
+              New order
             </ActionButton>
           </>
         }

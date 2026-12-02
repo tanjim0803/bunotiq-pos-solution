@@ -39,7 +39,7 @@ export function DispensePrescriptionModal({
         <span className="font-semibold text-strong">{rx}</span>?
       </p>
 
-      <div className="rounded-xl border border-line bg-surface-soft p-4">
+      <div className="rounded-lg border border-line bg-surface-soft p-4">
         <p className="text-[11px] font-medium tracking-[0.01em] text-faint">
           Medicines to dispense:
         </p>

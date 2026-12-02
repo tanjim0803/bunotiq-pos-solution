@@ -86,12 +86,12 @@ function MedicineStatusBadge({ status }: { status: MedicineStatus }) {
 export default function PrescriptionDetailsPage() {
   return (
     <div className="space-y-5">
-      <header className="dash-in flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <Link
             href="/prescriptions"
             aria-label="Back to all prescriptions"
-            className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-panel text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+            className="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-panel text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
           >
             <ArrowLeft className="size-4" strokeWidth={2} />
           </Link>
@@ -145,37 +145,37 @@ export default function PrescriptionDetailsPage() {
                   <tr className="border-b border-line bg-surface-soft">
                     <th
                       scope="col"
-                      className="px-5 py-3 text-left text-[10.5px] font-medium tracking-[0.09em] whitespace-nowrap text-faint uppercase"
+                      className="px-5 py-3 text-left text-[11.5px] font-medium whitespace-nowrap text-subtle"
                     >
                       Medicine
                     </th>
                     <th
                       scope="col"
-                      className="px-5 py-3 text-left text-[10.5px] font-medium tracking-[0.09em] whitespace-nowrap text-faint uppercase"
+                      className="px-5 py-3 text-left text-[11.5px] font-medium whitespace-nowrap text-subtle"
                     >
                       Dosage
                     </th>
                     <th
                       scope="col"
-                      className="px-5 py-3 text-left text-[10.5px] font-medium tracking-[0.09em] whitespace-nowrap text-faint uppercase"
+                      className="px-5 py-3 text-left text-[11.5px] font-medium whitespace-nowrap text-subtle"
                     >
                       Frequency
                     </th>
                     <th
                       scope="col"
-                      className="px-5 py-3 text-center text-[10.5px] font-medium tracking-[0.09em] whitespace-nowrap text-faint uppercase"
+                      className="px-5 py-3 text-center text-[11.5px] font-medium whitespace-nowrap text-subtle"
                     >
                       Qty
                     </th>
                     <th
                       scope="col"
-                      className="px-5 py-3 text-right text-[10.5px] font-medium tracking-[0.09em] whitespace-nowrap text-faint uppercase"
+                      className="px-5 py-3 text-right text-[11.5px] font-medium whitespace-nowrap text-subtle"
                     >
                       Price
                     </th>
                     <th
                       scope="col"
-                      className="px-5 py-3 text-center text-[10.5px] font-medium tracking-[0.09em] whitespace-nowrap text-faint uppercase"
+                      className="px-5 py-3 text-center text-[11.5px] font-medium whitespace-nowrap text-subtle"
                     >
                       Status
                     </th>

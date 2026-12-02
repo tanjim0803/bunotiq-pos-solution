@@ -2,31 +2,9 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { SectionCard } from "@/components/dashboard/section-card";
+import { smoothPath, type ChartPoint } from "@/lib/chart";
 import { formatCurrency, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
-
-type Point = { x: number; y: number };
-
-function smoothPath(points: Point[]) {
-  if (points.length === 0) return "";
-  let path = `M ${points[0].x} ${points[0].y}`;
-
-  for (let index = 0; index < points.length - 1; index += 1) {
-    const p0 = points[index - 1] ?? points[index];
-    const p1 = points[index];
-    const p2 = points[index + 1];
-    const p3 = points[index + 2] ?? p2;
-
-    const cp1x = p1.x + (p2.x - p0.x) / 6;
-    const cp1y = p1.y + (p2.y - p0.y) / 6;
-    const cp2x = p2.x - (p3.x - p1.x) / 6;
-    const cp2y = p2.y - (p3.y - p1.y) / 6;
-
-    path += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
-  }
-
-  return path;
-}
 
 type ReportTrendChartProps = {
   title: string;
@@ -79,7 +57,7 @@ export function ReportTrendChart({
   const pointY = (value: number) =>
     pad.top + plotHeight - (value / scaleMax) * plotHeight;
 
-  const points: Point[] = values.map((value, index) => ({
+  const points: ChartPoint[] = values.map((value, index) => ({
     x: pointX(index),
     y: pointY(value),
   }));
@@ -91,7 +69,7 @@ export function ReportTrendChart({
     : "";
 
   return (
-    <SectionCard className={cn("dash-in flex flex-col p-4 sm:p-5", className)}>
+    <SectionCard className={cn("flex flex-col p-4 sm:p-5", className)}>
       <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
         {title}
       </h2>

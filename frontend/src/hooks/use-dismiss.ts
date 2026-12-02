@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 /**
  * Closes a floating surface when the user clicks outside `ref` or presses
@@ -11,18 +11,24 @@ export function useDismiss(
   open: boolean,
   onDismiss: () => void
 ) {
+  const onDismissRef = useRef(onDismiss);
+
+  useEffect(() => {
+    onDismissRef.current = onDismiss;
+  }, [onDismiss]);
+
   useEffect(() => {
     if (!open) return;
 
     function handlePointerDown(event: MouseEvent | TouchEvent) {
       const node = ref.current;
       if (node && !node.contains(event.target as Node)) {
-        onDismiss();
+        onDismissRef.current();
       }
     }
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onDismiss();
+      if (event.key === "Escape") onDismissRef.current();
     }
 
     document.addEventListener("mousedown", handlePointerDown);
@@ -34,5 +40,5 @@ export function useDismiss(
       document.removeEventListener("touchstart", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [ref, open, onDismiss]);
+  }, [ref, open]);
 }

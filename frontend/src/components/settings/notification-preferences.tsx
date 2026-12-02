@@ -68,7 +68,7 @@ export function NotificationPreferences() {
     <SettingsSection title="Notification Preferences" bodyClassName="px-0 pt-4 pb-0">
       <div className="border-t border-line">
         <div className="grid grid-cols-[1fr_58px_58px] items-center gap-2 px-5 py-3 sm:px-6">
-          <span className="text-[10.5px] font-medium tracking-[0.09em] text-faint uppercase">
+          <span className="text-[11px] font-medium text-subtle">
             Notification
           </span>
           <Mail className="mx-auto size-4 text-subtle" strokeWidth={1.8} />

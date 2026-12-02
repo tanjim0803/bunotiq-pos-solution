@@ -13,7 +13,7 @@ export function Toolbar({ children, className }: ToolbarProps) {
   return (
     <div
       className={cn(
-        "dash-in rounded-xl border border-line bg-panel p-3",
+        "rounded-lg border border-line bg-panel p-3",
         className
       )}
     >
@@ -49,7 +49,7 @@ export function SearchField({
         value={value}
         onChange={(event) => onChange?.(event.target.value)}
         placeholder={placeholder}
-        className="h-11 w-full rounded-lg border border-line bg-surface-input pr-3 pl-10 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-brand-strong/50 focus:ring-2 focus:ring-brand/12 focus:outline-none"
+        className="h-11 w-full rounded-md border border-line bg-surface-input pr-3 pl-10 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-brand-strong/50 focus:ring-2 focus:ring-brand/12 focus:outline-none"
       />
     </label>
   );
@@ -81,7 +81,7 @@ export function Select({
         aria-label={ariaLabel}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-11 w-full min-w-[132px] appearance-none rounded-lg border border-line bg-panel-raised pr-9 pl-3.5 text-[13px] text-body transition-colors hover:border-line-strong focus:border-brand-strong/50 focus:ring-2 focus:ring-brand/12 focus:outline-none"
+        className="h-11 w-full min-w-[132px] appearance-none rounded-md border border-line bg-panel-raised pr-9 pl-3.5 text-[13px] text-body transition-colors hover:border-line-strong focus:border-brand-strong/50 focus:ring-2 focus:ring-brand/12 focus:outline-none"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>

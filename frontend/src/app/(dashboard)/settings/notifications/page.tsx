@@ -5,7 +5,7 @@ import { SettingToggle } from "@/components/settings/setting-toggle";
 import { NotificationPreferences } from "@/components/settings/notification-preferences";
 
 export const metadata: Metadata = {
-  title: "Notification Settings — BunotiQ",
+  title: "Notification Settings",
 };
 
 export default function NotificationSettingsPage() {

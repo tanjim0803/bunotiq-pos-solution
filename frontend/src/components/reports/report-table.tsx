@@ -40,7 +40,7 @@ export function ReportTableCard<T>({
   headerAside,
 }: ReportTableCardProps<T>) {
   return (
-    <SectionCard className={cn("dash-in overflow-hidden", className)}>
+    <SectionCard className={cn("overflow-hidden", className)}>
       {title || headerAside ? (
         <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
           {title ? (
@@ -61,7 +61,7 @@ export function ReportTableCard<T>({
                   key={index}
                   scope="col"
                   className={cn(
-                    "px-4 py-3 text-[10.5px] font-medium tracking-[0.09em] whitespace-nowrap text-faint uppercase sm:px-5",
+                    "px-4 py-3 text-[11.5px] font-medium whitespace-nowrap text-subtle sm:px-5",
                     alignments[column.align ?? "left"],
                     column.headerClassName
                   )}

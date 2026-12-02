@@ -12,7 +12,7 @@ import {
 import { formatCurrency } from "@/lib/format";
 
 export const metadata: Metadata = {
-  title: "Purchase Reports — BunotiQ",
+  title: "Purchase Reports",
 };
 
 const monthlyPurchases = {
@@ -103,21 +103,18 @@ export default function PurchaseReportsPage() {
           value={formatCurrency(132600)}
           icon={DollarSign}
           tone="info"
-          delay={40}
         />
         <ReportStat
           label="Total Orders"
           value="63"
           icon={Package}
           tone="warning"
-          delay={80}
         />
         <ReportStat
           label="Avg. Order"
           value={formatCurrency(2104.76)}
           icon={ChartColumnBig}
           tone="positive"
-          delay={120}
         />
         <ReportStat
           label="vs Last Period"
@@ -125,7 +122,6 @@ export default function PurchaseReportsPage() {
           icon={TrendingDown}
           tone="negative"
           valueTone="positive"
-          delay={160}
         />
       </div>
 

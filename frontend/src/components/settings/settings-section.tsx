@@ -24,24 +24,24 @@ export function SettingsSection({
   return (
     <section
       className={cn(
-        "dash-in overflow-hidden rounded-xl border border-line bg-panel",
+        "overflow-hidden rounded-lg border border-line bg-panel",
         className
       )}
     >
-      <div className="flex items-center justify-between gap-3 px-5 pt-5 sm:px-6">
+      <div className="flex items-center justify-between gap-3 border-b border-line-soft px-5 py-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           {Icon ? (
             <Icon
-              className="size-[18px] shrink-0 text-brand-strong"
+              className="size-[17px] shrink-0 text-brand-strong"
               strokeWidth={1.9}
             />
           ) : null}
           <div className="min-w-0">
-            <h2 className="text-[15px] leading-tight font-semibold tracking-tight text-strong">
+            <h2 className="text-[14px] leading-tight font-semibold tracking-tight text-strong">
               {title}
             </h2>
             {description ? (
-              <p className="mt-0.5 text-[12.5px] text-muted-foreground">
+              <p className="mt-0.5 text-[12px] text-muted-foreground">
                 {description}
               </p>
             ) : null}
@@ -50,7 +50,7 @@ export function SettingsSection({
         {action ? <div className="shrink-0">{action}</div> : null}
       </div>
 
-      <div className={cn("px-5 pt-4 pb-5 sm:px-6", bodyClassName)}>
+      <div className={cn("px-5 py-4 sm:px-6 sm:py-5", bodyClassName)}>
         {children}
       </div>
     </section>

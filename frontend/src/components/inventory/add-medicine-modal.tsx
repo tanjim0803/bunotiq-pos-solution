@@ -43,7 +43,7 @@ export function AddMedicineModal({ open, onClose }: AddMedicineModalProps) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Add Medicine"
+      title="Add medicine"
       size="lg"
       submitLabel="Save"
     >

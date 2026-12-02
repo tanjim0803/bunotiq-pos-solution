@@ -13,8 +13,8 @@ import {
   Wind,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import { IconTile } from "@/components/inventory/icon-tile";
 import { RowMenu } from "@/components/inventory/row-menu";
@@ -107,11 +107,11 @@ export default function UnitsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Units"
-        description={`Manage measurement units (${units.length} units)`}
+        description="The measures used on labels and stock counts."
         actions={
           <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
-            Add Unit
+            Add unit
           </ActionButton>
         }
       />
@@ -125,16 +125,15 @@ export default function UnitsPage() {
       </Toolbar>
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-line bg-panel px-5 py-14 text-center text-[13px] text-faint">
+        <div className="rounded-lg border border-line bg-panel px-5 py-14 text-center text-[13px] text-faint">
           No units match your search.
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((unit, index) => (
+          {filtered.map((unit) => (
             <article
               key={unit.name}
-              className="dash-in group rounded-xl border border-line bg-panel p-4 transition-colors duration-200 hover:border-line-strong hover:bg-panel-raised"
-              style={{ animationDelay: `${40 + index * 25}ms` }}
+              className="group rounded-lg border border-line bg-panel p-4 transition-colors duration-200 hover:border-line-strong hover:bg-panel-raised"
             >
               <div className="flex items-start gap-3">
                 <IconTile icon={unit.icon} tone="brand" size="md" />

@@ -7,7 +7,7 @@ import { PasswordField } from "@/components/settings/password-field";
 import { SettingToggle } from "@/components/settings/setting-toggle";
 
 export const metadata: Metadata = {
-  title: "Security Settings — BunotiQ",
+  title: "Security Settings",
 };
 
 export default function SecuritySettingsPage() {
@@ -15,7 +15,7 @@ export default function SecuritySettingsPage() {
     <div className="space-y-5">
       <SettingsHeader
         title="Security Settings"
-        description="Manage your account security and access controls"
+        description="Password, two-factor and session rules for your account."
       />
 
       <SettingsSection title="Change Password" icon={Lock}>
@@ -39,7 +39,7 @@ export default function SecuritySettingsPage() {
       </SettingsSection>
 
       <SettingsSection title="Two-Factor Authentication" icon={Shield}>
-        <div className="rounded-xl border border-line bg-panel-raised px-4">
+        <div className="rounded-lg border border-line bg-panel-raised px-4">
           <SettingToggle
             title="Enable 2FA"
             description="Add an extra layer of security to your account"

@@ -13,8 +13,8 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { StatusBadge } from "@/components/inventory/status-badge";
 import { SectionCard } from "@/components/dashboard/section-card";
 import { FilterChip } from "@/components/ui/filter-chip";
@@ -210,12 +210,12 @@ export default function NotificationsPage() {
             disabled={unreadCount === 0}
           >
             <CheckCheck className="size-4" strokeWidth={1.9} />
-            Mark All Read
+            Mark all read
           </ActionButton>
         }
       />
 
-      <div className="dash-in flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {filters.map((item) => (
           <FilterChip
             key={item.value}
@@ -228,8 +228,8 @@ export default function NotificationsPage() {
       </div>
 
       {visible.length === 0 ? (
-        <SectionCard className="dash-in flex flex-col items-center px-6 py-16 text-center">
-          <span className="grid size-12 place-items-center rounded-2xl bg-surface-hover text-faint ring-1 ring-line ring-inset">
+        <SectionCard className="flex flex-col items-center px-6 py-16 text-center">
+          <span className="grid size-12 place-items-center rounded-lg bg-surface-hover text-faint ring-1 ring-line ring-inset">
             <BellOff className="size-6" strokeWidth={1.7} />
           </span>
           <p className="mt-4 text-[14px] font-medium text-strong">
@@ -240,7 +240,7 @@ export default function NotificationsPage() {
           </p>
         </SectionCard>
       ) : (
-        <ul className="dash-in space-y-2.5">
+        <ul className="space-y-2.5">
           {visible.map((notification) => {
             const style = typeStyles[notification.type];
             const Icon = style.icon;
@@ -249,7 +249,7 @@ export default function NotificationsPage() {
               <li
                 key={notification.id}
                 className={cn(
-                  "group relative flex items-start gap-4 rounded-xl border px-4 py-4 transition-colors sm:px-5",
+                  "group relative flex items-start gap-4 rounded-lg border px-4 py-4 transition-colors sm:px-5",
                   !notification.read
                     ? "border-brand/30 bg-brand/[0.035]"
                     : "border-line bg-panel hover:border-line-strong hover:bg-panel-raised"
@@ -261,7 +261,7 @@ export default function NotificationsPage() {
 
                 <span
                   className={cn(
-                    "grid size-10 shrink-0 place-items-center rounded-[11px] ring-1 ring-inset",
+                    "grid size-10 shrink-0 place-items-center rounded-md ring-1 ring-inset",
                     style.tile
                   )}
                 >
@@ -290,7 +290,7 @@ export default function NotificationsPage() {
                     <button
                       type="button"
                       onClick={() => markRead(notification.id)}
-                      className="grid size-8 place-items-center rounded-lg text-subtle transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                      className="grid size-8 place-items-center rounded-md text-subtle transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                       aria-label={`Mark ${notification.title} as read`}
                       title="Mark as read"
                     >
@@ -300,7 +300,7 @@ export default function NotificationsPage() {
                   <button
                     type="button"
                     onClick={() => remove(notification.id)}
-                    className="grid size-8 place-items-center rounded-lg text-faint transition-colors hover:bg-negative/10 hover:text-negative focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                    className="grid size-8 place-items-center rounded-md text-faint transition-colors hover:bg-negative/10 hover:text-negative focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                     aria-label={`Delete ${notification.title} notification`}
                     title="Delete notification"
                   >

@@ -26,7 +26,7 @@ export function CreateGrnModal({ open, onClose }: CreateGrnModalProps) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Create New GRN"
+      title="Create GRN"
       size="md"
       submitLabel="Create GRN"
     >

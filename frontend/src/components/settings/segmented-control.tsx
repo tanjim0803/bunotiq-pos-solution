@@ -20,7 +20,7 @@ export function SegmentedControl({
     <div
       role="group"
       aria-label={label}
-      className="inline-flex items-center gap-1 rounded-lg border border-line bg-panel-raised p-1"
+      className="inline-flex items-center gap-1 rounded-md border border-line bg-panel-raised p-1"
     >
       {options.map((option) => {
         const active = value === option;

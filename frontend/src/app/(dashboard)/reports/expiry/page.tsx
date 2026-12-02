@@ -10,7 +10,7 @@ import {
 import { formatCurrency } from "@/lib/format";
 
 export const metadata: Metadata = {
-  title: "Expiry Reports — BunotiQ",
+  title: "Expiry Reports",
 };
 
 type ExpiringMedicine = {
@@ -180,28 +180,24 @@ export default function ExpiryReportsPage() {
           value="10"
           icon={Ban}
           tone="negative"
-          delay={40}
         />
         <ReportStat
           label="Expiring in 7 days"
           value="0"
           icon={TriangleAlert}
           tone="warning"
-          delay={80}
         />
         <ReportStat
           label="Expiring in 30 days"
           value="0"
           icon={TriangleAlert}
           tone="warning"
-          delay={120}
         />
         <ReportStat
           label="Total at Risk"
           value="10"
           icon={Info}
           tone="info"
-          delay={160}
         />
       </div>
 

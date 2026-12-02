@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   ClipboardList,
   Pill,
@@ -12,76 +13,56 @@ import { cn } from "@/lib/utils";
 
 type QuickAction = {
   label: string;
+  href: string;
   icon: LucideIcon;
-  className: string;
-  solid?: boolean;
+  primary?: boolean;
 };
 
 const actions: QuickAction[] = [
-  {
-    label: "New Sale",
-    icon: ShoppingCart,
-    className:
-      "bg-brand text-brand-ink shadow-[0_8px_22px_-8px_rgba(201,241,90,0.8)]",
-    solid: true,
-  },
-  {
-    label: "Add Medicine",
-    icon: Pill,
-    className:
-      "bg-[#d6f78a] text-[#20300c] shadow-[0_8px_22px_-10px_rgba(214,247,138,0.55)]",
-    solid: true,
-  },
-  {
-    label: "Create PO",
-    icon: ClipboardList,
-    className: "bg-info/15 text-info",
-  },
-  {
-    label: "Add Customer",
-    icon: UserPlus,
-    className: "bg-positive/15 text-positive",
-  },
-  {
-    label: "Add Supplier",
-    icon: Truck,
-    className: "bg-warning/15 text-warning",
-  },
-  {
-    label: "Expiry Alerts",
-    icon: TriangleAlert,
-    className: "bg-negative/15 text-negative",
-  },
+  { label: "New sale", href: "/sales/pos", icon: ShoppingCart, primary: true },
+  { label: "Add medicine", href: "/inventory/medicines", icon: Pill },
+  { label: "Create purchase order", href: "/purchases/orders", icon: ClipboardList },
+  { label: "Add customer", href: "/customers", icon: UserPlus },
+  { label: "Add supplier", href: "/purchases/suppliers", icon: Truck },
+  { label: "Review expiry", href: "/inventory/expiry", icon: TriangleAlert },
 ];
 
 export function QuickActions() {
   return (
-    <SectionCard className="dash-in p-4 sm:p-5">
-      <h2 className="text-[14.5px] font-medium tracking-tight text-foreground">
-        Quick Actions
-      </h2>
-      <div className="mt-4 grid grid-cols-3 gap-x-2 gap-y-5 sm:grid-cols-6">
-        {actions.map(({ label, icon: Icon, className, solid }) => (
-          <button
+    <SectionCard className="overflow-hidden">
+      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <h2 className="text-[14px] font-semibold tracking-tight text-foreground">
+          Quick actions
+        </h2>
+        <span className="text-[11.5px] text-faint">Start here</span>
+      </div>
+
+      <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 xl:grid-cols-6">
+        {actions.map(({ label, href, icon: Icon, primary }) => (
+          <Link
             key={label}
-            type="button"
-            className="group flex flex-col items-center gap-2.5 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+            href={href}
+            className={cn(
+              "group flex items-center gap-2.5 px-3.5 py-3.5 transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
+              primary
+                ? "bg-[#173b2a] text-[#eef3e6] hover:bg-[#1d4733] dark:bg-[linear-gradient(135deg,#123a26,#0a2517)] dark:hover:bg-none dark:hover:bg-[#17452c]"
+                : "bg-panel text-body hover:bg-surface-hover hover:text-foreground"
+            )}
           >
             <span
               className={cn(
-                "grid size-11 place-items-center rounded-xl transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-[1.04]",
-                className
+                "grid size-8 shrink-0 place-items-center rounded-sm",
+                primary
+                  ? "bg-white/10 text-signal"
+                  : "bg-surface-hover text-subtle group-hover:text-foreground"
               )}
             >
-              <Icon
-                className="size-[19px]"
-                strokeWidth={solid ? 2.1 : 1.9}
-              />
+              <Icon className="size-[16px]" strokeWidth={1.9} />
             </span>
-            <span className="text-[12.5px] font-medium text-body transition-colors group-hover:text-foreground">
+            <span className="text-[12.5px] leading-tight font-medium">
               {label}
             </span>
-          </button>
+          </Link>
         ))}
       </div>
     </SectionCard>

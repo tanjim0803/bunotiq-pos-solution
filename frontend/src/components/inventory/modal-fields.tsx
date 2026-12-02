@@ -9,28 +9,23 @@ import type {
 } from "react";
 import { ChevronDown, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ActionButton } from "@/components/inventory/action-button";
+import { ActionButton } from "@/components/ui/action-button";
 
 /**
- * Micro label used above every field inside the inventory dialogs. The design
- * renders these in the brand green rather than plain grey.
+ * Shared field styling for the inventory dialogs. Labels stay neutral so the
+ * brand colour is reserved for actions and selection.
  */
 const labelClass =
-  "mb-1.5 block text-[11px] font-medium tracking-[0.01em] text-brand-strong";
+  "mb-1.5 block text-[11.5px] font-medium text-body";
 
-/**
- * The dialog text inputs use a solid light surface even in dark mode — this is
- * an intentional choice in the design and keeps the fields high contrast.
- */
 const inputClass =
-  "h-10 w-full rounded-lg border border-line bg-white px-3 text-[13px] text-[#131b17] shadow-sm transition-colors placeholder:text-[#8a938f] focus:border-brand-strong/60 focus:ring-2 focus:ring-brand/20 focus:outline-none";
+  "h-10 w-full rounded-md border border-line bg-surface-input px-3 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-brand-strong/50 focus:bg-panel focus:ring-2 focus:ring-brand/12 focus:outline-none";
 
 /**
- * Selects, unlike the text inputs, sit flush with the dialog surface and use
- * the regular foreground text colour.
+ * Selects share the same surface treatment as text inputs.
  */
 const selectClass =
-  "h-10 w-full cursor-pointer appearance-none rounded-lg border border-line bg-panel pr-9 pl-3 text-[13px] text-strong transition-colors focus:border-brand-strong/50 focus:ring-2 focus:ring-brand/12 focus:outline-none";
+  "h-10 w-full cursor-pointer appearance-none rounded-md border border-line bg-surface-input pr-9 pl-3 text-[13px] text-strong transition-colors focus:border-brand-strong/50 focus:bg-panel focus:ring-2 focus:ring-brand/12 focus:outline-none";
 
 function FieldLabel({
   htmlFor,
@@ -164,7 +159,7 @@ export function ImageUploadField({
 }: ImageUploadFieldProps) {
   return (
     <div className={cn("flex items-center gap-4", className)}>
-      <div className="grid size-[72px] shrink-0 place-items-center rounded-xl border border-dashed border-line-strong bg-surface-soft text-faint">
+      <div className="grid size-[72px] shrink-0 place-items-center rounded-lg border border-dashed border-line-strong bg-surface-soft text-faint">
         <Upload className="size-5" strokeWidth={1.7} />
       </div>
       <div className="min-w-0">
@@ -189,11 +184,11 @@ export function CheckboxField({
   defaultChecked,
 }: CheckboxFieldProps) {
   return (
-    <label className="flex cursor-pointer items-center gap-2.5 text-[12.5px] font-medium text-brand-strong">
+    <label className="flex cursor-pointer items-center gap-2.5 text-[12.5px] font-medium text-body">
       <input
         type="checkbox"
         defaultChecked={defaultChecked}
-        className="size-4 rounded-[5px] border border-line-strong bg-white accent-brand-strong"
+        className="size-4 cursor-pointer rounded-sm border border-line-strong bg-panel accent-brand-strong"
       />
       {label}
     </label>

@@ -23,12 +23,14 @@ export function PasswordField({
       type={visible ? "text" : "password"}
       placeholder={placeholder}
       autoComplete={autoComplete}
+      maxLength={128}
       trailing={
         <button
           type="button"
           onClick={() => setVisible((current) => !current)}
           aria-label={visible ? `Hide ${label}` : `Show ${label}`}
-          className="grid size-9 place-items-center rounded-md text-faint transition-colors hover:text-foreground"
+          aria-pressed={visible}
+          className="grid size-8 place-items-center rounded-sm text-faint transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           {visible ? (
             <EyeOff className="size-[15px]" strokeWidth={1.9} />

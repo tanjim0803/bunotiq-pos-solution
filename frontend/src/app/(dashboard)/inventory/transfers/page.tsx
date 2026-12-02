@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { ArrowRight, Download, Plus } from "lucide-react";
-import { PageHeader } from "@/components/inventory/page-header";
-import { ActionButton } from "@/components/inventory/action-button";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -215,7 +215,7 @@ export default function StockTransfersPage() {
     <div className="space-y-5">
       <PageHeader
         title="Stock Transfers"
-        description={`Manage inter-branch medicine transfers (${transfers.length} transfers)`}
+        description="Move stock between branches without losing the trail."
         actions={
           <>
             <ActionButton variant="outline">
@@ -224,7 +224,7 @@ export default function StockTransfersPage() {
             </ActionButton>
             <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
-              New Transfer
+              New transfer
             </ActionButton>
           </>
         }

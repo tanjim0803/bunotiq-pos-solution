@@ -9,7 +9,7 @@ import {
 } from "@/components/settings/form-controls";
 
 export const metadata: Metadata = {
-  title: "Business Settings — BunotiQ",
+  title: "Business Settings",
 };
 
 const businessTypes = [
@@ -75,7 +75,7 @@ export default function BusinessSettingsPage() {
       <SettingsSection title="Receipt Settings">
         <TextAreaField
           label="Receipt Footer Message"
-          defaultValue="Thank you for choosing Pharmaly Pharmacy. Your health is our priority!"
+          defaultValue="Thank you for choosing BunotiQ Pharmacy. Your health is our priority!"
           rows={3}
         />
       </SettingsSection>

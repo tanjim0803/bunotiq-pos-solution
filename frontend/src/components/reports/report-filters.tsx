@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { CalendarDays } from "lucide-react";
-import { ActionButton } from "@/components/inventory/action-button";
+import { ActionButton } from "@/components/ui/action-button";
 
 type ReportFiltersProps = {
   from: string;
@@ -20,7 +20,7 @@ export function ReportFilters({ from, to }: ReportFiltersProps) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="dash-in rounded-xl border border-line bg-panel p-3.5"
+      className="rounded-lg border border-line bg-panel p-3.5"
     >
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
         <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
@@ -32,7 +32,7 @@ export function ReportFilters({ from, to }: ReportFiltersProps) {
               type="date"
               value={fromValue}
               onChange={(event) => setFromValue(event.target.value)}
-              className="h-11 w-full rounded-lg border border-line bg-surface-input px-3.5 text-[13px] text-body transition-colors focus:border-brand-strong/50 focus:ring-2 focus:ring-brand/12 focus:outline-none"
+              className="h-11 w-full rounded-md border border-line bg-surface-input px-3.5 text-[13px] text-body transition-colors focus:border-brand-strong/50 focus:ring-2 focus:ring-brand/12 focus:outline-none"
             />
           </label>
           <label className="block min-w-0">
@@ -43,7 +43,7 @@ export function ReportFilters({ from, to }: ReportFiltersProps) {
               type="date"
               value={toValue}
               onChange={(event) => setToValue(event.target.value)}
-              className="h-11 w-full rounded-lg border border-line bg-surface-input px-3.5 text-[13px] text-body transition-colors focus:border-brand-strong/50 focus:ring-2 focus:ring-brand/12 focus:outline-none"
+              className="h-11 w-full rounded-md border border-line bg-surface-input px-3.5 text-[13px] text-body transition-colors focus:border-brand-strong/50 focus:ring-2 focus:ring-brand/12 focus:outline-none"
             />
           </label>
         </div>

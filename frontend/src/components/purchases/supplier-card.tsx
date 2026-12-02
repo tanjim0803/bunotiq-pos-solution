@@ -31,9 +31,9 @@ function DetailRow({
 
 export function SupplierCard({ supplier }: { supplier: Supplier }) {
   return (
-    <article className="dash-in flex flex-col rounded-xl border border-line bg-panel p-5 transition-colors hover:border-line-strong hover:bg-panel-raised">
+    <article className="flex flex-col rounded-lg border border-line bg-panel p-5 transition-colors hover:border-line-strong hover:bg-panel-raised">
       <div className="flex items-start gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-[9px] bg-brand/12 text-brand-strong ring-1 ring-black/[0.04] ring-inset">
+        <span className="grid size-9 shrink-0 place-items-center rounded-sm bg-brand/12 text-brand-strong ring-1 ring-black/[0.04] ring-inset">
           <Truck className="size-[17px]" strokeWidth={1.9} />
         </span>
         <div className="min-w-0 flex-1">

@@ -7,9 +7,10 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-geist-sans);
+  --font-sans: var(--font-instrument-sans);
+  --font-mono: var(--font-plex-mono);
+  --font-display: var(--font-newsreader);
+  --font-heading: var(--font-newsreader);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -19,6 +20,7 @@
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
   --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
@@ -54,10 +56,11 @@
   --color-subtle: var(--text-subtle);
   --color-faint: var(--text-faint);
 
-  --color-brand: #c9f15a;
+  --color-brand: var(--brand);
   --color-brand-strong: var(--brand-strong);
   --color-brand-soft: var(--brand-soft);
   --color-brand-ink: var(--brand-ink);
+  --color-signal: var(--signal);
 
   --color-positive: var(--positive);
   --color-negative: var(--negative);
@@ -67,172 +70,259 @@
   --color-sales: var(--chart-sales);
   --color-purchases: var(--chart-purchases);
 
-  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-sm: calc(var(--radius) * 0.55);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-xl: calc(var(--radius) * 1.35);
+  --radius-2xl: calc(var(--radius) * 1.7);
+  --radius-3xl: calc(var(--radius) * 2);
+  --radius-4xl: calc(var(--radius) * 2.4);
+
+  --shadow-popover: 0 12px 32px -12px rgb(18 26 21 / 0.28);
+  --shadow-modal: 0 24px 64px -24px rgb(18 26 21 / 0.42);
 }
 
 :root {
   color-scheme: light;
 
-  --background: #f3f7f2;
-  --foreground: #131b17;
-  --card: #ffffff;
-  --card-foreground: #131b17;
-  --popover: #ffffff;
-  --popover-foreground: #131b17;
-  --primary: #4d7c0f;
-  --primary-foreground: #f7ffe8;
-  --secondary: #edf3eb;
-  --secondary-foreground: #1c2922;
-  --muted: #edf3eb;
-  --muted-foreground: #65736c;
-  --accent: #eef5e9;
-  --accent-foreground: #1c2922;
-  --destructive: #dc2626;
-  --border: #dde6df;
-  --input: #dde6df;
-  --ring: #84b81e;
-  --chart-1: #84b81e;
-  --chart-2: #16a34a;
-  --chart-3: #2563eb;
-  --chart-4: #ca8a04;
-  --chart-5: #7c3aed;
-  --radius: 0.75rem;
+  --background: #f4f4ee;
+  --foreground: #1b241e;
+  --card: #fffefa;
+  --card-foreground: #1b241e;
+  --popover: #fffefa;
+  --popover-foreground: #1b241e;
+  --primary: #24543a;
+  --primary-foreground: #f7fbf2;
+  --secondary: #e9ebe1;
+  --secondary-foreground: #273229;
+  --muted: #edefe5;
+  --muted-foreground: #647067;
+  --accent: #e8eee1;
+  --accent-foreground: #1f2b23;
+  --destructive: #a9403a;
+  --border: #dde1d4;
+  --input: #d5dbcc;
+  --ring: #78965f;
+  --chart-1: #2f6b4a;
+  --chart-2: #7f9f5d;
+  --chart-3: #3a6b8f;
+  --chart-4: #b07a2a;
+  --chart-5: #7a5a8f;
+  --chart-6: #9a5a52;
+  --radius: 0.4375rem;
 
-  --sidebar: #fbfdf9;
-  --sidebar-foreground: #131b17;
-  --sidebar-primary: #4d7c0f;
-  --sidebar-primary-foreground: #f7ffe8;
-  --sidebar-accent: #eaf6cf;
-  --sidebar-accent-foreground: #4d7c0f;
-  --sidebar-border: #e2eae1;
-  --sidebar-ring: #84b81e;
+  --sidebar: #f8f8f2;
+  --sidebar-foreground: #1b241e;
+  --sidebar-primary: #24543a;
+  --sidebar-primary-foreground: #f7fbf2;
+  --sidebar-accent: #e8eee1;
+  --sidebar-accent-foreground: #24543a;
+  --sidebar-border: #e0e4d8;
+  --sidebar-ring: #78965f;
 
-  --panel: #ffffff;
-  --panel-raised: #f7faf5;
-  --line: #dfe7e0;
-  --line-soft: #ecf1ec;
-  --line-strong: #cbd8ce;
-  --surface-soft: rgba(19, 27, 23, 0.018);
-  --surface-hover: rgba(19, 27, 23, 0.045);
-  --surface-input: #f6f9f4;
+  --panel: #fffefa;
+  --panel-raised: #f7f7f0;
+  --line: #e0e4d8;
+  --line-soft: #eceee5;
+  --line-strong: #c5cebb;
+  --surface-soft: rgba(27, 36, 30, 0.018);
+  --surface-hover: rgba(27, 36, 30, 0.05);
+  --surface-input: #f7f7f0;
 
-  --text-strong: #17211c;
-  --text-body: #3f4f47;
-  --text-subtle: #64736c;
-  --text-faint: #85918b;
+  --text-strong: #1b241e;
+  --text-body: #3f4b43;
+  --text-subtle: #5b675f;
+  --text-faint: #6b7770;
 
-  --brand-strong: #4d7c0f;
-  --brand-soft: #eaf6cf;
-  --brand-ink: #0c1208;
+  --brand: #2f6b4a;
+  --brand-strong: #24543a;
+  --brand-soft: #e7eee0;
+  --brand-ink: #f7fbf2;
+  --signal: #c3e06a;
 
-  --positive: #15803d;
-  --negative: #dc2626;
-  --warning: #b45309;
-  --danger: #dc2626;
-  --info: #2563eb;
+  --positive: #2e7d4f;
+  --negative: #a9403a;
+  --warning: #96621a;
+  --danger: #a9403a;
+  --info: #356b8f;
 
-  --chart-sales: #84b81e;
-  --chart-purchases: #3b82f6;
+  --chart-sales: #2f6b4a;
+  --chart-purchases: #3a6b8f;
 }
 
 .dark {
   color-scheme: dark;
 
-  --background: #0f1414;
-  --foreground: #e8eceb;
-  --card: #161e1f;
-  --card-foreground: #e8eceb;
-  --popover: #131b1c;
-  --popover-foreground: #e8eceb;
-  --primary: #c9f15a;
-  --primary-foreground: #0c1208;
-  --secondary: #1d2627;
-  --secondary-foreground: #e8eceb;
-  --muted: #1d2627;
-  --muted-foreground: #8b9995;
-  --accent: #1d2627;
-  --accent-foreground: #e8eceb;
+  /* Base — deep slate */
+  --background: #0d1116;
+  --foreground: #eef3f8;
+  --card: #151b22;
+  --card-foreground: #eef3f8;
+  --popover: #19212a;
+  --popover-foreground: #eef3f8;
+  --primary: #4ade80;
+  --primary-foreground: #04220f;
+  --secondary: #212a34;
+  --secondary-foreground: #eef3f8;
+  --muted: #1c242e;
+  --muted-foreground: #94a1ad;
+  --accent: #232d38;
+  --accent-foreground: #eef3f8;
   --destructive: #f87171;
-  --border: #253031;
-  --input: #253031;
-  --ring: #c9f15a;
-  --chart-1: #c9f15a;
-  --chart-2: #22c55e;
-  --chart-3: #3b82f6;
-  --chart-4: #eab308;
-  --chart-5: #8b5cf6;
+  --border: #27313b;
+  --input: #303b47;
+  --ring: #6ee7a4;
+  --chart-1: #4ade80;
+  --chart-2: #22d3ee;
+  --chart-3: #60a5fa;
+  --chart-4: #fbbf24;
+  --chart-5: #a78bfa;
+  --chart-6: #fb7185;
 
-  --sidebar: #0f1414;
-  --sidebar-foreground: #e8eceb;
-  --sidebar-primary: #c9f15a;
-  --sidebar-primary-foreground: #0c1208;
-  --sidebar-accent: #1d2616;
-  --sidebar-accent-foreground: #c9f15a;
-  --sidebar-border: #202b2a;
-  --sidebar-ring: #c9f15a;
+  --sidebar: #090d11;
+  --sidebar-foreground: #eef3f8;
+  --sidebar-primary: #4ade80;
+  --sidebar-primary-foreground: #04220f;
+  --sidebar-accent: #182029;
+  --sidebar-accent-foreground: #86efac;
+  --sidebar-border: #1c242e;
+  --sidebar-ring: #6ee7a4;
 
-  --panel: #161e1f;
-  --panel-raised: #1b2425;
-  --line: #253031;
-  --line-soft: #202b29;
-  --line-strong: #31433d;
-  --surface-soft: rgba(255, 255, 255, 0.015);
-  --surface-hover: rgba(255, 255, 255, 0.045);
-  --surface-input: #141c1d;
+  --panel: #151b22;
+  --panel-raised: #1b232c;
+  --line: #27313b;
+  --line-soft: #1e262f;
+  --line-strong: #404c59;
+  --surface-soft: rgba(255, 255, 255, 0.025);
+  --surface-hover: rgba(255, 255, 255, 0.07);
+  --surface-input: #0f151b;
 
-  --text-strong: #e4eae7;
-  --text-body: #b9c4c0;
-  --text-subtle: #93a19c;
-  --text-faint: #75837e;
+  --text-strong: #f1f5f9;
+  --text-body: #c2ccd6;
+  --text-subtle: #9ba7b3;
+  --text-faint: #7e8b98;
 
-  --brand-strong: #c9f15a;
-  --brand-soft: #1d2616;
-  --brand-ink: #0c1208;
+  /* Brand — vivid emerald */
+  --brand: #4ade80;
+  --brand-strong: #86efac;
+  --brand-soft: rgba(74, 222, 128, 0.14);
+  --brand-ink: #04220f;
+  --signal: #a3e635;
 
-  --positive: #6ee7a0;
-  --negative: #fb7185;
+  --positive: #4ade80;
+  --negative: #f87171;
   --warning: #fbbf24;
-  --danger: #fb7185;
-  --info: #60a5fa;
+  --danger: #f87171;
+  --info: #38bdf8;
 
-  --chart-sales: #c9f15a;
+  --chart-sales: #4ade80;
   --chart-purchases: #60a5fa;
 }
 
 @layer base {
   * {
     border-color: var(--border);
-    outline-color: color-mix(in oklch, var(--ring) 50%, transparent);
+    outline-color: color-mix(in oklch, var(--ring) 55%, transparent);
   }
+
   html {
     font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
     background-color: var(--background);
     color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
+
   body {
     background-color: var(--background);
     color: var(--foreground);
     transition:
-      background-color 200ms ease,
-      color 200ms ease;
+      background-color 160ms ease,
+      color 160ms ease;
   }
+
+  /* Ambient emerald glow so the deep slate base feels alive, not flat. */
+  .dark body {
+    background-image:
+      radial-gradient(
+        1100px 620px at 92% -12%,
+        rgba(74, 222, 128, 0.09),
+        transparent 60%
+      ),
+      radial-gradient(
+        900px 540px at -8% 2%,
+        rgba(56, 189, 248, 0.06),
+        transparent 58%
+      );
+    background-attachment: fixed;
+  }
+
+  h1 {
+    font-family: var(--font-display), Georgia, "Times New Roman", serif;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+  }
+
+  /* Every interactive control gets a pointer; disabled controls say so. */
+  :where(
+    a[href],
+    button,
+    [role="button"],
+    [role="menuitem"],
+    [role="tab"],
+    [role="switch"],
+    [role="option"],
+    label[for],
+    select,
+    summary,
+    input[type="checkbox"],
+    input[type="radio"],
+    input[type="color"],
+    input[type="file"]
+  ) {
+    cursor: pointer;
+  }
+
+  :where(
+    a[href],
+    button,
+    [role="button"],
+    [role="menuitem"],
+    [role="tab"],
+    [role="switch"],
+    select,
+    summary
+  ):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
   ::selection {
-    background-color: color-mix(in srgb, #c9f15a 42%, transparent);
+    background-color: color-mix(in srgb, var(--signal) 50%, transparent);
     color: #14200a;
   }
+
   .dark ::selection {
-    background-color: color-mix(in srgb, #c9f15a 30%, transparent);
+    background-color: color-mix(in srgb, var(--signal) 35%, transparent);
     color: #f4ffe0;
   }
 }
 
 @layer utilities {
+  /* Faint medical-cross pattern used behind the app shell and auth screens. */
+  .pharmacy-pattern {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Cpath d='M13 4h4v9h9v4h-9v9h-4v-9H4v-4h9z' fill='%232f6b4a' fill-opacity='0.05'/%3E%3C/svg%3E");
+    background-size: 30px 30px;
+  }
+  .dark .pharmacy-pattern {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Cpath d='M13 4h4v9h9v4h-9v9h-4v-9H4v-4h9z' fill='%234ade80' fill-opacity='0.05'/%3E%3C/svg%3E");
+  }
+
   .scrollbar-thin {
     scrollbar-width: thin;
     scrollbar-color: var(--line-strong) transparent;
@@ -246,26 +336,29 @@
   }
   .scrollbar-thin::-webkit-scrollbar-thumb {
     background-color: var(--line-strong);
-    border-radius: 999px;
+    border-radius: 2px;
   }
   .scrollbar-thin:hover::-webkit-scrollbar-thumb {
     background-color: var(--text-faint);
   }
-  .no-scrollbar {
-    scrollbar-width: none;
+
+  /* Deeper, slightly emerald-tinged popovers and modals in dark mode. */
+  .dark .shadow-popover {
+    box-shadow:
+      0 16px 40px -16px rgba(0, 0, 0, 0.7),
+      0 0 0 1px rgba(74, 222, 128, 0.06);
   }
-  .no-scrollbar::-webkit-scrollbar {
-    display: none;
-  }
-  .text-balance {
-    text-wrap: balance;
+  .dark .shadow-modal {
+    box-shadow:
+      0 30px 72px -26px rgba(0, 0, 0, 0.82),
+      0 0 0 1px rgba(74, 222, 128, 0.06);
   }
 }
 
-@keyframes dash-in {
+@keyframes page-enter {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
@@ -282,8 +375,17 @@
   }
 }
 
-.dash-in {
-  animation: dash-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+@keyframes chart-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.page-enter {
+  animation: page-enter 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .chart-line {
@@ -292,11 +394,11 @@
 }
 
 .chart-donut {
-  animation: dash-in 0.6s ease-out both;
+  animation: chart-fade 0.5s ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dash-in,
+  .page-enter,
   .chart-line,
   .chart-donut {
     animation: none;

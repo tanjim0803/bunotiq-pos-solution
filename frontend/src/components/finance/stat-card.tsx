@@ -18,7 +18,7 @@ export function FinanceStatCard({
   valueClassName,
 }: FinanceStatCardProps) {
   return (
-    <div className="dash-in flex items-center gap-3.5 rounded-xl border border-line bg-panel p-4">
+    <div className="flex items-center gap-3.5 rounded-lg border border-line bg-panel p-4">
       <IconTile icon={icon} tone={tone} />
       <div className="min-w-0">
         <p className="truncate text-[12.5px] font-medium text-subtle">{label}</p>
