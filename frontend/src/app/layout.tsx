@@ -43,7 +43,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {themeScript}
         </Script>
       </head>
-      <body className="min-h-full bg-background text-foreground font-sans">
+      <body
+        suppressHydrationWarning
+        className="min-h-full bg-background text-foreground font-sans"
+      >
         {children}
       </body>
     </html>
