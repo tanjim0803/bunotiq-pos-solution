@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 const themeScript = `
 (function () {
   try {
-    var stored = localStorage.getItem("pharmaly-theme");
+    var stored = localStorage.getItem("bunotiq-theme");
     var dark = stored ? stored === "dark" : true;
     document.documentElement.classList.toggle("dark", dark);
   } catch (error) {

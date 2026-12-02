@@ -7,7 +7,8 @@ export type StatusTone =
   | "negative"
   | "info"
   | "neutral"
-  | "brand";
+  | "brand"
+  | "violet";
 
 const tones: Record<StatusTone, string> = {
   positive: "border-positive/25 bg-positive/10 text-positive",
@@ -16,6 +17,8 @@ const tones: Record<StatusTone, string> = {
   info: "border-info/25 bg-info/10 text-info",
   neutral: "border-line-strong/70 bg-surface-hover text-muted-foreground",
   brand: "border-brand/30 bg-brand/10 text-brand-strong",
+  violet:
+    "border-[#8b5cf6]/30 bg-[#8b5cf6]/10 text-[#7c3aed] dark:text-[#b39dfb]",
 };
 
 type StatusBadgeProps = {

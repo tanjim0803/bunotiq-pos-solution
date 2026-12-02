@@ -12,7 +12,7 @@ export function RowMenu({ label, className }: RowMenuProps) {
       type="button"
       aria-label={`Actions for ${label}`}
       className={cn(
-        "grid size-7 place-items-center rounded-md text-faint transition-colors hover:bg-surface-hover hover:text-foreground",
+        "inline-grid size-7 place-items-center rounded-md text-faint transition-colors hover:bg-surface-hover hover:text-foreground",
         className
       )}
     >

@@ -8,7 +8,7 @@ export function ThemeToggle() {
     const isDark = root.classList.toggle("dark");
 
     try {
-      localStorage.setItem("pharmaly-theme", isDark ? "dark" : "light");
+      localStorage.setItem("bunotiq-theme", isDark ? "dark" : "light");
     } catch {
       // Theme still applies for this session when storage is unavailable.
     }
