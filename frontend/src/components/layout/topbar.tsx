@@ -10,10 +10,20 @@ import {
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { navItems } from "@/components/layout/nav-data";
 
 type TopbarProps = {
   onMenuClick: () => void;
 };
+
+const navLabels = new Map<string, string>();
+
+for (const item of navItems) {
+  if (item.href) navLabels.set(item.href, item.label);
+  for (const child of item.children ?? []) {
+    navLabels.set(child.href, child.label);
+  }
+}
 
 function toLabel(segment: string) {
   return segment
@@ -27,10 +37,13 @@ export function Topbar({ onMenuClick }: TopbarProps) {
   const segments = pathname.split("/").filter(Boolean);
   const crumbs = [
     { label: "Home", href: "/" },
-    ...segments.map((segment, index) => ({
-      label: toLabel(segment),
-      href: `/${segments.slice(0, index + 1).join("/")}`,
-    })),
+    ...segments.map((segment, index) => {
+      const href = `/${segments.slice(0, index + 1).join("/")}`;
+      return {
+        label: navLabels.get(href) ?? toLabel(segment),
+        href,
+      };
+    }),
   ];
 
   return (
