@@ -28,10 +28,22 @@ batch → add to cart → validate → take payment → deduct stock → print r
 bunotiq-pos-solution/
 ├── frontend/          # Next.js 16 App Router app (the UI) — EXISTS
 ├── .agents/skills/    # Project skills — enforceable checklists per area
-├── Todo/              # Task list + planning deliverables (HTML)
+├── Todo/              # Task list, sprint plan, planning deliverables (HTML)
 ├── docs/              # Architecture set — DOES NOT EXIST YET (Phase 1)
 └── AGENTS.md          # this file
 ```
+
+### The three planning documents
+
+| File | Answers | Read it when |
+| --- | --- | --- |
+| `Todo/TODO.md` | **What** to build — the full task list | Scoping a piece of work |
+| `Todo/PLAN.md` | **When** — 12 sprints, dependencies, exit criteria, risk register | Deciding what to work on next |
+| `AGENTS.md` (this file) | **How** to build it — conventions, hard rules | Writing any code |
+
+`PLAN.md` is the execution order. Sprint 0 (decisions + the three HTML
+deliverables) is a **hard gate** — nothing else should start until it closes,
+because its decisions get baked into every migration afterwards.
 
 `backend/`, `infra/`, and `docs/` are **planned but do not exist yet**. The
 backend will be FastAPI + PostgreSQL.
@@ -372,6 +384,10 @@ This system holds patient records and financial data. Non-negotiables:
 - **Read `Todo/TODO.md` first.** It records the agreed order of work. The
   sequence is Foundation → Auth/RBAC → Catalogue → Stock ledger → Online POS
   → Offline sync → Purchases → Prescriptions → Finance → Reports → Hardening.
+- **Check `Todo/PLAN.md` before starting.** It gives the sprint order, the
+  dependencies between sprints, and the exit criteria for each. Work the
+  current sprint; do not jump ahead — a later sprint's exit criteria assume
+  the earlier one passed.
 - **Read the skill for your area.** `.agents/skills/` holds enforceable
   checklists (see §10). A task is not complete until its skill's Success
   criteria pass — not "the code looks right".
@@ -441,6 +457,7 @@ Medium (hardening gap) · Low (style nit).
 | Task | Where to look |
 | --- | --- |
 | Full task list | `Todo/TODO.md` |
+| Sprint order, dependencies, exit criteria | `Todo/PLAN.md` |
 | User stories & acceptance criteria | `Todo/user-stories.html` (to be written) |
 | Database schema | `Todo/database-erd.html` (to be written) |
 | Runtime data flow | `Todo/data-flow-diagram.html` (to be written) |

@@ -40,6 +40,10 @@ repository state as of commit `13976eb` ("refactor entire website design").
 starting a task, check `AGENTS.md` §10 for the relevant skill — the skills
 contain the hard rules and pass/fail criteria that the items below summarise.
 
+> **📋 Work in sprint order.** This file lists *what* to build.
+> [`PLAN.md`](./PLAN.md) lists *when* — the 12 sprints, their dependencies,
+> their exit criteria, and the risk register. Start there, not here.
+
 ---
 
 ## Planning Deliverables (HTML)
@@ -177,6 +181,10 @@ criteria**, not advice. A task is not done until its skill's criteria pass.
 > These are the open questions the codebase cannot answer for us. Each one
 > that stays open becomes a guess somewhere downstream — surface it, don't
 > invent it.
+>
+> **This is Sprint 0** in [`PLAN.md`](./PLAN.md) — a hard gate. Nothing in
+> Sprint 1+ should begin until it closes, because these decisions get baked
+> into every migration afterwards.
 
 ### Architecture & infrastructure
 
