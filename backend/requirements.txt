@@ -1,0 +1,53 @@
+# BunotiQ Pharmacy POS — backend runtime dependencies
+#
+# Stack (spec §7): FastAPI · SQLAlchemy 2.x async · Alembic · asyncpg ·
+# Pydantic v2 · pydantic-settings · Argon2id · server-side opaque sessions ·
+# PostgreSQL 16+.
+#
+# Development and test dependencies live in requirements-dev.txt.
+#
+# Deliberately absent (spec §14, api-contracts.md §18):
+#   - redis / celery / kafka — "Do not add Redis, Celery, Kafka or microservices
+#     because they are common in production systems."
+#   - JWT libraries (pyjwt, python-jose) — sessions are opaque server-side
+#     tokens in PostgreSQL, not self-signed JWTs (spec §10).
+#   - reportlab / weasyprint / escpos — the print layout is a frontend concern;
+#     the API returns the receipt payload (api-contracts.md §11.4).
+#   - pandas / openpyxl — reports export JSON and CSV only.
+#   - boto3 — attachment storage is the filesystem, with
+#     `prescription_attachments` as the seam if object storage is adopted later.
+#   - i18n libraries — localisation is frontend-only (spec §9).
+
+# --- Web framework and server -------------------------------------------------
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
+
+# --- Data validation and settings ---------------------------------------------
+pydantic==2.14.4
+pydantic-settings==2.16.4
+email-validator==2.4.0
+
+# --- Database ----------------------------------------------------------------
+sqlalchemy[asyncio]==2.1.10
+asyncpg==0.32.0
+alembic==1.20.1
+
+# --- Authentication and authorisation -----------------------------------------
+# Argon2id password hashing (spec §10). argon2-cffi, not passlib.
+argon2-cffi==25.1.0
+# TOTP two-factor enrolment and verification (spec §10, api-contracts §2.6).
+pyotp==2.12.4
+qrcode[pil]==8.2
+
+# --- Uploads ------------------------------------------------------------------
+# Prescription and document uploads are multipart/form-data (api-contracts §11.5).
+python-multipart==0.0.34
+
+# --- Observability ------------------------------------------------------------
+# Structured logging with correlation IDs (Phase 1 deliverable).
+structlog==26.1.0
+
+# --- Timezone -----------------------------------------------------------------
+# Asia/Dhaka business dates (spec §4, data-dictionary `timezone`).
+# Not needed on Windows (system tz database) but required in the Linux image.
+tzdata==2026.6

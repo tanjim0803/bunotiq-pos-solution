@@ -17,7 +17,7 @@
 
 ## Backend To-Do List
 - [x] 1. Set Up the Backend Project Structure
-- [ ] 2. Populate `backend/requirements.txt` (currently empty)
+- [x] 2. Populate `backend/requirements.txt` — runtime pins in `requirements.txt`, dev/test pins in `requirements-dev.txt`; installed and verified on Python 3.14
 - [ ] 3. Configure Docker for the Backend
 - [ ] 4. Phase 1 — Backend foundation: settings from env, PostgreSQL + first Alembic migration, structured logging, health/readiness, pytest and CI
 - [ ] 5. Phase 2 — Auth & access: staff model, Argon2id, server-side sessions (replace the JWT config), roles and permissions, server-enforced RBAC, device registration and approval
