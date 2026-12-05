@@ -1,1 +1,19 @@
 .puku-cli/
+
+# Local Docker environment and backup generations.
+backend/docker/.env
+backend/docker/backups/
+
+# Secrets and local configuration, anywhere in the tree. `.env.example` files
+# are the committed templates and stay tracked.
+.env
+.env.*
+!.env.example
+
+# Private keys and certificates.
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519

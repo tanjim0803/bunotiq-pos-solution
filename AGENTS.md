@@ -29,8 +29,9 @@ Three invariants govern every decision:
 - `frontend/` — **complete UI prototype**. 58 pages, real design system,
   hardcoded data. This is the contract.
 - `backend/` — **skeleton**. FastAPI app, async SQLAlchemy, Alembic, empty
-  modules, empty `requirements.txt`.
-- No database, no auth, no tests, no i18n, no offline support anywhere.
+  modules. `requirements.txt` is populated; `backend/docker/` runs the API
+  against PostgreSQL 16 via Docker Compose.
+- No auth, no tests, no i18n, no offline support anywhere.
 
 Do not assume a feature exists because a screen for it exists.
 
@@ -59,6 +60,7 @@ backend/app/repositories/  data access → to be created
 backend/app/dependencies/  FastAPI dependencies → to be created
 backend/app/workers/       scheduled jobs → to be created
 backend/alembic/           migrations; env.py wired to Base.metadata
+backend/docker/            Dockerfile, compose.yaml, .env.example, backup/
 ```
 
 ---
@@ -82,7 +84,9 @@ backend/alembic/           migrations; env.py wired to Base.metadata
 - **New models must be imported in `alembic/env.py`**, or autogenerate will
   silently miss them.
 - Use `SessionDep` from `app/database/session.py` in every handler.
-- Populate `backend/requirements.txt` — it is currently empty.
+- Runtime dependencies are pinned in `backend/requirements.txt`; dev and test
+  dependencies in `backend/requirements-dev.txt`. The Docker image installs
+  **only** the runtime file.
 
 ### Money, stock and time
 

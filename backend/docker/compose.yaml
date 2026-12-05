@@ -1,0 +1,98 @@
+# BunotiQ Pharmacy POS — backend stack
+#
+# Single shop computer, Docker Compose (spec §14, DEC-3). Two services:
+# PostgreSQL and the FastAPI application. No Redis, no Celery, no Kafka, no
+# microservices (spec §14).
+#
+# Usage:
+#   cp backend/docker/.env.example backend/docker/.env    # then edit it
+#   docker compose -f backend/docker/compose.yaml up -d --build
+#
+# The reverse proxy (Caddy) and the frontend are added separately — the
+# frontend's own Docker step. LAN access arrives at the proxy, not here.
+
+name: bunotiq
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      # Deterministic collation, and a UTC database. Business dates are
+      # Asia/Dhaka calendar days computed in the application (spec §4).
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+      TZ: UTC
+      PGTZ: UTC
+    # NOTE: no `ports:` mapping. PostgreSQL is deliberately NOT exposed to
+    # the LAN or the internet — only the API connects to it (spec §10,
+    # DEC-12). Publishing 5432 here would break that rule.
+    expose:
+      - "5432"
+    volumes:
+      - bunotiq_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    shm_size: 256mb
+    networks:
+      - bunotiq_internal
+
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Overrides the host .env: inside the compose network the database is
+      # reachable as the service name.
+      DATABASE_HOST: db
+      DATABASE_PORT: 5432
+      DATABASE_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      DATABASE_NAME: ${POSTGRES_DB:?POSTGRES_DB is required}
+      APP_ENV: ${APP_ENV:-production}
+      DEBUG: ${DEBUG:-false}
+      # `/docs`, `/redoc` and `/openapi.json` are disabled when APP_ENV is
+      # production. Set to 1 for a deliberate debug session.
+      ENABLE_API_DOCS: ${ENABLE_API_DOCS:-0}
+      TZ: Asia/Dhaka
+      # `app/config.py` still declares a JWT-based `SecuritySettings`, and
+      # `app/database/session.py` imports `app.config` — the database engine
+      # cannot be constructed without these. F-124 replaces them with
+      # server-side opaque sessions.
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ACCESS_TOKEN_TIME_MIN: ${JWT_ACCESS_TOKEN_TIME_MIN:-15}
+      JWT_REFRESH_TOKEN_TIME_DAY: ${JWT_REFRESH_TOKEN_TIME_DAY:-7}
+      EMAIL_VERIFICATION_TOKEN_TIME_HOUR: ${EMAIL_VERIFICATION_TOKEN_TIME_HOUR:-1}
+      EMAIL_PASSWORD_RESET_TOKEN_HOUR: ${EMAIL_PASSWORD_RESET_TOKEN_HOUR:-2}
+    # Bound to loopback only. The API is not directly reachable from the LAN;
+    # LAN traffic arrives through the reverse proxy, which is the only place
+    # TLS is terminated. This also keeps the API unreachable while
+    # `allow_origins=["*"]` is still present (spec §16 defect 21).
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      # Prescription and document uploads. `app/main.py` mounts this as
+      # `/media`. These are backed up with the database references
+      # (spec §14) and must stay outside the public web root.
+      - bunotiq_media:/app/media
+    networks:
+      - bunotiq_internal
+
+networks:
+  bunotiq_internal:
+    driver: bridge
+
+volumes:
+  bunotiq_pgdata:
+  bunotiq_media:

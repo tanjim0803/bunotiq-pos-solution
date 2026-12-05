@@ -477,7 +477,9 @@ home needs a remote-desktop session, not a public API.
 
 **Implementation notes.**
 - PostgreSQL is **not exposed to the LAN or the internet**. Only the API
-  connects to it (spec §10, `infra/`).
+  connects to it (spec §10, `backend/docker/compose.yaml`). The backend's
+  compose file publishes **no** database port; the API itself is published on
+  loopback only, so LAN traffic arrives through the reverse proxy.
 - LAN access is over **HTTPS** through the local reverse proxy (Caddy or
   Nginx), so session cookies can be `Secure`.
 - CORS is an **explicit allowlist** — never `*`, never reflecting an arbitrary

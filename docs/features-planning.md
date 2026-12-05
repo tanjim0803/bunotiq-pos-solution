@@ -178,7 +178,7 @@ The feature list and the work each one requires. Rules live in
 - [ ] **F-123 CORS allowlist** — B: **replace `allow_origins=["*"]` with `allow_credentials=True`** in `backend/app/main.py`; the allowlist reads from settings.
 - [ ] **F-124 Session storage migration** — B: **rewrite the JWT-based `backend/app/config.py`** for opaque server-side sessions; regenerate the secret in `backend/.env`; keep it out of Git.
 - [ ] **F-125 Print layouts** — F: Thermal 80mm, Thermal 58mm, A4 and Letter, verified against the actual paper widths.
-- [ ] **F-126 Backup, restore & deployment** — B: `infra/` — compose, proxy, backup scripts; scheduled encrypted backups, multiple generations, one off the shop computer; non-root container; PostgreSQL not exposed; debug off. T: a backup restores to a clean installation.
+- [ ] **F-126 Backup, restore & deployment** — B: `backend/docker/` — compose, proxy, backup scripts; scheduled encrypted backups, multiple generations, one off the shop computer; non-root container; PostgreSQL not exposed; debug off. T: a backup restores to a clean installation. *Partially done: compose, Dockerfile and the `backup.sh`/`restore.sh` scripts exist and the dump/restore round-trip is verified. Still outstanding: the reverse proxy, scheduled and encrypted generations, the off-machine copy, and the restore drill.*
 - [ ] **F-127 Audit logging** — B: `audit_logs` written for every financial, stock, prescription and permission action; append-only at the application and database level.
 
 ---

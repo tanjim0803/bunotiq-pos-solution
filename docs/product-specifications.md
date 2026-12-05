@@ -112,13 +112,34 @@ bunotiq-pos-solution/
 │   ├── alembic/                 # migrations (env.py wired to Base.metadata)
 │   ├── alembic.ini
 │   ├── tests/
-│   ├── requirements.txt         # EMPTY — must be populated
-│   └── .env                     # gitignored; contains a committed JWT secret
-├── infra/                       # compose.yaml, Caddyfile, backup/ → to be created
+│   ├── requirements.txt         # runtime pins; requirements-dev.txt holds dev/test
+│   ├── .env                     # gitignored; contains a committed JWT secret
+│   └── docker/                  # backend deployment — see below
+│       ├── Dockerfile           # python:3.14-slim, non-root uid 10001
+│       ├── compose.yaml         # db (postgres:16-alpine) + api; no Redis/Celery
+│       ├── .env.example         # placeholders only; `.env` is gitignored
+│       ├── .dockerignore
+│       └── backup/              # backup.sh, restore.sh → backups/ (gitignored)
+├── infra/                       # reverse proxy (Caddyfile) + frontend compose → to be created
 ├── docs/product-specifications.md   # this file
 ├── .agents/skills/              # pos-checkout, offline-sync, i18n-bangla, security-review
 └── AGENTS.md                    # working rules for agents
 ```
+
+> **Deployment layout.** The backend's Docker configuration lives in
+> `backend/docker/`, not the root `infra/`. `infra/` is reserved for the
+> reverse proxy and the frontend's compose file, which arrive with the
+> frontend Docker step. The backend stack is self-contained:
+>
+> ```text
+> cp backend/docker/.env.example backend/docker/.env
+> docker compose -f backend/docker/compose.yaml up -d --build
+> ```
+>
+> PostgreSQL has **no published port** — it is reachable only from the API
+> container over the internal compose network. The API is published on
+> **loopback only** (`127.0.0.1:8000`); LAN traffic arrives through the
+> reverse proxy, the only place TLS is terminated.
 
 ### Backend conventions
 
@@ -129,7 +150,8 @@ bunotiq-pos-solution/
   imported in `env.py` or autogenerate will miss them.**
 - Business logic lives in `services/`. Route handlers authenticate, validate,
   call a service, return a response. No business rules in handlers.
-- `requirements.txt` is empty. Populate it before anything else runs.
+- Runtime dependencies are pinned in `requirements.txt`; dev and test
+  dependencies in `requirements-dev.txt`.
 
 ---
 
@@ -832,6 +854,10 @@ Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
 - Debug mode is off in production.
 - Health endpoints do not leak version or dependency detail to
   unauthenticated callers.
+- The **interactive API docs are off in production.** `/docs`, `/redoc` and
+  `/openapi.json` enumerate every endpoint, parameter and error code.
+  `APP_ENV=production` disables all three; `ENABLE_API_DOCS=1` re-enables
+  them for a deliberate debug session.
 
 ### Checklist
 
@@ -1023,6 +1049,18 @@ redis      Optional queue/cache, only if required
   in production systems. Start with a modular monolith. Add a durable queue
   when there is a real need for retries, scheduled work or tasks that must
   survive process restarts.
+- **The backend stack is implemented.** `backend/docker/compose.yaml` runs two
+  services and nothing else: `db` (`postgres:16-alpine`, named volume, **no
+  published port**) and `api` (built from `backend/docker/Dockerfile`,
+  `python:3.14-slim`, **non-root** uid 10001). The API is published on
+  **loopback only**; LAN traffic reaches it through the reverse proxy, which
+  is the only place TLS is terminated. `backend/docker/backup/` holds
+  `backup.sh` and `restore.sh` — the dump/restore path is exercised, but
+  scheduled generations, encryption and the off-machine copy remain Phase 8
+  work (F-126).
+- The reverse proxy and the frontend's compose file are **not yet written**;
+  they arrive with the frontend Docker step. Until then the API is reachable
+  only from the shop computer itself.
 - Backups: scheduled, multiple generations, encrypted, at least one off the
   shop computer, and **restored regularly** — a backup that has never been
   restored is not a verified backup. Uploaded prescription and document files
@@ -1092,10 +1130,12 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 18 | Barcode SVG is decorative (FNV-1a + LCG bars), not scannable | `inventory/barcode.tsx` |
 | 19 | Catch-all renders "Coming soon" instead of 404 | `(dashboard)/[...slug]/page.tsx` |
 | 20 | Reference-data dropdowns are truncated subsets (6 of 10 categories, 5 of 6 brands, 5 of 8 units) | add-medicine/add-brand/add-unit modals |
-| 21 | `backend/requirements.txt` is empty | `backend/` |
+| 21 | ~~`backend/requirements.txt` is empty~~ — **fixed**; runtime pins in `requirements.txt`, dev/test pins in `requirements-dev.txt` | `backend/` |
 | 22 | `backend/app/main.py` uses `allow_origins=["*"]` with credentials | `backend/app/main.py` |
 | 23 | `backend/app/config.py` is JWT-based; `.env` holds a committed secret | `backend/` |
-| 24 | `AGENTS.md` is empty | repo root |
+| 24 | ~~`AGENTS.md` is empty~~ — **fixed** | repo root |
+| 25 | ~~`backend/app/api/routes.py` was empty~~ — **fixed**; `master_router` now exists, so `app.main` imports and the API boots | `backend/app/api/routes.py` |
+| 26 | ~~Interactive API docs exposed in production~~ — **fixed**; `/docs`, `/redoc` and `/openapi.json` are disabled when `APP_ENV=production` | `backend/app/main.py` |
 
 ---
 

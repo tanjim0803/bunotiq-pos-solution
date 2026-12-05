@@ -18,7 +18,7 @@
 ## Backend To-Do List
 - [x] 1. Set Up the Backend Project Structure
 - [x] 2. Populate `backend/requirements.txt` — runtime pins in `requirements.txt`, dev/test pins in `requirements-dev.txt`; installed and verified on Python 3.14
-- [ ] 3. Configure Docker for the Backend
+- [x] 3. Configure Docker for the Backend — `backend/docker/` holds the `Dockerfile` (`python:3.14-slim`, non-root uid 10001), `compose.yaml` (`db` = `postgres:16-alpine` with no published port; `api` published on loopback only), `.env.example` (placeholders only) and `backup/{backup,restore}.sh`. Stack built and booted: both containers healthy, Alembic connects to PostgreSQL, dump/restore round-trip verified. Reverse proxy and frontend compose arrive with the frontend Docker step
 - [ ] 4. Phase 1 — Backend foundation: settings from env, PostgreSQL + first Alembic migration, structured logging, health/readiness, pytest and CI
 - [ ] 5. Phase 2 — Auth & access: staff model, Argon2id, server-side sessions (replace the JWT config), roles and permissions, server-enforced RBAC, device registration and approval
 - [ ] 6. Phase 3 — Catalogue & inventory reads: categories, brands, units, forms, manufacturers, medicines, barcodes, batches, expiry, stock levels, ledger, seed reference data
@@ -74,3 +74,5 @@
 - [ ] 20. Reference-data dropdowns are truncated subsets (6 of 10 categories, 5 of 6 brands, 5 of 8 units)
 - [ ] 21. `backend/app/main.py` uses `allow_origins=["*"]` with credentials
 - [ ] 22. `backend/app/config.py` is JWT-based; `backend/.env` holds a committed secret
+- [x] 23. `backend/app/api/routes.py` was empty — `master_router` did not exist, so `app.main` raised `ImportError` and the API could not boot at all
+- [x] 24. Interactive API docs (`/docs`, `/redoc`, `/openapi.json`) were exposed in the production container — now disabled when `APP_ENV=production`, re-enabled with `ENABLE_API_DOCS=1`

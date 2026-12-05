@@ -1,2 +1,18 @@
 __pycache__
+*.py[cod]
+
+# Secrets and local configuration. `.env.example` is the committed template.
 .env
+.env.*
+!.env.example
+
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local Docker state: database dumps and generated backup generations.
+docker/backups/
+
+*.log
