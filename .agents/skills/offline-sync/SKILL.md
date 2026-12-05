@@ -54,7 +54,9 @@ the steps below.
 **Success criteria**:
 - [ ] You know exactly which pieces exist vs. must be built.
 - [ ] You have identified the offline-capable device policy (from Phase 0 in
-      `Todo/TODO.md`) — single terminal, or multiple with reserved allowance.
+      `Todo/TODO.md`) — **decided: bounded allowance** (DEC-1). A limited
+      quantity per registered device is reserved server-side before disconnect.
+      The allowance size is a configured setting.
 
 ### 2. Device trust (build this FIRST)
 
@@ -204,15 +206,20 @@ Offline devices **cannot** know the current stock if another device sells the
 same batch while disconnected. This is a business-consistency problem, not a
 UI problem.
 
-The chosen policy (from Phase 0) is one of:
+The chosen policy (from Phase 0) is **bounded allowance** — DEC-1. The
+alternatives, and why they were not chosen:
 
+- **Bounded allowance (in force)** — a limited quantity per registered
+  terminal is reserved server-side before disconnection. The allocation is
+  recorded, so the server knows what the device was entitled to sell. The size
+  of the allowance is a configured setting.
 - **Strict** — offline checkout is blocked for items whose quantity cannot be
-  safely reserved.
-- **Bounded allowance (recommended for multiple terminals)** — a limited
-  quantity per registered terminal is reserved server-side before
-  disconnection.
-- **Pending sale with manager review** — accept locally, reconcile later;
-  may produce negative stock or need manager resolution.
+  safely reserved. Safest, but a terminal that loses its network link then
+  cannot sell at all. This is the fallback if the pilot runs more terminals
+  than the allowance was sized for.
+- **Pending sale with manager review** — accept locally, reconcile later.
+  Not chosen: it permits negative stock, which the database-level
+  `CHECK (quantity_on_hand >= 0)` exists to prevent.
 
 - [ ] The policy is **implemented server-side**, not just described.
 - [ ] The allocation is recorded so the server knows what the device was

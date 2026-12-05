@@ -1,0 +1,1141 @@
+# BunotiQ Pharmacy POS — Project Reference
+
+**Version:** 1.2 · **Updated:** 5 December 2026
+
+The working reference for building BunotiQ. It states what must be true, not
+how every screen looks. Detail lives in the code and the four project skills
+(`.agents/skills/`).
+
+**Decisions.** Phase 0 is complete — DEC-1 … DEC-18 are resolved. §12 states
+the rules; `docs/decisions.md` records the reasoning and what each decision
+blocks.
+
+---
+
+## 1. What this is
+
+A point-of-sale, inventory, purchasing, dispensing, customer and finance system
+for a single pharmacy in Bangladesh.
+
+**The counter workflow is the product:**
+
+```
+search / scan → select batch → add to cart → validate → take payment
+→ deduct stock → print receipt
+```
+
+This is not generic retail POS. Batches, expiry, stock movements, dispensing
+history and an auditable money trail are core domain concepts.
+
+### The three invariants
+
+Every rule below serves one of these. A feature that cannot be reconciled with
+them is out of scope.
+
+1. **Exactly-once** — a sale, payment or sync takes effect once, even under
+   retry, timeout or double submission.
+2. **Immutable intent** — what the cashier saw is what gets recorded.
+   Corrections are new transactions, never edits.
+3. **No silent loss** — nothing disappears without a human seeing it.
+
+### Current state
+
+| Layer | State |
+|---|---|
+| `frontend/` | **Complete UI prototype.** 58 pages, design system, hardcoded data. |
+| `backend/` | **Skeleton only.** FastAPI app, async SQLAlchemy, Alembic, empty modules. |
+| Database | None. No migration has ever run. |
+| Auth | None. No route guard, no login check. |
+| Tests | None, either side. |
+| i18n | None. All strings hardcoded English. |
+| Offline | None. No IndexedDB, no service worker. |
+
+The frontend is the contract. The backend is built against it.
+
+---
+
+## 2. Stack
+
+### Frontend — preserve
+
+Next.js 16 App Router · React 19 · TypeScript 5 · Tailwind CSS 4 ·
+shadcn/ui · lucide-react · `cn` package. Security headers and CSP already set
+in `next.config.ts` — do not weaken them.
+
+**Not installed** (needed per §7): TanStack Query, Redux Toolkit, Dexie,
+Zod, next-intl, a test runner.
+
+### Backend — extend the existing skeleton
+
+FastAPI · SQLAlchemy 2.x async · Alembic · asyncpg · Pydantic v2 ·
+pydantic-settings · Argon2id · server-side opaque sessions · PostgreSQL 16+.
+pytest + HTTPX, Ruff, mypy.
+
+### Database
+
+PostgreSQL 16+. Authoritative. On the pharmacy's own machine. Never exposed to
+the LAN — only the API connects to it.
+
+---
+
+## 3. Repository layout
+
+```
+bunotiq-pos-solution/
+├── frontend/                    # Next.js app — the design contract
+│   ├── src/app/                 # routes; (auth) | (dashboard) | legal
+│   ├── src/components/
+│   │   ├── ui/                  # shadcn primitives
+│   │   ├── inventory/           # data-table, modal, toolbar, status-badge
+│   │   ├── layout/              # app-shell, sidebar, topbar, nav-data
+│   │   ├── dashboard/ staff/ sales/ inventory/ purchases/
+│   │   ├── customers/ prescriptions/ finance/ reports/ settings/ auth/
+│   │   └── staff/permission-data.ts   # RBAC source of truth
+│   ├── src/lib/                 # format.ts, validators.ts, utils.ts, chart.ts
+│   ├── src/hooks/use-dismiss.ts
+│   └── public/                  # theme-init.js
+├── backend/                     # FastAPI
+│   ├── app/
+│   │   ├── main.py              # app factory, CORS, /media mount
+│   │   ├── config.py            # pydantic-settings
+│   │   ├── api/routes.py        # master_router (currently empty)
+│   │   ├── api/routers/         # per-module routers → to be created
+│   │   ├── core/                # security, permissions, errors → to be created
+│   │   ├── database/session.py  # async engine, SessionDep
+│   │   ├── models/base.py       # DeclarativeBase
+│   │   ├── models/*.py          # ORM models → to be created
+│   │   ├── schemas/             # Pydantic DTOs → to be created
+│   │   ├── services/            # business logic → to be created
+│   │   ├── repositories/        # data access → to be created
+│   │   ├── dependencies/        # FastAPI dependencies → to be created
+│   │   └── workers/             # scheduled jobs → to be created
+│   ├── alembic/                 # migrations (env.py wired to Base.metadata)
+│   ├── alembic.ini
+│   ├── tests/
+│   ├── requirements.txt         # EMPTY — must be populated
+│   └── .env                     # gitignored; contains a committed JWT secret
+├── infra/                       # compose.yaml, Caddyfile, backup/ → to be created
+├── docs/product-specifications.md   # this file
+├── .agents/skills/              # pos-checkout, offline-sync, i18n-bangla, security-review
+└── AGENTS.md                    # working rules for agents
+```
+
+### Backend conventions
+
+- `app/api/routes.py` exports `master_router`; per-module routers live in
+  `app/api/routers/` and are included there.
+- `app/database/session.py` exports `SessionDep` — use it in every handler.
+- `alembic/env.py` already reads `Base.metadata`. **New models must be
+  imported in `env.py` or autogenerate will miss them.**
+- Business logic lives in `services/`. Route handlers authenticate, validate,
+  call a service, return a response. No business rules in handlers.
+- `requirements.txt` is empty. Populate it before anything else runs.
+
+---
+
+## 4. Domain model
+
+~58 tables in 11 groups.
+
+> **The finalised schema is 69 tables.** Eleven tables the features require
+> were added beyond the list below — each is justified in
+> `docs/database-planning.md` §2. The column-level detail is in
+> `docs/data-dictionary.md`; the relationships are drawn in
+> `docs/database-erd.html`.
+
+| Group | Tables |
+|---|---|
+| Config | `pharmacy_profile` `business_settings` `tax_rules` `payment_methods` `number_sequences` `locations` |
+| Access | `staff_members` `roles` `permissions` `staff_roles` `role_permissions` `staff_sessions` `login_attempts` `staff_2fa` |
+| Catalogue | `categories` `brands` `units` `medicine_forms` `manufacturers` `medicines` `medicine_barcodes` `medicine_unit_conversions` |
+| Purchasing | `suppliers` `purchase_orders` `purchase_order_items` `purchases` `purchase_items` `goods_receipts` `goods_receipt_items` `purchase_returns` `purchase_return_items` |
+| Stock | `medicine_batches` `stock_levels` `stock_movements` `stock_adjustments` `stock_adjustment_items` `stock_transfers` `stock_transfer_items` `stock_counts` `stock_count_items` |
+| Customers | `customer_groups` `customers` `customer_transactions` |
+| Sales | `sales` `sale_items` `sale_payments` `sale_returns` `sale_return_items` `quotations` `quotation_items` |
+| Prescriptions | `prescriptions` `prescription_items` `dispensings` `dispensing_items` |
+| Finance | `cash_registers` `cash_register_sessions` `cash_movements` `expenses` `income_entries` `financial_transactions` |
+| Notifications | `notifications` `notification_recipients` |
+| Devices & audit | `devices` `sync_operations` `sync_cursors` `device_data_scopes` `audit_logs` `security_events` |
+
+### Money, time and identity
+
+- Money is `NUMERIC(14,2)`. Rates `NUMERIC(7,4)`. Quantities `NUMERIC(14,3)`.
+  **Never float, in the database, in Python, or in TypeScript.**
+- Timestamps are `TIMESTAMPTZ` in UTC. Business dates are `DATE` in
+  `Asia/Dhaka`.
+- UUID primary keys for anything created offline or synced.
+- Business numbers are server-generated from `number_sequences`. Offline
+  clients never mint an invoice number.
+
+### Reference numbers
+
+| Document | Format | Example |
+|---|---|---|
+| Sale invoice | `{PREFIX}{YYMM}-{NNNN}` | `PH2601-0001` |
+| Purchase | `PUR-{YYYY}-{NNNN}` | `PUR-2026-0001` |
+| Purchase order | `PO-{YYYY}-{NNNN}` | `PO-2026-0001` |
+| Goods receipt | `GRN-{YYYY}-{NNNN}` | `GRN-2026-0001` |
+| Payment | `PAY-{YYYY}-{NNNN}` | `PAY-2026-0001` |
+| Expense | `EXP-{YYYY}-{NNNN}` | `EXP-2026-0001` |
+| Income | `INC-{YYYY}-{NNNN}` | `INC-2026-0001` |
+| Sales return | `RET-{YYYY}-{NNNN}` | `RET-2026-0001` |
+| Purchase return | `PR-{YYYY}-{NNNN}` | `PR-2026-0001` |
+| Quotation | `QUO-{YYYY}-{NNNN}` | `QUO-2026-0001` |
+| Stock adjustment | `ADJ-{YYYY}-{NNNN}` | `ADJ-2026-0001` |
+| Stock transfer | `TRF-{YYYY}-{NNNN}` | `TRF-2026-0001` |
+| Prescription | `RX-{YYYY}-{NNNN}` | `RX-2026-0001` |
+| Customer | `CUS-{NNNN}` | `CUS-0001` |
+| Supplier | `SUP-{NNNN}` | `SUP-0001` |
+| Medicine SKU | `MED-{NNNN}` | `MED-0001` |
+| Financial ledger | `TXN-{YYYY}-{NNNN}` | `TXN-2026-0001` |
+| Customer ledger | `CTX-{YYYY}-{NNNN}` | `CTX-2026-0001` |
+
+`TXN-` is the **financial** ledger only. The customer ledger uses `CTX-` —
+the frontend currently reuses `TXN-` for both.
+
+Batch numbers (`BAT-…`) are manufacturer-assigned strings, unique per
+(medicine, supplier), never globally.
+
+### Key entity rules
+
+**Medicine.** Carries `medicine_code` (SKU), `name`, `generic_name` (the INN
+name), `brand_id`, `category_id`, `manufacturer_id`, `form_id` (dosage form),
+`strength`, `pack_size`, `base_unit_id`, `sale_unit_id`, `barcode`,
+`requires_prescription`, `is_controlled`, `reorder_level`, `default_purchase_price`,
+`default_selling_price`, `is_active`.
+
+> `generic_name` (INN, "Amoxicillin") and `form_id` (dosage form, "Capsule")
+> are different things and must not share a field name. The POS currently binds
+> `generic` to the dosage form; the inventory page binds it to the INN name.
+> This is the most damaging naming collision in the codebase.
+
+**Batch.** `medicine_id`, `batch_number`, `manufacturer_id`, `manufacture_date`,
+`expiry_date`, `purchase_id`, `unit_cost`, `selling_price`, `mrp`, `status`.
+Status is `active` | `expired` | `recalled` | `quarantined`. Only `active` is
+sellable. Expiry status is **computed** from `expiry_date`, never stored.
+
+**Stock.** `stock_levels` is the current projection, unique on
+`(batch_id, location_id)`, carrying `quantity_on_hand`, `quantity_reserved`,
+`quantity_available`, and a `version` for optimistic concurrency.
+`stock_movements` is the **append-only ledger** — every receipt, sale, return,
+adjustment and transfer creates one, with `movement_type`, `quantity_delta`,
+`unit_cost_snapshot`, `reference_type`, `reference_id`, `occurred_at`,
+`device_id`, `idempotency_key`.
+
+Sellable quantity is `on_hand − reserved`. Negative stock is prevented at the
+**database** level.
+
+**Sale.** Header: `sale_number`, `local_sale_id` (unique, nullable — the
+offline client UUID), `customer_id`, `location_id`, `cash_register_session_id`,
+`status`, `subtotal`, `line_discount_total`, `invoice_discount_amount`,
+`tax_total`, `rounding_amount`, `grand_total`, `paid_amount`, `change_amount`,
+`balance_due`, `payment_status`, `source` (`online`|`offline`), `device_id`.
+
+Status `pending` | `posted` | `partially_returned` | `returned` | `voided`.
+Payment status `unpaid` | `partial` | `paid` | `refunded`, **derived** from the
+sum of payments.
+
+Line: `medicine_id`, `batch_id`, `quantity`, `unit_id`, `unit_price`,
+`unit_cost_snapshot`, `discount_percent`, `discount_amount`,
+`tax_rate_snapshot`, `tax_amount`, `line_total`, plus **snapshots** of the
+medicine name, generic, batch number and expiry date.
+
+> Every sale line references a specific batch. A sale of "Paracetamol" is a
+> sale of "Paracetamol 500mg, batch B-2214, expires 2027-03".
+
+**Money is never edited.** Posted `sales`, `sale_payments`, `stock_movements`,
+`customer_transactions` and `audit_logs` are immutable. Corrections are
+reversals or new transactions.
+
+---
+
+## 5. The POS checkout flow
+
+The critical path. Normative. It supersedes anything in the frontend, which
+currently implements none of §5.2–§5.9.
+
+### 5.1 Screen — preserve
+
+Two-column grid: search panel left, sticky dark-green cart panel right. Keep
+the `"Current order"` header, the live `"{n} items in {m} lines"` count, the
+`−`/`+` steppers, the `"{price} each"` label, the three-row totals block
+(`Subtotal`, `Tax`, `Total`) and the two footer buttons. **The backend changes
+the data, not the shape.**
+
+### 5.2 Search and scanning
+
+Search must match on **medicine name, generic name, SKU, barcode, brand and
+category**. The POS currently matches three fields and not the barcode — while
+the UI tells the cashier *"A USB barcode scanner sends the code straight into
+this field."* That hint is currently a lie.
+
+A scanned barcode resolves to a medicine; batch selection then happens by FEFO.
+
+Category chips derive from the results, single-select, `"All"` default.
+
+### 5.3 Batch selection and FEFO
+
+- **FEFO is the default.** Adding a medicine selects the earliest-expiry
+  `active` batch with `quantity_available > 0`.
+- If the requested quantity exceeds that batch, **split the line across
+  batches**, ordered by expiry ascending.
+- Expired, quarantined and recalled batches are never sold and never offered.
+- A manual batch override may be offered to roles holding the override
+  permission, and **must be audited** (actor, batch chosen, batch skipped,
+  reason).
+- The cart line carries `medicine_id`, `batch_id`, `quantity`, `unit_id`,
+  `discount` and the snapshot values shown to the customer.
+
+**The cart must display per line:** medicine name, batch number, expiry date,
+available quantity in that batch, unit price and line total. Batch number and
+expiry are currently invisible at the point of sale — which is the core of the
+pharmacy workflow.
+
+The batch picker shows expiry date and remaining quantity per batch, expiry
+ascending, expired batches excluded, and warns when a medicine requires a
+prescription and none is attached.
+
+### 5.4 Cart state
+
+- The cart is **transient UI state** — Redux slice. Not TanStack Query, not
+  IndexedDB. No server entity is duplicated in Redux.
+- Total calculation lives in **exactly one place**. Add, remove, quantity
+  change and discount all route through the same helper.
+- The cart survives a refresh within a session but is not the source of truth
+  for a committed sale.
+- A **held / parked sale** must exist — survives navigation and refresh, with a
+  visible list. Currently entirely missing, and a lost cart at a busy counter
+  is a real cost.
+- The **"Receipt" button must not silently discard the cart.** A separate
+  explicit **"Clear cart"** action with a confirmation dialog is required.
+  Today both footer buttons simply clear the cart.
+
+### 5.5 Pricing, discount and tax — server authority
+
+The **server is the sole authority** on price, discount, tax and totals.
+Client-sent values are **ignored and recomputed**, never compared.
+
+- Unit price resolves server-side from the batch's selling price, falling back
+  to the medicine's default selling price.
+- **Customer-group discount** applies at line level, before tax, capped by the
+  group's `max_discount_percent` and by the staff member's discount permission.
+  The POS currently applies **no discount whatsoever** — the group discount is
+  defined on the Groups page and promised on the Customers page, and never
+  applied at the till.
+- **Tax** resolves from `tax_rules`, honouring `tax_included_in_price` and the
+  per-rule `Sales` / `Exempt` / `Purchase` type. The POS currently hardcodes
+  `TAX_RATE = 0.1` and ignores the Tax Settings page entirely.
+- Calculation order is fixed and **identical on the server, in the receipt and
+  in reports**:
+
+```
+unit price → line discount → tax base → tax → line total
+           → invoice discount → rounding → grand total
+```
+
+Rounding is applied **once**, at that defined point, with a configured rule.
+
+### 5.6 Payment
+
+- A **payment step exists** as a distinct stage. The POS has none today.
+- Multiple methods per sale, each with an optional `reference_number` (card
+  auth code, MFS transaction ID).
+- Tender amount is captured; **change is computed server-side** from
+  `sum(payments) − grand_total`.
+- **Store credit** is a supported tender, bounded by the customer's balance.
+- Overpayment beyond change follows an explicit policy (reject, or record as
+  customer credit). It is never silently absorbed.
+- `Idempotency-Key` is sent on checkout, created **once per checkout attempt**
+  and **reused on every retry**.
+
+### 5.7 The checkout transaction
+
+Everything happens in **one** transaction:
+
+```text
+BEGIN
+  lock stock rows (SELECT ... FOR UPDATE) per line's batch + location
+  verify available quantity >= requested
+  allocate sale_number from number_sequences
+  insert sale
+  insert sale_items (with name/batch/expiry/cost/tax/discount snapshots)
+  insert sale_payments
+  insert stock_movements (negative, type = sale)
+  update stock_levels (on_hand, reserved, available)
+  insert customer_transactions (if a customer is attached)
+  insert cash_movements (if cash and a register session is open)
+  insert audit_logs (sale.posted)
+COMMIT   -- or ROLLBACK everything on any error
+```
+
+Stock rows are locked `FOR UPDATE`, or updated with an atomic conditional
+`UPDATE ... WHERE quantity_available >= :n` whose affected-row count is
+checked. On any failure the whole transaction rolls back and a stable
+machine-readable error code is returned. The response carries the final
+`sale_number` and server-computed totals.
+
+If the sale originates from a dispensing, the prescription's status and
+per-item status update in the same transaction.
+
+### 5.8 Cart validation endpoint
+
+```
+POST /api/v1/sales/validate
+```
+
+Validates every line (medicine active, batch exists and sellable, quantity
+positive, unit valid, unit conversion defined, quantity available),
+recalculates price/discount/tax/totals, suggests a FEFO batch when the client
+did not specify one, returns **per-line problems as machine-readable codes**,
+and returns the authoritative total.
+
+A tampered client price **must not** change the returned total.
+
+### 5.9 Receipt
+
+- Renders from the **server's** returned values, never from local cart state.
+- Separate CSS print layouts for **Thermal (80mm)**, **Thermal (58mm)**,
+  **A4** and **Letter**. Must not clip due to default browser margins.
+- Honours Invoice Settings: *Show pharmacy logo*, *Show tax breakdown*,
+  *Show discount lines*, *Show pharmacist signature*, *Auto-print after sale*.
+- The receipt total equals the ledger total, including tax and discount lines.
+- Offline mode prints a **provisional** receipt marked *"Pending sync —
+  provisional receipt"* with the local reference. The final invoice number
+  appears after sync and the receipt can be re-printed.
+
+---
+
+## 6. Roles and permissions
+
+Five roles, from `frontend/src/components/staff/permission-data.ts`:
+`administrator`, `pharmacist`, `cashier`, `inventory-clerk`, `manager`.
+
+41 permissions in 7 groups — inventory (9), sales (7), purchases (5),
+customers (5), finance (5), reports (5), settings (5). That file is the
+**canonical catalogue**; the backend enforces every permission server-side.
+
+### Corrections required
+
+- **The Administrator is not all-permissions today.** Its default set has 24
+  of 41 — it omits all five `settings.*`, `inventory.deleteMedicine`,
+  `inventory.stockTransfers`, `sales.editSales`, `sales.manageQuotations`,
+  `purchases.createPurchaseOrders`, `purchases.approveOrders`,
+  `purchases.processReturns`, `customers.manageGroups`,
+  `finance.manageExpenses`, `finance.cashRegister` and `reports.taxReports`.
+  Seed the Administrator with **all 41**. The Roles page renders a hardcoded
+  `"All Access"` tag that is currently a false statement — replace it with a
+  computed indicator.
+- **A Prescriptions permission group is missing entirely.** Add:
+  `prescriptions.view`, `prescriptions.create`, `prescriptions.dispense`,
+  `prescriptions.clinical_notes.view`, `prescriptions.attach`,
+  `prescriptions.print`.
+  `prescriptions.clinical_notes.view` is checked **separately** — a Cashier must
+  not read clinical notes, patient age or gender by default. The Prescriptions
+  nav section is visible to everyone and the detail page renders
+  `"Clinical Notes"` unconditionally.
+- **Add:** `dashboard.view`, `stock.view`, `stock.adjust`, `stock.transfer`,
+  `sales.discount.apply`, `sales.void`, `stock.count`, `devices.approve`,
+  `devices.revoke`, `audit_logs.view`, `reports.customers.view`,
+  `reports.expiry.view`, `notifications.manage`, `help.view`.
+- Role ids are kebab-case (`inventory-clerk`); display labels are a separate
+  string in the message catalogue, not a TypeScript union.
+
+### Gating
+
+`nav-data.ts` gains a `permission` field per item and the sidebar filters by
+the caller's effective permissions. Today there is no permission field and
+every item renders for everyone.
+
+The catch-all `/(dashboard)/[...slug]` must render **404 Not Found**, not
+"Coming soon". Every intended page already exists; the placeholder hides
+broken links.
+
+---
+
+## 7. API
+
+Versioned REST under `/api/v1`. Pagination on all list endpoints. Documented,
+filterable, sortable query parameters. `Idempotency-Key` on checkout,
+payments, returns, adjustments, transfers and sync.
+
+> **The full contract is `docs/api-contracts.md`.** This section states the
+> rules; that file states every endpoint — request and response shapes,
+> required permissions, filters, and the complete error-code registry (§1.7).
+> Where the two disagree, **this section wins** and the contract is corrected
+> in the same change.
+
+### Error shape
+
+```json
+{
+  "error": {
+    "code": "batch.expired",
+    "message": "The selected batch expired on 2026-11-30.",
+    "params": { "batch_id": "...", "expiry_date": "2026-11-30" },
+    "details": [
+      { "line_index": 2, "medicine_id": "...", "code": "stock.insufficient",
+        "params": { "requested": 10, "available": 4 } }
+    ]
+  }
+}
+```
+
+**The API never sends display strings.** `message` is a developer-facing
+English fallback; the frontend renders `code` through the message catalogue.
+Pydantic validation errors are converted to codes before leaving the API.
+Database exceptions and stack traces are never exposed.
+
+**Status fields are stable lowercase codes**, never labels:
+`sale.status = "posted"`, `batch.status = "active"`,
+`prescription.status = "partially_dispensed"`. The frontend maps code → label
+key. The display vocabularies currently differ page to page — `"Out of Stock"`
+on Medicines, `"Out Of-Stock"` on Stock Levels, `"active"` lowercase on
+Customers, `"Approved"` on Sales Returns. All of that is presentation and
+belongs in the catalogue.
+
+### Route groups
+
+```text
+/api/v1/auth                    login, logout, session, password reset, 2FA
+/api/v1/dashboard               aggregated dashboard metrics
+
+/api/v1/medicines  /categories  /brands  /units
+/api/v1/medicine-forms  /manufacturers  /batches  /barcodes
+/api/v1/stock  /stock-adjustments  /stock-transfers  /stock-counts
+
+/api/v1/sales  /sales/validate  /sales/{id}/payments  /sales/{id}/returns
+/api/v1/quotations
+
+/api/v1/suppliers  /purchase-orders  /purchases
+/api/v1/goods-receipts  /purchase-returns
+
+/api/v1/customers  /customer-groups  /customer-transactions
+/api/v1/prescriptions  /prescriptions/{id}/dispensings
+
+/api/v1/expenses  /income  /cash-registers  /cash-register-sessions
+/api/v1/transactions            the financial ledger
+
+/api/v1/reports/{kind}          sales, purchases, inventory, expiry,
+                                 profit-loss, tax, customers
+/api/v1/staff  /roles  /permissions
+/api/v1/notifications  /settings  /tax-rules  /payment-methods
+/api/v1/devices                 register, list, approve, revoke
+/api/v1/sync                    push, pull, status
+/api/v1/audit-logs
+```
+
+### `POST /api/v1/sales`
+
+```json
+{
+  "local_sale_id": "b2c3...uuid",
+  "customer_id": "uuid-or-null",
+  "location_id": "uuid",
+  "cash_register_session_id": "uuid-or-null",
+  "source": "offline",
+  "device_id": "uuid",
+  "client_created_at": "2026-12-05T09:15:00Z",
+  "items": [
+    { "medicine_id": "uuid", "batch_id": "uuid-or-null", "quantity": 10,
+      "unit_id": "uuid", "discount_percent": 10, "discount_amount": null }
+  ],
+  "payments": [
+    { "payment_method_id": "uuid", "amount": 500, "reference_number": "TXN123" }
+  ],
+  "tender_amount": 1000,
+  "prescription_id": "uuid-or-null"
+}
+```
+
+Response `201` returns `sale_id`, `sale_number`, `status`, `payment_status`,
+all totals, `currency_code`, and per-item `batch_number`, `expiry_date`,
+`unit_price`, `unit_cost_snapshot`, `tax_amount`, `line_total`.
+
+Client-sent prices, discounts, tax rates and totals are **ignored**. Only
+`medicine_id`, `batch_id`, `quantity`, `unit_id`, discount intent, payment
+methods and references are read.
+
+---
+
+## 8. Offline and sync
+
+Offline support is not "cache the pages". An offline sale must be safely
+recorded, given a stable unique ID, protected from duplicate submission, and
+reconciled without silently overselling stock.
+
+### Device trust
+
+`devices`: `device_name`, `device_type`, `device_key_hash`, `registered_by`,
+`approved_by`, `is_offline_enabled`, `status` (`pending`|`active`|`revoked`),
+timestamps, `revocation_reason`.
+
+- Only **registered, approved** devices may operate offline.
+- Device identity is a **credential**, never a browser fingerprint.
+  Fingerprints are spoofable and unstable. Store it hashed, like a password.
+- Registration requires owner/admin approval.
+- A revoked device is denied sync immediately, is audited, and is instructed to
+  purge its local cache.
+
+### IndexedDB stores
+
+`app_meta` · `medicines` · `categories` `brands` `units` `medicine_forms` ·
+`batches` · `stock_snapshots` · `customers` · `payment_methods` · `tax_rules` ·
+`user_permissions` · `settings` · `pending_operations` (the outbox) ·
+`sync_conflicts` · `local_sales`.
+
+The local database is **not** a second PostgreSQL database. Patient clinical
+notes, attachments and prescription images are **never cached offline** in v1.
+The active locale lives in `app_meta` so an offline device renders in the
+staff member's language.
+
+### The outbox
+
+```json
+{
+  "operation_id": "UUID",
+  "device_id": "UUID",
+  "operation_type": "sale.create",
+  "schema_version": 1,
+  "client_created_at": "2026-12-05T09:15:00Z",
+  "idempotency_key": "UUID",
+  "payload_hash": "sha256:...",
+  "payload": { "local_sale_id": "UUID", "items": [], "payments": [],
+               "tender_amount": 0 },
+  "status": "pending"
+}
+```
+
+- `operation_id` is a client UUID created **before** the first network request.
+- The payload is **immutable** after creation. A correction is a new
+  operation, never a mutation.
+- `idempotency_key` is generated once and **reused on every retry**. A new key
+  on retry means a duplicate sale.
+- `payload_hash` lets the server detect an altered retry.
+- `status` is `pending` | `syncing` | `synced` | `failed` | `conflict`.
+- The record is written to IndexedDB **before** any network attempt, so a
+  crash mid-request cannot lose the sale.
+- An operation is **never** marked synced until the server confirms it.
+
+### Sync protocol
+
+**Push — `POST /api/v1/sync/push`.** Client reconnects, authenticates, confirms
+the device is still registered. Sends pending operations **in creation order**.
+The server validates each, checks the idempotency key, and processes each **in
+its own transaction** — one failure does not block the batch. It returns a
+per-operation result: `accepted` | `already_processed` | `rejected` |
+`conflict`. A duplicate returns the **previous result** instead of
+reprocessing. An operation whose `payload_hash` differs is a **conflict**. The
+client marks `accepted` and `already_processed` as synced; `rejected` and
+`conflict` stay visible for staff review.
+
+**Pull — `GET /api/v1/sync/pull?cursor=...`.** Returns changes since the
+cursor, per resource type. `sync_cursors` tracks `last_version` per
+`(device_id, resource_type)`. Pull is **scoped by the caller's permissions** —
+a cashier's device never pulls clinical notes it may not read. The client
+records the new cursor only after a successful apply.
+
+### Stock conflict policy
+
+Offline devices cannot know stock if another device sells the same batch while
+they are disconnected. This is a business-consistency problem, not a UI
+problem.
+
+| Policy | Behaviour | Trade-off |
+|---|---|---|
+| **Strict** | Offline checkout blocked for items that cannot be safely reserved | Safest; weakest offline |
+| **Bounded allowance** | A limited quantity per terminal reserved server-side before disconnection | More complex; reduces overselling |
+| **Pending with review** | Accept locally, reconcile later | May produce negative stock |
+
+The policy is implemented **server-side** and the allocation recorded, so the
+server knows what the device was entitled to sell. A conflict is **never
+auto-resolved** — it is routed to a manager. Negative stock is impossible
+without an explicitly authorised policy.
+
+> **DEC-1 — decided: bounded allowance.** A limited quantity per registered
+> device is reserved server-side before the terminal disconnects, and the
+> allocation is recorded. The size of the allowance is a configured setting.
+> A conflict is never auto-resolved. See §12 and `docs/decisions.md`.
+
+### Provisional receipts
+
+An offline sale prints a **provisional** receipt with a **local** reference. It
+never carries a server invoice number. The UI never shows a plain "success"
+for a locally stored sale — it shows *"Pending sync — provisional receipt"*.
+After sync the server assigns the final invoice number, the local record
+updates, and the receipt can be re-printed. Both references are retained so
+the trail from provisional to final is auditable.
+
+### Service worker
+
+Must: cache the app shell and static assets; open the installed app when the
+network is unavailable; **avoid** caching authenticated API responses
+indiscriminately; **never** treat a cached response as proof a write succeeded;
+notify the app about connectivity; **avoid** silently replacing an active
+service worker during a sale; support an explicit update/reload flow; precache
+the `en` and `bn` message bundles.
+
+A service-worker update **must not** interrupt an in-progress sale.
+
+### Triggers and visibility
+
+Sync runs on app open and on return to the foreground — not exclusively on
+Background Sync, whose support varies. A **"Sync now"** action exists, and a
+header indicator shows sync state: idle, syncing, pending count, failed count,
+offline. A **conflict review screen** lists operations needing human
+resolution. Retries use **exponential backoff with jitter** and give up after
+a bounded number of attempts. A permanently-failed operation is **visible to
+staff** — it never just disappears.
+
+### Offline scope
+
+| Feature | Behaviour |
+|---|---|
+| Login | Already-authenticated registered device may unlock a locally protected session under a defined expiry policy. No unrestricted offline account creation. |
+| Medicine search | Local catalogue and barcode index |
+| Batch selection | Last-synced snapshot, with last-sync time visible |
+| POS cart | Fully available |
+| Sale creation | Pending operation with a UUID and immutable payload |
+| Receipt | Provisional, marked pending sync |
+| Customer lookup | Cached customers |
+| Prescription lookup | Cached minimum data, authorised devices and roles only |
+| Reports | Cached with a visible stale indicator |
+| Stock adjustments | Online-only in v1 |
+| Purchase receiving | Online-only in v1 |
+| Staff and permissions | Last-synced snapshot with a short offline authorisation window |
+| Settings | Cached reads; security changes online-only |
+
+---
+
+## 9. Internationalisation
+
+Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
+
+- Every user-facing string lives in the message catalogue. Zero hardcoded UI
+  text in components.
+- `en.json` and `bn.json` always have **identical key sets**. A missing `bn`
+  key fails the build.
+- The API returns **codes**, never display strings.
+- **BDT, not USD.** `frontend/src/lib/format.ts` hardcodes
+  `Intl.NumberFormat("en-US", { currency: "USD" })`. This is wrong for the
+  target market and must be replaced with a locale-aware BDT formatter.
+- Bangla uses South Asian number grouping (lakh/crore: `1,25,000`). Confirm the
+  exact output with the pilot pharmacy.
+- Digits are **Latin** in both locales. Bangla numerals are not used.
+- Medicine names, SKUs, batch numbers and invoice numbers stay in **Latin
+  script** even in Bangla — they must match packaging and the regulatory
+  record.
+- Dates format per locale (`dd MMM yyyy` in English; Bengali month names via
+  `Intl.DateTimeFormat('bn-BD')`). Business dates use **`Asia/Dhaka`**, never
+  the browser's timezone.
+- Count-bearing strings use **ICU plural syntax**:
+  `{count, plural, one {# item} other {# items}}`.
+- The app moves under a **`[locale]` segment** (`/en/...`, `/bn/...`) with
+  next-intl, a locale-detecting middleware (cookie, then `Accept-Language`),
+  and `<html lang>` set dynamically.
+- A language switcher in the **top bar** shows native script — "English" and
+  "বাংলা" — and persists to a cookie (device-local, offline) and to
+  `staff_members.language` (follows the user to another device). The Settings →
+  General dropdown is wired to the same source and reduced to exactly `en` +
+  `bn`; it currently lists five languages with no behaviour behind any.
+- A Bangla-capable font (Noto Sans Bengali or Hind Siliguri) is **self-hosted**
+  — the local install must work offline, so a CDN will not do.
+- Line-height, table widths, button heights and dialog padding are audited for
+  Bangla glyph height. Clipped Bangla text is unreadable. A4 and thermal
+  layouts are re-verified in Bangla.
+- A **pharmacy terminology glossary** is agreed before bulk translation, and
+  applied identically in the UI and on printed receipts. Inconsistency between
+  screen and receipt is a top source of pharmacy complaints.
+- Machine translation is a **first pass only**. Every key is reviewed by a
+  native Bangla speaker before the module ships. If a module's Bangla lags, it
+  ships in **English** rather than shipping broken Bangla.
+
+---
+
+## 10. Security
+
+### Authentication
+
+- Staff login with email or configured username plus password.
+- Passwords hashed with **Argon2id** (`argon2-cffi`). Never bcrypt, MD5,
+  SHA-1 or plaintext.
+- **Opaque server-side sessions** in PostgreSQL — not self-signed JWTs. The
+  stored token is a **hash**, not the raw token.
+- Cookies: `HttpOnly`, `Secure` under HTTPS, `SameSite=Lax`.
+- Session id rotates on login **and** on privilege change.
+- Inactivity timeout and absolute expiry, enforced server-side. Default
+  inactivity timeout **30 minutes** (`/settings/security`).
+- Login rate-limited to **5 attempts** by default. The lockout policy **must
+  not** permanently lock the owner out of a local installation.
+- `login_attempts` records identifier, time, outcome, IP and device.
+- Logout invalidates server-side state. Clearing a cookie is not logout.
+- Sessions revoked when a staff member is disabled, their role changes, or
+  their password changes.
+- TOTP 2FA available, disabled by default.
+- Password policy: minimum **8**, require uppercase and numbers; special
+  characters optional. All configurable.
+- Owner-controlled password reset. Reset link TTL **30 minutes**.
+
+> The existing `backend/app/config.py` is JWT-based and `backend/.env` contains a
+> committed secret. Both must change: sessions move to opaque server-side
+> tokens, and the secret is regenerated and kept out of Git.
+
+### Authorization
+
+- The frontend permission matrix is a **UI aid only**. FastAPI enforces
+  permissions on **every** protected endpoint and sensitive service action. A
+  route without a permission dependency is a finding, even if the UI hides the
+  button.
+- Denied access returns **403**, not a 404 used as cover — unless hiding
+  existence is a deliberate PHI decision, documented per route.
+- List endpoints **filter by the caller's permissions** rather than returning
+  everything and relying on the UI.
+- Permission codes are checked against the canonical catalogue; a typo must
+  not create a silently unreachable permission.
+- Audit events are written for every permission and role change.
+
+### PHI and sensitive data
+
+- Patient age, gender, address and clinical notes are **not collected** without
+  a documented business or legal need.
+- Prescription attachments are stored **outside the public web root** and
+  served through an authorising endpoint. Access is **logged**.
+- Response schemas use **explicit field lists**. No blanket "return the ORM
+  object" patterns that leak `password_hash` or future-added columns.
+- No PHI in logs, URLs, or client storage beyond the documented minimum. IPs
+  and user agents are personal data.
+- API errors do not echo user input and contain no stack traces.
+
+### Injection, XSS, CSRF
+
+- No SQL string interpolation — SQLAlchemy expressions or bound parameters only.
+- No `dangerouslySetInnerHTML` with user-controlled data.
+- CSRF protection for cookie-authenticated state-changing requests:
+  double-submit token plus `SameSite`. `Origin`/`Referer` validated where
+  relevant.
+- File uploads validate content type, extension, size and filename.
+  Filenames are never used as a path.
+- Path parameters are validated. No traversal via `../`.
+- CORS is an explicit **allowlist** — never `*`, never reflecting an arbitrary
+  `Origin` with credentials enabled.
+
+> `backend/app/main.py` currently uses `allow_origins=["*"]` with
+> `allow_credentials=True`. This is a finding and must be replaced by an
+> allowlist before any deployment.
+
+### Deployment
+
+- Secrets are not in the repository, not in `.env.example` beyond placeholders,
+  not in build args, not in CI logs.
+- Docker images run as a **non-root** user.
+- PostgreSQL is **not exposed** to the LAN or the internet. Only the API
+  connects to it.
+- Debug mode is off in production.
+- Health endpoints do not leak version or dependency detail to
+  unauthenticated callers.
+
+### Checklist
+
+- [ ] HTTPS for LAN access
+- [ ] PostgreSQL not publicly exposed
+- [ ] Argon2id password hashing
+- [ ] Secure, HttpOnly, SameSite session cookies
+- [ ] CSRF protection on cookie-authenticated writes
+- [ ] Server-side RBAC on every protected endpoint
+- [ ] Login rate limiting and session revocation
+- [ ] Device registration, approval and revocation
+- [ ] Minimal sensitive data in browser storage
+- [ ] Attachments stored outside public static paths
+- [ ] Audit events for financial, stock, prescription and permission actions
+- [ ] Input validation and output encoding
+- [ ] Explicit CORS allowlist
+- [ ] Security headers retained on the frontend and proxy
+- [ ] Secrets excluded from Git and logs
+- [ ] Dependency and container image updates
+- [ ] Backup encryption and restore testing
+- [ ] Defined data retention and deletion policy
+- [ ] Staff training for shared devices and logout
+- [ ] Threat review for offline device theft or loss
+
+An engineering baseline — **not** a certification of compliance with HIPAA,
+GDPR or Bangladeshi law.
+
+---
+
+## 11. Testing
+
+### Backend
+
+- **Unit** — pricing, discounts, tax, FEFO selection, unit conversion,
+  rounding, expiry bucketing.
+- **API** — authentication, RBAC (allowed *and* denied), validation,
+  pagination, error codes.
+- **Integration** against **PostgreSQL**, not only SQLite.
+- **Transaction rollback** — a failure in the last step leaves zero rows.
+- **Concurrency** — two terminals selling the final unit: exactly one succeeds.
+- **Idempotency** — repeated sale, payment and sync requests with the same key
+  create exactly one record.
+- **Return/refund** — refund computed from the original lines; restock only
+  when explicitly approved.
+- **Migration** — from a clean database and from the previous schema version.
+- **Backup/restore** — a backup restores to a clean installation.
+- **Tampering** — a client-supplied price, discount or total does not change
+  the server result.
+
+### Frontend
+
+- POS cart and checkout interaction tests.
+- Barcode search tests.
+- Online/offline state tests — all eight states below.
+- Outbox persistence across refresh and restart.
+- Service-worker update tests.
+- Sync acknowledgement and conflict UI tests.
+- Print layout tests at all four paper widths.
+- Bangla rendering: no tofu, no clipping, no table overflow.
+- Accessibility and keyboard/touch interaction tests.
+- Message-catalogue key-parity test.
+
+### Required UI states
+
+Every data-bearing screen distinguishes: **loading** · **empty** · **failed
+(with retry)** · **permission denied** · **offline with cached data** (stale
+banner + last-sync time) · **offline with no cached data** · **pending
+synchronisation** · **last synchronised at a time**.
+
+A plain "success" state for a locally stored sale is **prohibited**.
+
+### Acceptance criteria
+
+| # | Criterion |
+|---|---|
+| ACC-1 | A cashier scans a medicine, a valid batch is auto-selected by FEFO, pays, and gets exactly one sale, one payment and one stock deduction. |
+| ACC-2 | The browser retries checkout after a timeout; no duplicate sale or payment. |
+| ACC-3 | Two online terminals sell the final units; the database prevents overselling. |
+| ACC-4 | A registered terminal loses connectivity, creates a pending sale, reconnects, and syncs it exactly once. |
+| ACC-5 | A revoked device cannot submit further operations and is instructed to purge its local cache. |
+| ACC-6 | An expired batch cannot be sold through the normal POS flow. |
+| ACC-7 | A sale return creates the correct refund and a stock movement only when the item is approved restockable. |
+| ACC-8 | A cashier cannot read restricted prescription clinical notes. |
+| ACC-9 | A price change does not alter the historical sale invoice or its COGS. |
+| ACC-10 | A backup restores to a clean installation. |
+| ACC-11 | A customer-group discount applies at line level before tax, capped at the group's maximum. |
+| ACC-12 | A partial dispense records the dispensed portion, leaves the remainder pending, and deducts only what was dispensed. |
+| ACC-13 | Posting a goods receipt creates the corresponding batches with correct expiry dates. |
+| ACC-14 | The same SKU resolves to one price, one stock figure and one barcode across every screen. |
+| ACC-15 | The POS renders correctly in Bangla, and a Bangla thermal receipt fits 80mm without clipping. |
+| ACC-16 | A tampered client total does not change the recorded sale. |
+
+---
+
+## 12. Decisions
+
+**Resolved in Phase 0.** The reasoning behind each decision is in
+`docs/decisions.md`. This table states the rule that the code must implement;
+that file states why.
+
+Two decisions are **provisional** — they depend on a fact only the pilot
+pharmacy can supply. They are marked, and the phase that must confirm them is
+named.
+
+| # | Decision | Rule | Status |
+|---|---|---|---|
+| DEC-1 | Offline stock conflict policy | **Bounded allowance** — a limited quantity per registered device, reserved server-side before disconnect. Never auto-resolve a conflict. | Decided |
+| DEC-2 | Number of POS terminals | **One at pilot**, provisional. Only sizes the DEC-1 allowance. | **Provisional** — confirm before Phase 5 |
+| DEC-3 | Deployment topology | **Single shop computer running Docker Compose.** PostgreSQL never exposed to the LAN. | Decided |
+| DEC-4 | Customer credit allowed at the till | **Yes**, bounded by the customer's outstanding balance. A credit tender with no customer is rejected. | Decided |
+| DEC-5 | Who may override FEFO batch selection | **Pharmacist + Manager only**, audited in the checkout transaction. Expired/quarantined/recalled batches are never overridable. | Decided |
+| DEC-6 | Discount authority by role | The **group's automatic discount** applies at line level for any role that can sell. A **manual** discount is capped by the group cap for a Cashier; a Manager may exceed it, up to a configured maximum, audited. | Decided |
+| DEC-7 | Tax treatment and rate | **Treatment:** tax resolves from `tax_rules` server-side; the rate is configuration, never a constant — the POS's `TAX_RATE = 0.1` is removed. **Rate:** no rate is seeded until the pilot confirms it; an empty `tax_rules` table means zero tax. | Treatment decided · **rate provisional** — confirm before the Phase 3 seed |
+| DEC-8 | Patient data collection | **Age and gender only**, on prescriptions, and only once a need is documented. No date of birth. Columns stay NULL otherwise. | Decided |
+| DEC-9 | Prescription clinical notes access | **Pharmacist + Administrator only.** `prescriptions.clinical_notes.view` is separate from `prescriptions.view` and is filtered out of list responses. | Decided |
+| DEC-10 | Payment methods at launch | **Cash, Card, Mobile Payments, Bank Transfer** (plus Store Credit when credit ships). "Online" and "Mixed" are not methods — "Mixed" is a derived display value. | Decided |
+| DEC-11 | Multi-location | **The schema supports it; the UI ships single-location.** The location resolves from the session, never from a client field. | Decided |
+| DEC-12 | Remote access | **LAN only in v1.** No public exposure, no tunnel, no port forwarding. CORS is an explicit allowlist. | Decided |
+| DEC-13 | Medicine catalogue sourcing | **Manual entry, with a seeded starter set.** Reference data is seeded; no fake medicines, suppliers, customers, prescriptions or sales. | Decided |
+| DEC-14 | Quotation vs invoice | **A quotation is a priced draft.** It reserves no stock and posts nothing to the ledger. Conversion creates a new sale with prices re-resolved server-side. | Decided |
+| DEC-15 | Cash register per terminal | **One register, session-scoped.** One open session per register; a cash sale with no open session is rejected. | Decided |
+| DEC-16 | Receipt numbering | **`{PREFIX}{YYMM}-{NNNN}`**, prefix configurable. Server-minted from `number_sequences`; the offline client never mints one. | Decided |
+| DEC-17 | Prescription validity period | **30 days, configurable per prescription.** Expiry runs as a scheduled job with a System-attributed entry; the record is never deleted. | Decided |
+| DEC-18 | Refund policy on returns | **Refund to the original method, or to customer credit.** Cash only with explicit approval, audited. Refund is computed from the original sale lines; restock is approved per item. | Decided |
+
+**Nothing in this table blocks Phase 1 or Phase 2.** DEC-7's rate gates only
+the Phase 3 `tax_rules` seed; DEC-2 gates only the size of the DEC-1
+allowance. Both are configuration values, not architecture.
+
+---
+
+## 13. Roadmap
+
+Build a working vertical slice first. Do not implement 58 pages independently
+before proving the critical workflow.
+
+| Phase | Scope | Deliverable |
+|---|---|---|
+| **0 — Decisions** | ~~Resolve DEC-1..DEC-18.~~ **Done** — see §12 and `docs/decisions.md`. DEC-2 and DEC-7's rate remain provisional pending the pilot pharmacy. | Approved decisions, ERD, data dictionary, API conventions |
+| **1 — Backend foundation** | Populate `requirements.txt`. FastAPI structure, settings from env, PostgreSQL + SQLAlchemy 2.x, Alembic, structured logging, health/readiness, Docker Compose, pytest and CI. | Runnable API, first migration, pipeline |
+| **2 — Auth & access** | Staff model, owner bootstrap, Argon2id, server-side sessions, roles and permissions, authorisation dependencies, audit events, device registration and approval. | Protected app with server-enforced RBAC |
+| **3 — Catalogue & inventory reads** | Categories, brands, units, forms, manufacturers, medicines, barcodes, batches, expiry, stock levels, ledger, seed reference data. | Inventory pages backed by real data |
+| **4 — Online POS slice** | Search and barcode lookup, FEFO batch selection, cart validation, transactional checkout, payments, stock movements, receipt, idempotency and concurrency tests. | Reliable online checkout: scan to receipt |
+| **5 — Offline POS & sync** | PWA shell and service worker, IndexedDB, device policy, catalogue snapshots, outbox, push/pull, conflict and retry UI, provisional receipts. | Tested offline checkout on registered devices |
+| **6 — Customers, purchases, prescriptions** | Customers and groups, customer ledger, suppliers, POs **with lines**, GRNs creating batches, purchase returns, prescription records with a line editor, dispensing linked to sale. | Core workflows beyond POS |
+| **7 — Finance & reporting** | Cash register sessions and close/variance, expenses, other income, balances, all seven reports, verified against manual examples. | Owner-facing financial reporting |
+| **8 — Hardening** | Backup automation and restore drill, device revocation and cache purge, security review, dependency updates, audit-log integrity, performance tests, printer compatibility, upgrade and rollback, installation and staff guides, pilot deployment. | Pilot-ready release |
+
+**Phase 4 is the gate.** No phase completes until its deliverable is proven by
+the tests in §11.
+
+### Frontend integration sequence
+
+1. Typed API client and common error handler.
+2. Authentication and session handling.
+3. TanStack Query hooks for catalogue and list pages.
+4. Replace static category, brand, unit and medicine arrays with API calls.
+5. Loading, empty, error and permission-denied states on every page.
+6. Wire inventory read pages.
+7. Wire create and update forms with server validation.
+8. Build the POS flow against the online API.
+9. Add IndexedDB and offline state **only after** online checkout is correct.
+10. Add visible sync status and stale-data indicators.
+11. Add report APIs and remove hardcoded dashboard metrics.
+12. Extract the message catalogue per module as each module is touched.
+13. Move the app under `[locale]` and add the language switcher.
+
+Steps 12 and 13 are deliberately last. A standalone i18n sweep across 58 pages
+means two passes, and the second pass gets skipped.
+
+---
+
+## 14. Deployment
+
+```
+frontend   Next.js application
+backend    FastAPI application
+db         PostgreSQL (named volume, not exposed)
+proxy      Caddy or Nginx (TLS termination)
+worker     Optional background worker
+redis      Optional queue/cache, only if required
+```
+
+- Runs on a dedicated shop computer or small local server. FastAPI and
+  PostgreSQL run as Docker services; the frontend is served through the same
+  local reverse proxy.
+- Only the API connects to the database.
+- **Do not add Redis, Celery, Kafka or microservices** because they are common
+  in production systems. Start with a modular monolith. Add a durable queue
+  when there is a real need for retries, scheduled work or tasks that must
+  survive process restarts.
+- Backups: scheduled, multiple generations, encrypted, at least one off the
+  shop computer, and **restored regularly** — a backup that has never been
+  restored is not a verified backup. Uploaded prescription and document files
+  are backed up with the database references.
+- Updates are versioned. A backup is taken before migrations. Migrations run as
+  a controlled deployment step. Health checks verified after upgrade. A
+  breaking update is **never** applied automatically while a terminal has
+  unsynchronised sales.
+- Seed scripts are versioned and idempotent: pharmacy profile placeholder, one
+  default location, categories, forms, units, payment methods, tax rules (only
+  after DEC-7), default customer group, walk-in customer, system roles, the
+  permission catalogue and role-permission mappings.
+- The initial owner account is created through a **secure bootstrap process** —
+  never a hardcoded password in source control.
+- **Do not seed fake production medicines, suppliers, customers, prescriptions
+  or sales as if they were real data.**
+
+---
+
+## 15. Frontend conventions to preserve
+
+The design system is a deliberate asset. The backend changes the data; the
+interface stays.
+
+- 4–5px radii, hairline rules, flat panels, no new shadows.
+- Reuse the existing primitives — `data-table.tsx`, `toolbar.tsx`, `modal.tsx`,
+  `status-badge.tsx`, `row-menu.tsx`, `pagination.tsx`, `summary-card.tsx` —
+  do not replace them.
+- The `Modal` behaviour is preserved: `role="dialog"`, `aria-modal="true"`,
+  Escape to close, backdrop click to close, focus trap with a Tab loop,
+  autofocus on first focusable, focus restoration on close, body scroll lock.
+  These are already correct and accessibility-critical at a busy counter.
+- `DataTable` renders both an empty `<tbody>` and the empty message.
+- `StatusBadge` tone vocabulary is a **presentation** concern. Extend the set
+  if needed; the underlying status stays a code.
+- Theme is persisted to `localStorage["bunotiq-theme"]`, initialised by
+  `public/theme-init.js` to avoid a flash.
+- Fonts: Instrument Sans, Newsreader, IBM Plex Mono, as defined in
+  `globals.css`. Radius `--radius: 0.4375rem`.
+- `cn` comes from the `cn` package via `src/lib/utils.ts` — do not reimplement.
+
+---
+
+## 16. Known gaps in the current code
+
+Fix in the order listed. Each is a real defect, not a stylistic preference.
+
+| # | Gap | Where |
+|---|---|---|
+| 1 | Cart line is `{id, qty}` against an aggregate `stock` — no batch, no expiry, no FEFO | `sales/pos/page.tsx` |
+| 2 | Both footer buttons clear the cart; no payment step | `sales/pos/page.tsx` |
+| 3 | `TAX_RATE = 0.1` hardcoded; Tax Settings page ignored | `sales/pos/page.tsx` |
+| 4 | Search does not match barcode, despite the scanner hint | `sales/pos/page.tsx` |
+| 5 | `generic` means dosage form on POS, INN name on inventory | POS + inventory pages |
+| 6 | Customer-group discount defined but never applied at the till | POS + customers/groups |
+| 7 | Administrator has 24 of 41 permissions; `"All Access"` tag is hardcoded | `staff/permission-data.ts`, `staff/roles/page.tsx` |
+| 8 | No Prescriptions permission group; clinical notes visible to all | `staff/permission-data.ts`, `prescriptions/details` |
+| 9 | `nav-data.ts` has no `permission` field; every item renders for everyone | `components/layout/nav-data.ts` |
+| 10 | `formatCurrency` hardcodes USD | `lib/format.ts` |
+| 11 | No date formatter exists at all | `lib/format.ts` |
+| 12 | Reference numbers use 20+ inconsistent schemes; `TXN-` used for two concepts | across pages |
+| 13 | GRN table column `"PO #"` filled with `PUR-` values | `purchases/goods-received` |
+| 14 | Adjustments have 4 types; `restock` is missing; `Expiry` has no tile | `inventory/adjustments` |
+| 15 | Sales-return statuses (`Approved`/`Pending`) differ from purchase returns | `sales/returns` |
+| 16 | `"Senior"` vs `"Senior Citizen"` spellings; five language options with no behaviour | `customers`, `reports`, `settings/general` |
+| 17 | `RowMenu` renders a button with no menu; `ViewButton` has no handler | `inventory/row-menu.tsx`, `sales/view-button.tsx` |
+| 18 | Barcode SVG is decorative (FNV-1a + LCG bars), not scannable | `inventory/barcode.tsx` |
+| 19 | Catch-all renders "Coming soon" instead of 404 | `(dashboard)/[...slug]/page.tsx` |
+| 20 | Reference-data dropdowns are truncated subsets (6 of 10 categories, 5 of 6 brands, 5 of 8 units) | add-medicine/add-brand/add-unit modals |
+| 21 | `backend/requirements.txt` is empty | `backend/` |
+| 22 | `backend/app/main.py` uses `allow_origins=["*"]` with credentials | `backend/app/main.py` |
+| 23 | `backend/app/config.py` is JWT-based; `.env` holds a committed secret | `backend/` |
+| 24 | `AGENTS.md` is empty | repo root |
+
+---
+
+## 17. Definition of done
+
+A module ships when:
+
+1. Its endpoints exist, are documented, and enforce permissions server-side.
+2. Its screens show all eight UI states (§11) and use the message catalogue.
+3. Its data comes from the API — no hardcoded arrays remain in the module.
+4. Its money and stock maths match the server exactly, verified by a test.
+5. Its mutations are idempotent and write to the audit log.
+6. Its acceptance criteria in §11 pass.
+7. It works in Bangla, in all four print widths, and in the offline states that
+   apply to it.
+
+The release ships when every phase in §13 completes, the checklist in §10 is
+green, and a backup has been restored from scratch on a clean machine.
+
+---
+
+## Appendix — Source index
+
+| Path | What it defines |
+|---|---|
+| `docs/decisions.md` | DEC-1…DEC-18 resolutions — rationale, status, what each blocks |
+| `docs/database-planning.md` | ERD and data dictionary for the 69-table schema |
+| `docs/features-planning.md` | Feature-by-feature work list (F-01…F-127) |
+| `frontend/src/components/staff/permission-data.ts` | RBAC catalogue, roles, default grants |
+| `frontend/src/components/layout/nav-data.ts` | Navigation tree (needs a `permission` field) |
+| `frontend/src/app/(dashboard)/sales/pos/page.tsx` | POS layout, cart shape, tax constant |
+| `frontend/src/lib/format.ts` | Currency/number formatting (USD — wrong) |
+| `frontend/src/app/globals.css` | Design tokens, fonts, radius |
+| `frontend/next.config.ts` | CSP and security headers |
+| `backend/app/main.py` | App factory, CORS, media mount |
+| `backend/app/config.py` | Settings, database URL, JWT (to be replaced) |
+| `backend/app/database/session.py` | Async engine, `SessionDep` |
+| `backend/alembic/env.py` | Migration wiring to `Base.metadata` |
+| `.agents/skills/pos-checkout/SKILL.md` | Normative checkout behaviour |
+| `.agents/skills/offline-sync/SKILL.md` | Normative sync behaviour |
+| `.agents/skills/i18n-bangla/SKILL.md` | Normative i18n behaviour |
+| `.agents/skills/security-review/SKILL.md` | Normative security behaviour |
+| `AGENTS.md` | Working rules for agents working in this repo |

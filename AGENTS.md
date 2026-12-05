@@ -1,472 +1,280 @@
-# AGENTS.md
+# AGENTS.md — BunotiQ Pharmacy POS
 
-Guidance for AI agents working in the **BunotiQ Pharmacy POS** repository.
-
-This file describes how to work in this repo. It is not a product spec. For
-work items, read [`Todo/TODO.md`](./Todo/TODO.md). For product scope, schema,
-and architecture, see [`docs/`](./docs/) — the architecture set is being
-written from scratch in Phase 1 (see below).
+Working rules for coding agents in this repository. Read
+`docs/product-specifications.md` before implementing anything — it is the
+authoritative project reference.
 
 ---
 
-## 1. What this project is
+## The project in one paragraph
 
-A pharmacy point-of-sale, inventory, purchasing, dispensing, customer, finance,
-and reporting system for a **single independent pharmacy** (initial target
-market: Bangladesh).
+A pharmacy point-of-sale system for a single pharmacy in Bangladesh. Next.js
+frontend, FastAPI backend, PostgreSQL. The product is the counter workflow:
+**search/scan → select batch → cart → validate → payment → deduct stock →
+receipt**. Batches, expiry, stock movements and an auditable money trail are
+core domain concepts, not extensions.
 
-**This is not a generic retail POS.** Medicine batches, expiry dates, stock
-movements, prescriptions, dispensing history, and traceable financial
-transactions are core domain concepts. Treat them as such.
+Three invariants govern every decision:
 
-The counter workflow is the primary one: search or scan a medicine → select a
-batch → add to cart → validate → take payment → deduct stock → print receipt.
+1. **Exactly-once** — a sale, payment or sync takes effect once, even under
+   retry, timeout or double submission.
+2. **Immutable intent** — what the user saw is what gets recorded.
+   Corrections are new transactions, never edits.
+3. **No silent loss** — nothing disappears without a human seeing it.
 
-### Repository layout
+---
+
+## Current state
+
+- `frontend/` — **complete UI prototype**. 58 pages, real design system,
+  hardcoded data. This is the contract.
+- `backend/` — **skeleton**. FastAPI app, async SQLAlchemy, Alembic, empty
+  modules, empty `requirements.txt`.
+- No database, no auth, no tests, no i18n, no offline support anywhere.
+
+Do not assume a feature exists because a screen for it exists.
+
+---
+
+## Repository layout
 
 ```
-bunotiq-pos-solution/
-├── frontend/          # Next.js 16 App Router app (the UI) — EXISTS
-├── .agents/skills/    # Project skills — enforceable checklists per area
-├── Todo/              # Task list, sprint plan, planning deliverables (HTML)
-├── docs/              # Architecture set — DOES NOT EXIST YET (Phase 1)
-└── AGENTS.md          # this file
+frontend/src/app/(auth)|(dashboard)|   routes
+frontend/src/components/ui/            shadcn primitives
+frontend/src/components/inventory/     data-table, modal, toolbar, status-badge
+frontend/src/components/layout/        app-shell, sidebar, topbar, nav-data
+frontend/src/components/staff/permission-data.ts   RBAC source of truth
+frontend/src/lib/                      format.ts, validators.ts, utils.ts
+
+backend/app/main.py        app factory, CORS, /media mount
+backend/app/config.py      pydantic-settings
+backend/app/api/routes.py  exports master_router; per-module routers in api/routers/
+backend/app/api/routers/   one router per module → to be created
+backend/app/core/          security, permissions, errors → to be created
+backend/app/database/      session.py exports SessionDep
+backend/app/models/        ORM models → to be created
+backend/app/schemas/       Pydantic DTOs → to be created
+backend/app/services/      business logic → to be created
+backend/app/repositories/  data access → to be created
+backend/app/dependencies/  FastAPI dependencies → to be created
+backend/app/workers/       scheduled jobs → to be created
+backend/alembic/           migrations; env.py wired to Base.metadata
 ```
 
-### The three planning documents
+---
 
-| File | Answers | Read it when |
-| --- | --- | --- |
-| `Todo/TODO.md` | **What** to build — the full task list | Scoping a piece of work |
-| `Todo/PLAN.md` | **When** — 12 sprints, dependencies, exit criteria, risk register | Deciding what to work on next |
-| `AGENTS.md` (this file) | **How** to build it — conventions, hard rules | Writing any code |
+## Rules
 
-`PLAN.md` is the execution order. Sprint 0 (decisions + the three HTML
-deliverables) is a **hard gate** — nothing else should start until it closes,
-because its decisions get baked into every migration afterwards.
+### Architecture
 
-`backend/`, `infra/`, and `docs/` are **planned but do not exist yet**. The
-backend will be FastAPI + PostgreSQL.
+- **Business logic lives in `services/`.** Route handlers authenticate,
+  validate, call a service, return a response. No business rules in handlers,
+  no business rules in SQLAlchemy event hooks.
+- **The frontend is the contract.** When the backend and a page disagree about
+  a field, value or vocabulary, the spec's §16 gap list wins, then the page,
+  then the backend. Update the page when the spec says it is wrong.
+- **Do not replace the design system.** Reuse `data-table.tsx`, `toolbar.tsx`,
+  `modal.tsx`, `status-badge.tsx`, `row-menu.tsx`, `pagination.tsx`,
+  `summary-card.tsx`. Preserve 4–5px radii, hairline rules, flat panels.
+- **`Modal` accessibility is already correct** — `role="dialog"`,
+  `aria-modal`, focus trap, focus restoration, body scroll lock. Do not
+  regress it.
+- **New models must be imported in `alembic/env.py`**, or autogenerate will
+  silently miss them.
+- Use `SessionDep` from `app/database/session.py` in every handler.
+- Populate `backend/requirements.txt` — it is currently empty.
 
-### Planning deliverables (HTML)
+### Money, stock and time
 
-Three self-contained HTML documents in `Todo/` carry the product and schema
-design. **They do not exist yet** — they are Phase 0 work, and they are
-written **before** the schema, because the workflow drives the data model, not
-the other way round.
+- **Never use float for money.** `NUMERIC(14,2)` in the database. Rates
+  `NUMERIC(7,4)`, quantities `NUMERIC(14,3)`. Not in Python, not in TypeScript.
+  JavaScript arithmetic is display-only.
+- **The server is the sole authority** on price, discount, tax and totals.
+  Client-sent values are ignored and recomputed — never compared, never
+  trusted.
+- Calculation order is fixed and identical on the server, in the receipt and
+  in reports:
+  `unit price → line discount → tax base → tax → line total → invoice discount → rounding → grand total`.
+- Rounding is applied **once**, at that defined point.
+- Sellable stock is `quantity_on_hand − quantity_reserved`. Negative stock is
+  prevented at the **database** level.
+- Posted `sales`, `sale_payments`, `stock_movements`, `customer_transactions`
+  and `audit_logs` are **immutable**. Corrections are reversals or new
+  transactions.
+- Timestamps are UTC `TIMESTAMPTZ`. Business dates are `DATE` in
+  `Asia/Dhaka`.
+- Transaction lines carry **snapshots**: medicine name, generic, batch number,
+  expiry, unit, cost, price, tax rate, discount. A later price change must
+  never alter a historical invoice or its COGS.
 
-| File | Contents | Status |
-| --- | --- | --- |
-| `Todo/user-stories.html` | Personas, epics, user stories with acceptance criteria, mapped to the 5 roles and 41 permissions | **To be written** |
-| `Todo/database-erd.html` | The PostgreSQL ERD — PKs, FKs, cardinality, append-only tables, integrity constraints | **To be written** |
-| `Todo/data-flow-diagram.html` | Online request path, offline sync path, atomic checkout transaction, sync protocol | **To be written** |
+### API
 
-**How they relate to this file:**
+- Versioned REST under `/api/v1`. Pagination on every list endpoint.
+- **The API never sends display strings.** It returns stable lowercase status
+  codes (`posted`, `active`, `partially_dispensed`) and machine-readable error
+  codes. The frontend renders codes through the message catalogue. No stack
+  traces, no ORM objects dumped wholesale — use explicit Pydantic field lists.
+- Error shape:
+  ```json
+  { "error": { "code": "batch.expired", "message": "...",
+               "params": {}, "details": [] } }
+  ```
+- `Idempotency-Key` on checkout, payments, returns, adjustments, transfers and
+  sync. The server must actually store and check it.
+- Enforce permissions on **every** protected endpoint. The frontend permission
+  matrix is a UI aid only. A route without a permission dependency is a
+  finding.
+- Return **403** for denied access, not a 404 used as cover — unless hiding
+  existence is a deliberate PHI decision, documented per route.
+- No SQL string interpolation. Bind parameters only.
+- CORS is an explicit allowlist. Never `*`.
 
-- The **user stories** are the acceptance source of truth. A feature is done
-  when its story's criteria pass — not when the code looks right. Their
-  acceptance criteria are the concrete form of the "Definition of Done" at
-  the end of `Todo/TODO.md`.
-- The **ERD** is the authority on schema. Where this file's §4 states a
-  schema rule (`NUMERIC` money, append-only stock movements, UUID PKs for
-  syncable records, immutability snapshots on transaction lines), the ERD
-  shows it as a constraint. If the two disagree, **fix the ERD first** —
-  then the migration.
-- The **data-flow diagram** is the authority on runtime behaviour: which
-  component owns which state, and exactly where the transaction boundary
-  sits. The offline rules in §6 and the money rules in §4 are consequences
-  of the flow shown there.
+### Frontend
 
-**Cross-check requirement:** every user story's permission must exist in the
-ERD's access-control tables, and every table in the ERD must appear in the
-data-flow diagram's write paths. A story with no table, or a table with no
-flow, is a gap in one of the three.
+- **The server owns business data.** Replace hardcoded arrays with API calls
+  as each module is touched. No hardcoded reference data in components —
+  categories, brands, units, payment methods and tax rules come from the API.
+- **Cart state is transient UI state** — a Redux slice. Not TanStack Query, not
+  IndexedDB. No server entity is duplicated in Redux.
+- Total calculation lives in **exactly one place**.
+- Every data-bearing screen shows all eight UI states: loading, empty, failed
+  (with retry), permission denied, offline-with-cached (stale banner + last-sync
+  time), offline-with-no-cache, pending sync, last-synced-at.
+- A plain "success" for a locally stored sale is **prohibited** — show
+  *"Pending sync — provisional receipt"*.
+- Add IndexedDB and offline state **only after** online checkout is correct.
+- Use `cn` from `@/lib/utils`. Do not reimplement class merging.
+- Currency is **BDT**, not USD. `lib/format.ts` currently hardcodes USD and
+  must be replaced with a locale-aware formatter.
 
-> **⚠️ Missing source document.** Earlier revisions of this file and of
-> `Todo/TODO.md` cited `bunotiq-pharmacy-pos-technical-draft.md` (and its
-> §3.2, §3.4, §5.6, §9.2, §10.1, §13.3, §16, §20, §22). **That file does not
-> exist in this repository** — it was never committed and is not in git
-> history. Every rule below has been re-derived from the actual code and the
-> project skills, and the draft's section references have been removed. If you
-> need the product spec, it must be **written from scratch** — into
-> `docs/` for the prose and into the three HTML deliverables for the visual
-> material. Do not go looking for it.
+### Offline and sync
+
+- The operation record is written to IndexedDB **before** any network attempt.
+- `idempotency_key` is generated once and **reused on every retry**. A new key
+  on retry means a duplicate sale.
+- The outbox payload is **immutable** after creation. A correction is a new
+  operation.
+- An operation is **never** marked synced until the server confirms it.
+- Only **registered, approved** devices may operate offline. Device identity
+  is a hashed credential, never a browser fingerprint.
+- A conflict is **never auto-resolved** — route it to a manager.
+- A service-worker update must not interrupt an in-progress sale.
+
+### Security
+
+- Passwords: **Argon2id**. Never bcrypt, MD5, SHA-1 or plaintext.
+- **Opaque server-side sessions** in PostgreSQL. Not self-signed JWTs. Store a
+  hash of the token, not the raw token. The existing JWT config in
+  `backend/app/config.py` is to be replaced.
+- Cookies: `HttpOnly`, `Secure` under HTTPS, `SameSite=Lax`. CSRF protection
+  on cookie-authenticated writes — double-submit token plus `SameSite`.
+- Session id rotates on login **and** on privilege change. Sessions revoked
+  when a staff member is disabled or their role changes.
+- No PHI in logs, URLs or client storage beyond the documented minimum.
+- Clinical notes, attachments and prescription images are **never cached
+  offline**. Attachments live outside the web root and access is logged.
+- Do not weaken the CSP in `frontend/next.config.ts`.
+- Secrets never in the repository, `.env.example` beyond placeholders, build
+  args or CI logs. `backend/.env` currently contains a committed secret —
+  regenerate it.
+
+### Testing
+
+- Tests are mandatory. Failures here affect money, inventory and dispensing.
+- Backend integration tests run against **PostgreSQL**, not SQLite.
+- Required backend cases: transaction rollback leaves zero rows; concurrency
+  (two terminals, final unit, exactly one succeeds); idempotency; tampering
+  (client price/total changes nothing); expiry blocking; FEFO splitting;
+  discount capping; migration from clean and previous schema.
+- Frontend: cart and checkout, barcode search, all eight UI states, outbox
+  persistence across restart, print layouts at all four paper widths, Bangla
+  rendering with no clipping, message-catalogue key parity.
+
+### i18n
+
+- Two locales only: `en` and `bn`. Every user-facing string lives in the
+  message catalogue. Zero hardcoded UI text in components.
+- `en.json` and `bn.json` must have identical key sets. A missing `bn` key
+  fails the build.
+- Bangla: Latin digits, South Asian number grouping, Latin script for
+  medicine names, SKUs, batch and invoice numbers.
+- Self-host the Bangla font — the local install must work offline.
+- Machine translation is a first pass only; every key is reviewed by a native
+  speaker before the module ships.
 
 ---
 
-## 2. Current state — read this before writing code
+## Skills
 
-The frontend is a **design prototype with static data**. Concretely, as of
-commit `13976eb`:
+Four project skills in `.agents/skills/` are **normative** for their domains.
+Read them before working in the area.
 
-- **60 route files** exist under `frontend/src/app/`:
-  - **55** under the `(dashboard)` route group
-  - **3** under `(auth)` — login, register, forgot-password
-  - **2** legal pages — privacy, terms
-  - One of the 55 is a catch-all `(dashboard)/[...slug]/page.tsx` "Coming soon"
-    stub, so **59 are real domain pages**.
-- Every page renders **hardcoded arrays declared inline** in the page file
-  (e.g. `inventory/categories/page.tsx:33`, `sales/pos/page.tsx:25`).
-- There is **no backend, no database, no API layer, no real authentication,
-  no test runner, no CI**.
-- There is **no HTTP client at all** — zero occurrences of `fetch(`, `axios`,
-  `useQuery`, or `useSWR` anywhere in `src/`.
-- There is **no TanStack Query, no Redux/Zustand, no Dexie/IndexedDB, no
-  service worker, no i18n layer, no manifest**.
-- **254 `type` aliases across 138 files** (116 of them in 43 files under
-  `src/app/`) — all page-local. There is no shared `src/types/` module.
-- The login form accepts any credentials. It is not authentication.
-- There are **no** `loading.tsx`, `error.tsx`, `not-found.tsx`, `manifest.ts`,
-  `robots.ts`, or `sitemap.ts` files.
+| Skill | Covers |
+|---|---|
+| `pos-checkout` | Cart, pricing, transaction, receipt behaviour |
+| `offline-sync` | Outbox format, sync protocol, conflicts, service worker |
+| `i18n-bangla` | Message catalogue, locale routing, Bangla typography |
+| `security-review` | Auth, sessions, RBAC, PHI, deployment checks |
 
-**Consequence:** if a task says "wire up the medicines page to the API" and
-there is no API, the correct move is to build the missing layer first (see
-TODO Phase 1–4), not to fake it with more mock data. Do not add another
-hardcoded array.
+When the spec and a skill disagree, the skill wins on its own domain — and
+update the spec in the same change.
 
 ---
 
-## 3. Frontend conventions
+## Working agreements
 
-### Stack (as installed)
-
-| Concern | Technology |
-| --- | --- |
-| Framework | Next.js 16.4.6 (App Router), React 19.3.0 |
-| Styling | Tailwind CSS 4.3.3 (CSS-first, **no `tailwind.config`**) |
-| Components | **Hand-rolled** — see below (not shadcn/ui, despite `components.json`) |
-| Icons | `lucide-react` ^1.84.0 |
-| Types | TypeScript ^5, strict |
-| Path alias | `@/*` → `./src/*` |
-| Class merging | `cn` package (re-exported from `src/lib/utils.ts`) — **not** clsx + tailwind-merge |
-| Compiler | React Compiler enabled (`next.config.ts:51`) |
-
-`package.json` has **no runtime dependency** other than `next`, `react`,
-`react-dom`, `lucide-react`, `cn`, `shadcn`, `tw-animate-css`. Every library
-named in the TODO's "Frontend Technology Stack" section — `next-intl`,
-`@tanstack/react-query`, `redux-toolkit`, `zod`, `dexie`, `axios`, `date-fns`,
-`sonner`, `react-hook-form`, `@serwist/next`, `decimal.js`, `vitest`,
-`playwright`, `msw` — is **absent and must be installed**.
-
-> **Note on shadcn/ui:** `components.json` exists and `shadcn` is a
-> dependency, but **no shadcn component was ever added**. `src/components/ui/`
-> contains exactly **four** hand-rolled files: `action-button.tsx`,
-> `avatar.tsx`, `filter-chip.tsx`, `toggle-switch.tsx`. There is no `button`,
-> `input`, `card`, `dialog`, `select`, `table`, `badge`, `tabs`, `toast`, or
-> `form` primitive. Do not assume shadcn components are importable — add them
-> via the CLI or hand-roll them consistently.
-
-### Conventions to follow
-
-- **Tailwind 4 is configured in `src/app/globals.css`** via `@theme inline`
-  and `@custom-variant dark (&:is(.dark *))`. Add new tokens there — do not
-  create a `tailwind.config.js`.
-- **Design tokens live in `globals.css`** (`@theme inline`, lines 7–83):
-  - Surfaces: `--color-panel`, `--color-panel-raised`, `--color-line`,
-    `--color-line-soft`, `--color-line-strong`, `--color-surface-soft`,
-    `--color-surface-hover`, `--color-surface-input`
-  - Text ramp: `--color-strong`, `--color-body`, `--color-subtle`,
-    `--color-faint`
-  - Brand: `--color-brand`, `--color-brand-strong`, `--color-brand-soft`,
-    `--color-brand-ink`, `--color-signal`
-  - Semantic: `--color-positive`, `--color-negative`, `--color-warning`,
-    `--color-danger`, `--color-info`
-  - Chart: `--color-chart-1`…`--color-chart-6`, plus `--color-sales`,
-    `--color-purchases`
-  - Radius scale: `--radius-sm` … `--radius-4xl` (base `--radius: 0.4375rem`)
-  - Shadows: `--shadow-popover`, `--shadow-modal`
-- **Type**: Instrument Sans (interface), Newsreader (page titles / display),
-  IBM Plex Mono (codes, references). Exposed as `--font-sans`,
-  `--font-display`, `--font-heading`, `--font-mono`. All three are loaded via
-  `next/font/google` with `subsets: ["latin"]` — **no Bangla-capable font
-  exists yet** (see §5).
-- **Shape**: 4–5px control corners, hairline rules, flat panels. Do not add
-  new radius values or decorative shadows.
-- **Motion**: only the chart draw, period cross-fade, and user-triggered
-  surfaces animate. Entrance animation is limited to one page-level fade.
-- **Interaction**: every interactive element shows a pointer; disabled shows
-  `not-allowed`; visible keyboard focus ring everywhere.
-- **Security headers** (CSP, `frame-ancestors`, `nosniff`, referrer and
-  permissions policy) are configured in `next.config.ts` — keep them, but see
-  the CSP caveat below.
-- **No `dangerouslySetInnerHTML`.** The only inline script is the theme
-  bootstrap at `public/theme-init.js` (a separate file, loaded with
-  `strategy="beforeInteractive"`).
-- Prefer the existing primitives: `src/components/ui/`,
-  `src/components/layout/`, `src/components/inventory/data-table.tsx`
-  (`TableColumn<T>`, `Align`, `DataTable<T>`),
-  `src/components/settings/form-controls.tsx` (`TextField`, `TextAreaField`,
-  `SelectField`, `ColorField`), `src/lib/format.ts`, `src/lib/utils.ts`
-  (`cn`), `src/lib/validators.ts` (email only), `src/lib/chart.ts`
-  (`smoothPath`, `ChartPoint`), `src/hooks/use-dismiss.ts`.
-
-### Known CSP caveat
-
-`next.config.ts` sets `script-src 'self' 'unsafe-inline'` **in production
-too** (the dev/prod split at `:12–14` only removes `'unsafe-eval'`). The theme
-bootstrap works because it is an external file, but the production policy is
-still permissive. Tightening this is a Phase 8 hardening item, and it must be
-re-checked in every phase that adds inline locale config, a service worker, or
-API origins — `connect-src` is currently `'self'` in production, which will
-break once the API lives on another origin.
-
-### Adding a new page
-
-1. Create it under `src/app/(dashboard)/<module>/<page>/page.tsx`.
-2. Wire it into `src/components/layout/nav-data.ts` if it needs a nav entry.
-3. Use `TableColumn<T>` from `components/inventory/data-table.tsx` for tables
-   rather than hand-rolling table markup.
-4. Strings must be **translatable** — put them in the message catalogue, not
-   inline (see §5). Do not introduce new hardcoded user-facing strings.
-
-### Adding a new domain type
-
-Put shared types in `src/types/`, not in the page file. Page-local types are
-acceptable only for genuinely page-scoped view models. When the backend lands,
-these types should track the Pydantic schemas.
+- **Read before you write.** Understand the existing file first. Do not
+  rewrite a page that already matches its spec.
+- **One concern per change.** Do not refactor surrounding code while fixing a
+  bug.
+- **Do not add features beyond the request.** No speculative abstractions, no
+  half-finished implementations. Three similar lines beat a premature helper.
+- **Do not add error handling for impossible cases.** Trust internal code and
+  framework guarantees. Validate at system boundaries only.
+- **Delete unused code completely.** No renamed variables, no re-exports, no
+  `// removed` comments.
+- **Update the spec in the same change** when you fix something it describes
+  incorrectly, or when you settle a decision in §12.
+- **Never commit secrets, `.env` files, `node_modules`, `.venv` or build
+  output.** Verify `.gitignore` covers them before committing.
+- **Write commits that explain why**, not what. One logical change per commit.
 
 ---
 
-## 4. Backend conventions (when `backend/` exists)
+## Order of work
 
-These are the rules — follow them from the first migration, not as a retrofit.
+Follow the roadmap in `docs/product-specifications.md` §13. The phases are
+gated: **no phase completes until its deliverable is proven by the tests.**
 
-- **FastAPI** + **SQLAlchemy 2.x** typed mappings (`Mapped[...]` /
-  `mapped_column`) + **Alembic** + **PostgreSQL 16+** + **psycopg` 3**.
-- **Pydantic v2** for request/response schemas; `pydantic-settings` for config.
-- **Business rules live in `app/services/`** — not in route handlers, and not
-  in SQLAlchemy event hooks. A route should authenticate, validate, call a
-  service, and return.
-- **Repositories** hold query helpers only, no business logic.
-- Money is `NUMERIC` end-to-end. **Never use float for money.** The server
-  always recalculates totals — never trust client totals.
-- **UUID primary keys** for anything that can be created offline or synced.
-- Timestamps are `timestamptz`, stored in UTC. Business dates (expiry) are
-  `date`. Use the pharmacy timezone (`Asia/Dhaka`) for business-date maths.
-- Stock and financial events are **append-only**. Correct with a reversing
-  movement or a refund — never edit or delete posted rows.
-- **Immutability snapshots** on transaction lines: medicine name, batch
-  number, expiry, unit cost, tax rate, discount. Historical reports must not
-  change when master data changes later.
-- **Idempotency keys** on checkout, payments, returns, and sync.
-- Business codes (`SAL-2026-000001`) are generated **server-side** via a
-  transactional counter. Never generate final invoice numbers on an offline
-  client.
-- `ruff` for lint/format, `mypy --strict` for `app/`, `pytest` + `httpx` for
-  tests. Integration tests run against **real PostgreSQL**, not SQLite.
-- Start as a **modular monolith**. Do not introduce Redis, Celery, Kafka, or
-  microservices without a demonstrated need.
-- **Every response model uses an explicit field list.** Never serialise an ORM
-  object directly — it leaks `password_hash` and every future column.
+Phase 4 (online POS vertical slice) is the gate for everything downstream.
+Do not start offline work, reporting work or finance work before online
+checkout is correct and tested.
+
+Resolving an open decision from §12 is Phase 0 work and blocks the phase that
+depends on it. Record the decision in the spec and remove it from the open
+list.
+
+**Phase 0 is complete.** DEC-1…DEC-18 are resolved — the rules are in spec
+§12, the reasoning and the "blocks" column are in `docs/decisions.md`. Two are
+**provisional**, pending the pilot pharmacy: DEC-2 (terminal count) and
+DEC-7's tax rate. Neither blocks Phase 1 or Phase 2.
 
 ---
 
-## 5. Language / i18n (English + Bangla)
+## Reference
 
-Two locales only: **`en` (default)** and **`bn` (Bangla)**.
-
-- Stack: **`next-intl`** (App Router-native). Locale routing via a `[locale]`
-  segment + `src/middleware.ts` for detection/redirect.
-- Message catalogues: `src/i18n/messages/en.json` and `bn.json`. `en.json` is
-  the source of truth; `bn.json` must have an **identical key set**. A CI
-  check enforces this.
-- **Backend returns stable codes, never display strings.** Statuses and
-  errors are codes; the client resolves them to a label. This keeps the
-  backend translatable-free and the frontend in control of display text.
-- **Locale-aware formatting** — currency (**BDT**, not USD), numbers, dates.
-  The current `src/lib/format.ts` hardcodes `"en-US"`/`USD` and must become
-  locale-aware. **It has 114 call sites across 28 files** — plan the change
-  as a single mechanical pass plus a review, not as three line edits.
-- `<html lang>` is dynamic (currently hardcoded `lang="en"` in
-  `src/app/layout.tsx:51`).
-- Bangla is **LTR** — `dir` stays `"ltr"` for both locales.
-- Bangla needs a **self-hosted webfont** (Noto Sans Bengali / Hind Siliguri).
-  The current three Google fonts are `subsets: ["latin"]`, so there is
-  **no Bangla-capable font at all** — this is a hard blocker, not a
-  preference.
-- **Medicine names stay in English/Latin even in Bangla mode** — matches
-  Bangladeshi pharmacy practice and avoids inventing drug names.
-- Bangla text is taller than English. Expect a layout pass on tables,
-  buttons, badges and inputs. Do not treat this as optional polish.
-- **Offline devices must still render Bangla** — the message bundles are
-  precached by the service worker and the active locale is stored in
-  IndexedDB `app_meta`.
-
-When adding any user-facing string, add the key to **both** catalogues.
-
----
-
-## 6. Offline & sync rules
-
-Offline support is not "cache the pages." A sale made offline must be
-recorded safely, get a stable client-generated UUID, be protected from
-duplicate submission, and reconcile with the server **without silently
-overselling**.
-
-- Client generates UUIDs **before** the first network request. Never use a
-  sequential server ID as the only identifier for an offline-created record.
-- The operation payload is **immutable** after submission. Retry the same
-  operation with the same idempotency key.
-- The server records processed operation IDs and returns the previous result
-  when the same operation arrives again.
-- Never mark an operation synchronized until the server confirms it.
-- Offline receipts use a **local provisional reference**; the final invoice
-  number is assigned by the server after sync.
-- Never show a plain "success" state for a sale that only exists locally.
-  Use an explicit "Pending sync — provisional receipt" label.
-- Only **registered, approved** devices are offline-eligible. Device identity
-  is a registration credential, not a browser fingerprint.
-- Stock conflicts are a business problem, not a UI problem. The bounded
-  allowance policy is still an open Phase 0 decision.
-
----
-
-## 7. Testing expectations
-
-Testing is mandatory — failures here affect money, inventory, and dispensing.
-
-- **Backend**: unit tests for pricing, discounts, tax, FEFO, unit conversion;
-  API tests for auth, RBAC (allowed **and** denied), validation, pagination;
-  integration tests against real PostgreSQL; transaction rollback tests;
-  concurrent checkout tests (no overselling); idempotency tests; return/refund
-  tests; migration tests; backup/restore tests.
-- **Frontend**: POS cart and checkout interaction tests, barcode search,
-  offline/online state, outbox persistence across refresh, service-worker
-  updates, sync ack/conflict UI, print layout widths, accessibility and
-  keyboard/touch.
-- **i18n**: en/bn key parity, no leaked English keys in `bn`, full POS sale in
-  Bangla, offline Bangla render.
-
-Currently **no test runner is installed** — `package.json` has only
-`dev`/`build`/`start`/`lint`. Setting one up is itself a TODO item; do not
-write tests against a runner that doesn't exist yet.
-
----
-
-## 8. Security & privacy
-
-This system holds patient records and financial data. Non-negotiables:
-
-- Argon2id password hashing; opaque server-side sessions; HttpOnly + Secure +
-  SameSite cookies; CSRF protection for cookie auth.
-- **Server-side RBAC on every protected endpoint.** The frontend permission
-  matrix is a UI aid only — it is not enforcement.
-- Least privilege: a cashier must **not** automatically see full patient
-  details or clinical notes. `prescriptions.clinical_notes.view` is a
-  separate permission.
-  > **Gap:** `src/components/staff/permission-data.ts` has **41 permissions in
-  > 7 groups** (Inventory 9, Sales 7, Purchases 5, Customers 5, Finance 5,
-  > Reports 5, Settings 5) and **no `prescriptions` or `dispensing` group at
-  > all**. `inventory.deleteMedicine` and `sales.editSales` exist but are
-  > granted to no role. The permission set must be reconciled against real
-  > backend use cases before RBAC is built.
-- Prescription attachments go **outside the public web root**. Do not put
-  them in `public/`.
-- Log access to sensitive prescription data.
-- Do **not** collect patient age, gender, address, or clinical notes without a
-  defined business or legal need.
-- Cache only the minimum sensitive data in browser storage; purge on device
-  revocation.
-- Never commit secrets, API keys, or production credentials. `.env.example`
-  documents the shape — **it does not exist yet; create it with the backend
-  phase.** Real values stay out of Git and out of logs.
-- Audit events for financial, stock, prescription, and permission actions.
-  Audit rows are append-only.
-- **Do not put real patient or payment data into the demo build.**
-- **No PHI, credentials, or session tokens in logs.** No secrets or PHI in
-  `localStorage` / `sessionStorage` — only the theme key (`bunotiq-theme`)
-  and the locale cookie.
-
----
-
-## 9. Working practices
-
-- **Read `Todo/TODO.md` first.** It records the agreed order of work. The
-  sequence is Foundation → Auth/RBAC → Catalogue → Stock ledger → Online POS
-  → Offline sync → Purchases → Prescriptions → Finance → Reports → Hardening.
-- **Check `Todo/PLAN.md` before starting.** It gives the sprint order, the
-  dependencies between sprints, and the exit criteria for each. Work the
-  current sprint; do not jump ahead — a later sprint's exit criteria assume
-  the earlier one passed.
-- **Read the skill for your area.** `.agents/skills/` holds enforceable
-  checklists (see §10). A task is not complete until its skill's Success
-  criteria pass — not "the code looks right".
-- **Run `security-review` before committing** anything touching auth, RBAC,
-  prescriptions, payments, stock, sync, uploads, or settings. Critical and
-  High findings block completion.
-- **Phase 0 decisions block implementation.** Open product questions
-  (branch model, offline stock policy, customer credit, discount rules,
-  prescription access, tax treatment) are listed in `Todo/TODO.md`. If your
-  task depends on one of them, surface it rather than guessing.
-- **The three HTML deliverables come first.** `Todo/user-stories.html`,
-  `Todo/database-erd.html`, and `Todo/data-flow-diagram.html` must exist
-  before the schema and backend work. Write the user stories before the ERD
-  — the workflow drives the data model. Don't design tables for features
-  nobody asked for.
-- **Don't fake a working system.** The prototype is static on purpose. Wire it
-  to a real backend, or leave it visibly static — don't add a mock layer that
-  looks like persistence.
-- **Follow the established patterns** in each area rather than introducing a
-  new style. Three similar lines beat a premature abstraction.
-- **Don't refactor beyond the task.** Fixing a bug does not require cleaning up
-  the surrounding code, and a feature does not require new configurability.
-- **Verify before claiming done.** Run the lint/build/tests that exist; if none
-  exist, say so. Don't claim a green build you didn't run.
-- **Comment the non-obvious.** Explain *why* when the reasoning isn't visible
-  from the code. Skip comments that restate the code.
-- **Update `Todo/TODO.md`** when you complete items or discover new work.
-- **Keep the three HTML deliverables in sync** with the code as it evolves —
-  they are living documents, not one-time artifacts. A schema change means
-  the ERD changes; a role or permission change means the user stories change.
-- **Keep `docs/` and the skills in sync** with the code as it evolves.
-
-### Commit style
-
-Follow the existing history — short, lowercase, imperative summaries
-(`refactor entire website design`, `added reports menu all pages design`).
-Don't amend or force-push without being asked.
-
----
-
-## 10. Skills
-
-Read the relevant skill **before** starting work in its area. These are
-enforceable checklists with pass/fail criteria, not advice.
-
-| Skill | Path | Use when |
-| --- | --- | --- |
-| `security-review` | `.agents/skills/security-review/SKILL.md` | Before committing anything that touches auth, RBAC, prescriptions, payments, stock, sync, uploads, or settings. Also on "review for security", "is this safe to ship". |
-| `pos-checkout` | `.agents/skills/pos-checkout/SKILL.md` | Building or changing the POS path: cart, batch/FEFO, pricing, payment, stock deduction, receipts. |
-| `offline-sync` | `.agents/skills/offline-sync/SKILL.md` | Offline mode: service worker, IndexedDB, outbox, sync push/pull, device trust, conflicts. |
-| `i18n-bangla` | `.agents/skills/i18n-bangla/SKILL.md` | Any user-facing string, currency/number/date formatting, translation, or the language switcher. |
-| `frontend-design` | `frontend/.agents/skills/frontend-design/SKILL.md` | Visual work — building or reshaping UI. Complements (does not replace) §3. |
-
-Each skill ends with a **Success criteria** checklist per step. A task is
-not complete until its checklist passes. Critical and High security
-findings block completion.
-
-**Severity scale used by `security-review`:** Critical (exploitable breach,
-money/stock corruption, auth bypass) · High (realistic privilege escalation,
-PHI leakage to an unauthorized role, missing control on a money path) ·
-Medium (hardening gap) · Low (style nit).
-
----
-
-## 11. Quick reference
-
-| Task | Where to look |
-| --- | --- |
-| Full task list | `Todo/TODO.md` |
-| Sprint order, dependencies, exit criteria | `Todo/PLAN.md` |
-| User stories & acceptance criteria | `Todo/user-stories.html` (to be written) |
-| Database schema | `Todo/database-erd.html` (to be written) |
-| Runtime data flow | `Todo/data-flow-diagram.html` (to be written) |
-| Architecture, API contracts, business rules (prose) | `docs/` (to be written — Phase 1) |
-| Project skills | `.agents/skills/` |
-| Design tokens | `frontend/src/app/globals.css` |
-| Nav structure | `frontend/src/components/layout/nav-data.ts` |
-| Permissions list | `frontend/src/components/staff/permission-data.ts` |
-| Shared table primitives | `frontend/src/components/inventory/data-table.tsx` |
-| Number/currency formatting | `frontend/src/lib/format.ts` |
-| Security headers | `frontend/next.config.ts` |
-| Route tree | `frontend/src/app/` |
+| I need | Look at |
+|---|---|
+| What a field/table is | spec §4, `docs/database-planning.md` |
+| Every column, typed and constrained | `docs/data-dictionary.md` |
+| How the tables relate | `docs/database-erd.html` |
+| Why something is decided that way | `docs/decisions.md` |
+| How checkout behaves | spec §5, then `.agents/skills/pos-checkout/` |
+| Which permission gates a route | spec §6, `frontend/src/components/staff/permission-data.ts` |
+| Endpoint shapes | spec §7, then `docs/api-contracts.md` |
+| Error codes the API returns | `docs/api-contracts.md` §1.7 |
+| Offline/sync behaviour | spec §8, then `.agents/skills/offline-sync/` |
+| Bangla/localisation rules | spec §9, then `.agents/skills/i18n-bangla/` |
+| Security requirements | spec §10, then `.agents/skills/security-review/` |
+| Known broken things | spec §16 |
+| Where to put new code | spec §3, and this file |

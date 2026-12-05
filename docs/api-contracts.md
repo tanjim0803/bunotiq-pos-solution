@@ -1,0 +1,1666 @@
+# BunotiQ Pharmacy POS — API Contracts
+
+**Version:** 1.0 · **Updated:** 5 December 2026
+
+The **finalised** REST contract for `/api/v1`. Every endpoint, its permission,
+its request and response shape, and the machine-readable error codes it can
+return.
+
+**Status:** contract only. No endpoint is implemented. The backend is a
+skeleton (`backend/app/api/routers/` is empty).
+
+**Source of truth:** `docs/product-specifications.md` §7 (rules),
+`docs/database-planning.md` (what a response contains),
+`docs/decisions.md` (why a rule is what it is). Where this file and the spec
+disagree, the spec wins — and this file is corrected in the same change.
+
+**Companion documents:** `docs/data-dictionary.md` (every column, typed and
+constrained), `docs/database-erd.html` (the relationships, drawn),
+`docs/database-planning.md` (the schema this contract serves).
+
+---
+
+## 1. Conventions
+
+### 1.1 Base and versioning
+
+| Concern | Rule |
+|---|---|
+| Base path | `/api/v1` |
+| Content type | `application/json` in and out, except file upload (`multipart/form-data`) and file download |
+| Authentication | `HttpOnly` session cookie, `Secure` under HTTPS, `SameSite=Lax`. CSRF via double-submit token on every cookie-authenticated write |
+| Authorisation | Server-enforced, per endpoint, via a `require_permission()` dependency. A route without one is a finding |
+| Denied access | `403`, not a `404` used as cover — unless hiding existence is a deliberate PHI decision, documented per route |
+| Timestamps | ISO-8601 with offset, UTC (`2026-12-05T09:15:00Z`) |
+| Business dates | `YYYY-MM-DD`, `Asia/Dhaka` calendar day |
+| Money | Decimal **as a JSON number**, never a string. `NUMERIC(14,2)` on the server, `Decimal` in Python, `number` in TypeScript. JavaScript arithmetic on money is display-only |
+| Identifiers | UUID v4 strings |
+| Casing | `snake_case` in JSON |
+
+### 1.2 List responses
+
+Every list endpoint returns the same envelope:
+
+```json
+{
+  "data": [ { "id": "…", "…": "…" } ],
+  "meta": {
+    "page": 1,
+    "page_size": 25,
+    "total": 214,
+    "total_pages": 9,
+    "has_next": true
+  }
+}
+```
+
+| Parameter | Default | Notes |
+|---|---|---|
+| `page` | `1` | 1-based |
+| `page_size` | `25` | Maximum `100`; a larger value is `422 validation.page_size_too_large` |
+| `sort` | resource default | `field` or `-field` for descending |
+| `fields` | full resource | Comma-separated field selection for list responses |
+
+Filter parameters are per-resource and documented with each endpoint.
+
+### 1.3 Error shape
+
+Every non-2xx response uses one shape:
+
+```json
+{
+  "error": {
+    "code": "batch.expired",
+    "message": "The selected batch expired on 2026-11-30.",
+    "params": { "batch_id": "…", "expiry_date": "2026-11-30" },
+    "details": [
+      { "line_index": 2, "medicine_id": "…", "code": "stock.insufficient",
+        "params": { "requested": 10, "available": 4 } }
+    ]
+  }
+}
+```
+
+**The API never sends display strings.** `message` is a developer-facing
+English fallback. The frontend renders `code` through the message catalogue
+(`src/i18n/messages/{en,bn}.json`). Pydantic validation errors are converted
+to codes before leaving the API. Stack traces and raw ORM exceptions are never
+exposed.
+
+`details` is present only for multi-item failures (a cart, a batch of sync
+operations). Each entry carries the `line_index` or `operation_id` it belongs
+to.
+
+### 1.4 Status codes
+
+| Code | When |
+|---|---|
+| `200` | Successful read or update |
+| `201` | Resource created |
+| `202` | Accepted for processing — the sync push |
+| `204` | Successful delete or a successful logout with no body |
+| `400` | Malformed request the schema cannot describe |
+| `401` | Not authenticated, or the session expired |
+| `403` | Authenticated but not permitted |
+| `404` | The resource does not exist |
+| `409` | Conflict — duplicate key, stale version, illegal state transition |
+| `422` | Schema validation failed, or a domain rule rejected the request |
+| `429` | Rate limited |
+| `500` | Server fault. The body still carries an `error.code` |
+
+### 1.5 Idempotency
+
+`Idempotency-Key: <uuid>` is **required** on the mutations listed in §1.6 and
+**optional** elsewhere.
+
+| Behaviour | Rule |
+|---|---|
+| Generation | The client generates it **once per logical operation** and **reuses it on every retry**. A new key on a retry creates a duplicate sale |
+| Storage | The key is stored with the resource, `UNIQUE` where not null |
+| Repeat | A repeat submission returns the **original resource** with `200`, not a second resource with `201` |
+| Scope | Unique per operation type. `sales` and `sale_payments` keys live in different namespaces |
+| Expiry | Keys are retained indefinitely for financial operations; a key is never silently reused for a different payload |
+
+### 1.6 Endpoints requiring `Idempotency-Key`
+
+| Endpoint | Table |
+|---|---|
+| `POST /api/v1/sales` | `sales.idempotency_key` |
+| `POST /api/v1/sales/{id}/payments` | `sale_payments.idempotency_key` |
+| `POST /api/v1/sales/{id}/returns` | `sale_returns.idempotency_key` |
+| `POST /api/v1/stock-adjustments` | `stock_adjustments.idempotency_key` |
+| `POST /api/v1/stock-transfers` | `stock_transfers.idempotency_key` |
+| `POST /api/v1/stock-counts/{id}/post` | `stock_counts.idempotency_key` |
+| `POST /api/v1/purchases` | `purchases.idempotency_key` |
+| `POST /api/v1/purchase-returns` | `purchase_returns.idempotency_key` |
+| `POST /api/v1/expenses` | `expenses.idempotency_key` |
+| `POST /api/v1/income` | `income_entries.idempotency_key` |
+| `POST /api/v1/prescriptions` | `prescriptions.idempotency_key` |
+| `POST /api/v1/sync/push` | `sync_operations.idempotency_key` |
+
+### 1.7 Error code registry
+
+Codes are **stable lowercase dotted identifiers**. A code is never removed or
+renamed; a new code is added instead.
+
+**Authentication and session**
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `auth.invalid_credentials` | 401 | Wrong password or unknown identifier — the two are **indistinguishable** to the caller |
+| `auth.account_disabled` | 403 | The staff member is disabled |
+| `auth.account_inactive` | 403 | The staff member is inactive |
+| `auth.session_expired` | 401 | The session exceeded its absolute or inactivity timeout |
+| `auth.session_revoked` | 401 | The session was revoked (role change, password change, admin) |
+| `auth.two_factor_required` | 401 | A TOTP code is needed to complete the login |
+| `auth.two_factor_invalid` | 401 | The TOTP code was wrong |
+| `auth.rate_limited` | 429 | Too many attempts. `params.retry_after_seconds` gives the wait |
+| `auth.password_weak` | 422 | The password does not meet the configured policy |
+| `auth.password_mismatch` | 422 | The two new-password fields differ |
+| `auth.csrf_failed` | 403 | The double-submit CSRF token was missing or wrong |
+
+**Authorisation**
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `permission.denied` | 403 | The caller lacks the required permission |
+| `permission.phi_denied` | 403 | The caller holds `prescriptions.view` but not `prescriptions.clinical_notes.view` |
+
+**Catalogue**
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `medicine.not_found` | 404 | |
+| `medicine.inactive` | 422 | The medicine is soft-disabled |
+| `barcode.not_found` | 404 | No medicine carries that barcode |
+| `barcode.duplicate` | 409 | The barcode is already claimed server-wide |
+| `unit_conversion.missing` | 422 | The unit has no conversion defined for this medicine |
+| `reference.duplicate` | 409 | A natural key collides — e.g. `medicine_code` |
+
+**Batch and stock**
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `batch.not_found` | 404 | |
+| `batch.expired` | 422 | `expiry_date` is in the past |
+| `batch.recalled` | 422 | The batch is recalled |
+| `batch.quarantined` | 422 | The batch is quarantined |
+| `batch.not_sellable` | 422 | The batch exists but is not `active` |
+| `batch.duplicate` | 409 | The batch number already exists for this (medicine, supplier) |
+| `batch.override_denied` | 403 | The caller lacks the batch-override permission |
+| `batch.override_not_allowed` | 422 | The batch is expired, quarantined or recalled — **never overridable** (DEC-5) |
+| `batch.override_reason_required` | 422 | A manual override must carry a reason |
+| `stock.insufficient` | 422 | Not enough sellable quantity. `params.requested` / `params.available` |
+| `stock.negative_blocked` | 422 | The change would drive stock negative — the database `CHECK` fired |
+| `stock.version_conflict` | 409 | The `version` on `stock_levels` is stale |
+| `stock.location_mismatch` | 422 | The batch is not held at this location |
+| `stock.count_not_counted` | 422 | A count line has no counted quantity |
+
+**Sale, pricing and payment**
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `sale.not_found` | 404 | |
+| `sale.already_posted` | 409 | The sale is already posted and is immutable |
+| `sale.not_voidable` | 409 | The sale has returns against it and cannot be voided |
+| `sale.prescription_required` | 422 | The medicine needs a prescription and none is attached |
+| `sale.discount_exceeds_cap` | 422 | The manual discount is above the caller's ceiling (DEC-6) |
+| `sale.discount_requires_permission` | 403 | The caller lacks `sales.discount.apply` |
+| `sale.credit_exceeds_balance` | 422 | The store-credit tender is above the customer's outstanding balance (DEC-4) |
+| `sale.credit_requires_customer` | 422 | A credit tender with no customer attached |
+| `sale.register_session_required` | 422 | A cash sale with no open register session (DEC-15) |
+| `sale.overpayment_not_allowed` | 422 | The overpayment policy forbids accepting this tender |
+| `payment.method_inactive` | 422 | The payment method is deactivated |
+| `payment.reference_required` | 422 | The method requires a reference number |
+| `payment.amount_invalid` | 422 | The amount is not positive, or the applied amount exceeds it |
+| `payment.method_not_cash` | 422 | The method does not post a `cash_movement` |
+
+**Prescription**
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `prescription.not_found` | 404 | |
+| `prescription.expired` | 422 | `valid_until` has passed (DEC-17) |
+| `prescription.cancelled` | 422 | The prescription was cancelled |
+| `prescription.already_dispensed` | 409 | Nothing remains to dispense |
+| `prescription.quantity_exceeded` | 422 | The dispensed quantity exceeds the prescribed quantity |
+| `prescription.attachment_too_large` | 422 | Above the 10 MB limit |
+| `prescription.attachment_type_rejected` | 422 | The content type is not allowed |
+| `prescription.attachment_not_found` | 404 | |
+
+**Purchase and supplier**
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `purchase.not_found` | 404 | |
+| `purchase.not_posted` | 422 | The purchase is still a draft |
+| `purchase.approval_required` | 422 | Only an approved PO may be received against (F-41) |
+| `purchase.receipt_exceeds_ordered` | 422 | `receipt_quantity > quantity` |
+| `purchase.credit_not_approved` | 422 | Credit is not issued until the return is approved |
+| `supplier.not_found` | 404 | |
+
+**Customer**
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `customer.not_found` | 404 | |
+| `customer.inactive` | 422 | |
+| `customer.group_not_found` | 404 | |
+| `customer.group_default_exists` | 409 | A second default group would be created |
+
+**Finance**
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `register.not_found` | 404 | |
+| `register.session_already_open` | 409 | One open session per register (DEC-15) |
+| `register.session_not_open` | 422 | The session is already closed |
+| `register.session_already_closed` | 409 | |
+| `expense.invalid_category` | 422 | The category is not one of the controlled set |
+| `income.invalid_source` | 422 | The source is not one of the controlled set |
+
+**Device and sync**
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `device.not_found` | 404 | |
+| `device.not_approved` | 403 | The device is `pending` — not offline-eligible |
+| `device.revoked` | 403 | The device is revoked. The client must purge its local cache |
+| `device.offline_not_enabled` | 403 | The device is registered but offline is not enabled for it |
+| `sync.payload_hash_mismatch` | 409 | A retried operation's payload differs from the stored one — **a conflict, never auto-resolved** |
+| `sync.schema_version_unsupported` | 422 | The client's `schema_version` is newer than the server supports |
+| `sync.operation_unknown` | 422 | The `operation_type` is not recognised |
+| `sync.device_mismatch` | 403 | The operation was created on a different device |
+
+**Generic**
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `validation.failed` | 422 | The request body failed schema validation. `details` carries the field-level errors |
+| `not_found` | 404 | The route or resource does not exist |
+| `conflict.duplicate` | 409 | A unique constraint was violated |
+| `internal.error` | 500 | An unexpected server fault. The body carries no detail |
+
+---
+
+## 2. Authentication and access
+
+Permission keys are the catalogue in `frontend/src/components/staff/permission-data.ts`,
+seeded into the `permissions` table. The list below is the **target** catalogue:
+41 existing + 6 Prescriptions + 14 missing = **61 permissions in 8 groups**.
+
+> The catalogue file currently holds 41. The 6 Prescriptions permissions and the
+> 14 missing ones are added in Phase 2 (F-07), which is also where the
+> Administrator role is corrected from 24-of-41 to **all**.
+
+### 2.1 `POST /api/v1/auth/login`
+
+**Permission:** none (public) · **Rate limited:** 5 attempts per identifier
+
+**Request**
+
+```json
+{
+  "identifier": "owner@bunotiq.test",
+  "password": "…",
+  "totp_code": null
+}
+```
+
+**Response `200`**
+
+```json
+{
+  "data": {
+    "staff_member_id": "…",
+    "full_name": "Sultana Begum",
+    "role_keys": ["administrator"],
+    "permissions": ["sales.create", "…"],
+    "language": "en",
+    "session_expires_at": "2026-12-05T10:15:00Z"
+  }
+}
+```
+
+The session token is set as an `HttpOnly` cookie, never in the body. The
+session id **rotates on login**. A `login_attempts` row is written either way.
+
+**Errors:** `auth.invalid_credentials` (identical for a wrong password and an
+unknown identifier), `auth.account_disabled`, `auth.account_inactive`,
+`auth.two_factor_required`, `auth.rate_limited`.
+
+### 2.2 `POST /api/v1/auth/logout`
+
+**Permission:** authenticated · **Response `204`**
+
+Deletes the `staff_sessions` row. Clearing the cookie is not logout.
+
+### 2.3 `GET /api/v1/auth/session`
+
+**Permission:** authenticated · **Response `200`** — the same body as login.
+
+Returns `401 auth.session_expired` when the session is gone, so the frontend
+can distinguish "signed out" from "network down".
+
+### 2.4 `POST /api/v1/auth/password/forgot`
+
+**Permission:** none (public)
+
+Accepts an identifier, always returns `200`, and never reveals whether the
+account exists. A single-use token is stored **hashed** with a 30-minute TTL.
+
+### 2.5 `POST /api/v1/auth/password/reset`
+
+**Permission:** none (public), requires a valid reset token
+
+```json
+{ "token": "…", "new_password": "…" }
+```
+
+Revokes every other session for the member.
+
+### 2.6 `POST /api/v1/auth/2fa/enrol` · `POST /api/v1/auth/2fa/verify`
+
+**Permission:** authenticated · **Response `200`**
+
+`enrol` returns a provisioning URI and a QR payload. `verify` activates the
+secret. 2FA is **disabled by default** and toggled per member from settings.
+
+### 2.7 `GET /api/v1/staff/me` · `PATCH /api/v1/staff/me`
+
+**Permission:** authenticated
+
+`GET` returns the caller's own profile. `PATCH` accepts `full_name`, `phone`,
+`email`, `language`, `notification_preferences`. A member cannot change their
+own roles or permissions.
+
+### 2.8 `POST /api/v1/staff/me/password`
+
+**Permission:** authenticated
+
+Changes the password and **revokes every other session** for the member.
+
+### 2.9 Staff administration
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET` | `/api/v1/staff` | `staff.view` |
+| `POST` | `/api/v1/staff` | `staff.create` |
+| `GET` | `/api/v1/staff/{id}` | `staff.view` |
+| `PATCH` | `/api/v1/staff/{id}` | `staff.edit` |
+| `POST` | `/api/v1/staff/{id}/reset-password` | `staff.reset_password` |
+| `POST` | `/api/v1/staff/{id}/disable` | `staff.disable` |
+| `POST` | `/api/v1/staff/{id}/roles` | `staff.manage_roles` |
+
+Disabling a member or changing their role **revokes their sessions**.
+
+### 2.10 Roles and permissions
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET` | `/api/v1/roles` | `roles.view` |
+| `GET` | `/api/v1/roles/{id}` | `roles.view` |
+| `POST` | `/api/v1/roles` | `roles.create` |
+| `PATCH` | `/api/v1/roles/{id}` | `roles.edit` |
+| `PUT` | `/api/v1/roles/{id}/permissions` | `roles.edit` |
+| `GET` | `/api/v1/permissions` | `roles.view` |
+
+`PUT /roles/{id}/permissions` takes the full permission set and is **audited**
+(`role.permission_granted` / `role.permission_revoked`). A toggle takes effect
+on the **next request**, not after a re-login. A system role cannot be deleted.
+
+---
+
+## 3. Catalogue
+
+### 3.1 `GET /api/v1/medicines`
+
+**Permission:** `inventory.viewMedicines`
+
+**Query**
+
+| Parameter | Notes |
+|---|---|
+| `search` | Matches **name, generic name, SKU, barcode, brand and category** (F-10) |
+| `category_id` | |
+| `brand_id` | |
+| `manufacturer_id` | |
+| `form_id` | |
+| `is_active` | Default `true` |
+| `requires_prescription` | |
+| `stock_status` | `in_stock` \| `low` \| `out_of_stock` |
+| `sort` | `name` (default), `medicine_code`, `created_at` |
+| `page`, `page_size` | |
+
+**Response `200`** — a medicine list item:
+
+```json
+{
+  "id": "…",
+  "medicine_code": "MED-0001",
+  "name": "Napa Extra",
+  "generic_name": "Paracetamol",
+  "strength": "500mg",
+  "form": { "id": "…", "code": "TAB", "name": "Tablet" },
+  "brand": { "id": "…", "name": "Square" },
+  "category": { "id": "…", "name": "Analgesic" },
+  "base_unit": { "id": "…", "code": "TAB", "name": "Tablet" },
+  "sale_unit": { "id": "…", "code": "TAB", "name": "Tablet" },
+  "pack_size": "1.000",
+  "requires_prescription": false,
+  "is_controlled": false,
+  "default_selling_price": "12.50",
+  "default_mrp": "15.00",
+  "reorder_level": "0.000",
+  "is_active": true
+}
+```
+
+`generic_name` is the **INN name**. The dosage form is `form`. The two never
+share a field (F-29).
+
+### 3.2 `GET /api/v1/medicines/{id}`
+
+**Permission:** `inventory.viewMedicines` · **Response `200`** — the full
+resource, including `default_purchase_price`, `tax_rule_id`, `created_at`.
+
+### 3.3 `POST /api/v1/medicines` · `PATCH /api/v1/medicines/{id}`
+
+**Permission:** `inventory.createMedicine` / `inventory.editMedicine`
+
+`medicine_code` is **server-minted** from `number_sequences` (`MED-{NNNN}`) —
+the client never sends one. Soft-deleted medicines keep their code; the
+unique constraint is partial on `deleted_at IS NULL`.
+
+**Errors:** `reference.duplicate`, `unit_conversion.missing`.
+
+### 3.4 `DELETE /api/v1/medicines/{id}`
+
+**Permission:** `inventory.deleteMedicine` · **Response `204`**
+
+A **soft delete** — sets `deleted_at`. A medicine referenced by any posted
+transaction is never hard-deleted.
+
+### 3.5 `GET /api/v1/medicines/{id}/batches`
+
+**Permission:** `inventory.viewBatches`
+
+Returns the batches for a medicine, **expiry ascending**, with
+`quantity_available` per location. Expired batches are included but flagged
+`is_expired`; they are never offered in the POS batch picker.
+
+### 3.6 Barcodes
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET` | `/api/v1/barcodes?barcode=` | `inventory.viewBarcodes` |
+| `POST` | `/api/v1/medicines/{id}/barcodes` | `inventory.editMedicine` |
+| `DELETE` | `/api/v1/barcodes/{id}` | `inventory.editMedicine` |
+
+`GET /barcodes?barcode=…` is the **exact** lookup the POS scanner uses. A
+barcode is unique server-wide across all medicines.
+
+### 3.7 Reference data
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET`/`POST` | `/api/v1/categories` | `inventory.viewCategories` / `inventory.createCategory` |
+| `PATCH`/`DELETE` | `/api/v1/categories/{id}` | `inventory.editCategory` / `inventory.deleteCategory` |
+| `GET`/`POST` | `/api/v1/brands` | `inventory.viewBrands` / `inventory.createBrand` |
+| `PATCH`/`DELETE` | `/api/v1/brands/{id}` | `inventory.editBrand` / `inventory.deleteBrand` |
+| `GET`/`POST` | `/api/v1/units` | `inventory.viewUnits` / `inventory.createUnit` |
+| `PATCH`/`DELETE` | `/api/v1/units/{id}` | `inventory.editUnit` / `inventory.deleteUnit` |
+| `GET`/`POST` | `/api/v1/medicine-forms` | `inventory.viewForms` / `inventory.createForm` |
+| `GET`/`POST` | `/api/v1/manufacturers` | `inventory.viewManufacturers` / `inventory.createManufacturer` |
+
+Every reference list returns **all** rows. The frontend currently shows
+truncated subsets — 6 of 10 categories, 5 of 6 brands, 5 of 8 units — and the
+API must serve the full set.
+
+### 3.8 `GET /api/v1/medicines/{id}/unit-conversions`
+
+**Permission:** `inventory.viewMedicines`
+
+Conversions are **per medicine, never global**. `POST` accepts
+`from_unit_id`, `to_unit_id`, `factor`, `is_purchase_unit`, `is_sale_unit`.
+
+**Errors:** `unit_conversion.missing` when a cart line names a unit with no
+defined conversion for that medicine.
+
+---
+
+## 4. Stock
+
+### 4.1 `GET /api/v1/stock`
+
+**Permission:** `stock.view`
+
+**Query:** `location_id`, `medicine_id`, `category_id`, `batch_status`,
+`stock_status` (`in_stock` \| `low` \| `out_of_stock`), `expiry_before`,
+`page`, `page_size`.
+
+**Response `200`** — a stock level:
+
+```json
+{
+  "id": "…",
+  "batch": {
+    "id": "…",
+    "batch_number": "B-2214",
+    "expiry_date": "2027-03-31",
+    "status": "active",
+    "is_expired": false,
+    "selling_price": "12.50",
+    "unit_cost": "8.20"
+  },
+  "medicine": { "id": "…", "name": "Napa Extra", "generic_name": "Paracetamol" },
+  "location": { "id": "…", "name": "Main Store" },
+  "quantity_on_hand": "120.000",
+  "quantity_reserved": "10.000",
+  "quantity_available": "110.000",
+  "last_counted_at": null
+}
+```
+
+On-hand, reserved and available are **three distinct figures**. The reserved
+column the POS ignores today (F-32) is served here.
+
+### 4.2 `GET /api/v1/stock/{batch_id}/movements`
+
+**Permission:** `stock.view`
+
+The append-only ledger for a batch, newest first. Each movement carries
+`movement_type`, `quantity_delta`, `quantity_before`, `quantity_after`,
+`unit_cost_snapshot`, `reference_type`, `reference_id`, `reference_number`,
+`actor_id`, `device_id`, `occurred_at`.
+
+### 4.3 `POST /api/v1/stock-adjustments`
+
+**Permission:** `stock.adjust` · **`Idempotency-Key` required**
+
+```json
+{
+  "location_id": "…",
+  "adjustment_type": "damage",
+  "reason_code": "damaged_in_transit",
+  "reason_note": "Two cartons crushed",
+  "business_date": "2026-12-05",
+  "items": [
+    { "medicine_id": "…", "batch_id": "…", "quantity": "2.000" }
+  ]
+}
+```
+
+`adjustment_type` ∈ `addition` \| `subtraction` \| `expiry` \| `damage` \|
+`restock` — **all five**, including `restock`, which the frontend omits
+(F-35).
+
+`quantity_before` and `quantity_after` are **recomputed server-side** and are
+never accepted from the client. Posting writes one `stock_movements` row per
+line and updates `stock_levels` in the same transaction.
+
+**Response `201`**
+
+```json
+{
+  "data": {
+    "id": "…",
+    "adjustment_number": "ADJ-2026-0001",
+    "status": "posted",
+    "adjustment_type": "damage",
+    "total_quantity": "-2.000",
+    "total_value": "16.40",
+    "items": [
+      { "medicine_id": "…", "batch_id": "…", "quantity": "2.000",
+        "quantity_before": "5.000", "quantity_after": "3.000",
+        "unit_cost": "8.20", "total_value": "16.40" }
+    ]
+  }
+}
+```
+
+**Errors:** `stock.insufficient`, `stock.negative_blocked`, `batch.not_sellable`.
+
+### 4.4 `GET /api/v1/stock-adjustments` · `GET /api/v1/stock-adjustments/{id}`
+
+**Permission:** `stock.view`
+
+### 4.5 `POST /api/v1/stock-transfers`
+
+**Permission:** `stock.transfer` · **`Idempotency-Key` required**
+
+```json
+{
+  "from_location_id": "…",
+  "to_location_id": "…",
+  "transfer_date": "2026-12-05",
+  "items": [
+    { "medicine_id": "…", "batch_id": "…", "quantity": "10.000", "unit_id": "…" }
+  ]
+}
+```
+
+The **source must not go negative at creation** — the `stock_levels` check
+fires. In-transit is a distinct bucket: at dispatch the quantity leaves the
+source's on-hand and sits in transit; at receipt it moves into the
+destination.
+
+### 4.6 `POST /api/v1/stock-transfers/{id}/dispatch` · `POST /api/v1/stock-transfers/{id}/receive`
+
+**Permission:** `stock.transfer`
+
+Dispatch writes the outgoing `transfer_out` movements. Receipt writes the
+incoming `transfer_in` movements. Both are idempotent on the transfer's
+`idempotency_key`.
+
+### 4.7 `POST /api/v1/stock-counts` · `POST /api/v1/stock-counts/{id}/post`
+
+**Permission:** `stock.count` · **`Idempotency-Key` required on post**
+
+A count line with `counted_quantity: null` means **not counted**, which is
+distinct from counted as zero. Posting produces one `stock_movements` row of
+type `stock_count` per varying line.
+
+**Errors:** `stock.count_not_counted`.
+
+---
+
+## 5. Point of sale — the critical path
+
+### 5.1 `POST /api/v1/sales/validate`
+
+**Permission:** `sales.create` · **Response `200`**
+
+Validates every line and recomputes every figure. This is a **dry run** — it
+writes nothing.
+
+**Request**
+
+```json
+{
+  "customer_id": null,
+  "location_id": "…",
+  "items": [
+    { "medicine_id": "…", "batch_id": null, "quantity": "10.000",
+      "unit_id": "…", "discount_percent": "10.0000" }
+  ],
+  "invoice_discount_amount": "0.00",
+  "prescription_id": null
+}
+```
+
+**Response `200`**
+
+```json
+{
+  "data": {
+    "valid": false,
+    "items": [
+      {
+        "line_index": 0,
+        "medicine_id": "…",
+        "batch_id": "…",
+        "suggested_batch_id": "…",
+        "suggested_batch_reason": "fefo",
+        "quantity": "10.000",
+        "unit_id": "…",
+        "unit_price": "12.50",
+        "unit_cost": "8.20",
+        "discount_percent": "10.0000",
+        "discount_amount": "12.50",
+        "tax_rule_id": null,
+        "tax_rate": "0.0000",
+        "tax_amount": "0.00",
+        "line_total": "100.00",
+        "available_quantity": "110.000",
+        "problems": [
+          { "code": "batch.expired", "params": { "expiry_date": "2026-11-30" } }
+        ]
+      }
+    ],
+    "totals": {
+      "subtotal": "125.00",
+      "line_discount_total": "12.50",
+      "tax_total": "0.00",
+      "invoice_discount_amount": "0.00",
+      "rounding_amount": "0.00",
+      "grand_total": "112.50"
+    },
+    "currency_code": "BDT"
+  }
+}
+```
+
+The server **suggests** a FEFO batch when the client did not name one, and
+splits a line across batches when the requested quantity exceeds the first
+batch's availability.
+
+**Errors:** `validation.failed` for a malformed body. Line-level problems are
+returned **in the body**, not as an HTTP error, so the cart can show all of
+them at once.
+
+### 5.2 `POST /api/v1/sales`
+
+**Permission:** `sales.create` · **`Idempotency-Key` required**
+
+**Request** — the checkout body:
+
+```json
+{
+  "local_sale_id": "b2c3…uuid",
+  "customer_id": null,
+  "location_id": "…",
+  "cash_register_session_id": "…",
+  "source": "online",
+  "device_id": null,
+  "client_created_at": null,
+  "prescription_id": null,
+  "customer_note": null,
+  "invoice_discount_amount": "0.00",
+  "items": [
+    { "medicine_id": "…", "batch_id": "…", "quantity": "10.000",
+      "unit_id": "…", "discount_percent": "10.0000" }
+  ],
+  "payments": [
+    { "payment_method_id": "…", "amount": "1000.00", "reference_number": null }
+  ],
+  "tender_amount": "1000.00"
+}
+```
+
+**Client-sent prices, tax rates and totals are ignored.** Only `medicine_id`,
+`batch_id`, `quantity`, `unit_id`, the discount *intent*, the payment methods
+and the references are read. The server resolves everything else.
+
+`local_sale_id` carries the offline client's UUID and is `UNIQUE`. A repeat
+with the same `local_sale_id` returns the original sale with `200` — the
+primary duplicate guard for an offline sale.
+
+**Response `201`**
+
+```json
+{
+  "data": {
+    "id": "…",
+    "sale_number": "PH2601-0001",
+    "status": "posted",
+    "payment_status": "paid",
+    "source": "online",
+    "customer": null,
+    "location": { "id": "…", "name": "Main Store" },
+    "cash_register_session_id": "…",
+    "currency_code": "BDT",
+    "subtotal": "125.00",
+    "line_discount_total": "12.50",
+    "invoice_discount_amount": "0.00",
+    "tax_total": "0.00",
+    "rounding_amount": "0.00",
+    "grand_total": "112.50",
+    "paid_amount": "1000.00",
+    "change_amount": "887.50",
+    "balance_due": "0.00",
+    "items": [
+      {
+        "id": "…",
+        "line_index": 0,
+        "medicine_id": "…",
+        "medicine_name": "Napa Extra",
+        "generic_name": "Paracetamol",
+        "batch_id": "…",
+        "batch_number": "B-2214",
+        "expiry_date": "2027-03-31",
+        "manufacturer": "Square",
+        "quantity": "10.000",
+        "unit": { "id": "…", "code": "TAB", "name": "Tablet" },
+        "unit_price": "12.50",
+        "unit_cost_snapshot": "8.20",
+        "discount_percent": "10.0000",
+        "discount_amount": "12.50",
+        "tax_rate": "0.0000",
+        "tax_amount": "0.00",
+        "line_total": "100.00",
+        "is_prescription_item": false
+      }
+    ],
+    "payments": [
+      { "id": "…", "payment_method": { "id": "…", "code": "cash", "name": "Cash" },
+        "amount": "1000.00", "applied_amount": "112.50",
+        "change_amount": "887.50", "reference_number": null,
+        "is_store_credit": false, "status": "captured" }
+    ],
+    "posted_at": "2026-12-05T09:15:00Z"
+  }
+}
+```
+
+The calculation order is fixed and identical on the server, in the receipt and
+in the reports:
+
+```
+unit price → line discount → tax base → tax → line total
+           → invoice discount → rounding → grand total
+```
+
+Rounding is applied **once**, at the defined point, with the configured rule.
+
+**The checkout is one transaction.** On any failure the whole transaction
+rolls back and **zero rows** remain. The transaction locks the `stock_levels`
+rows `FOR UPDATE`, allocates the `sale_number` from `number_sequences`, and
+writes the sale, the items, the payments, the stock movements, the stock level
+updates, the customer transaction, the cash movement and the audit row
+together.
+
+**Errors:** `stock.insufficient`, `batch.expired`, `sale.prescription_required`,
+`sale.discount_exceeds_cap`, `sale.credit_exceeds_balance`,
+`sale.register_session_required`, `payment.reference_required`,
+`sale.overpayment_not_allowed`.
+
+### 5.3 `GET /api/v1/sales` · `GET /api/v1/sales/{id}`
+
+**Permission:** `sales.view`
+
+**Query:** `status`, `payment_status`, `customer_id`, `cashier_id`,
+`location_id`, `from` / `to` (business dates), `source`, `search` (sale
+number), `sort` (`created_at` default, `grand_total`, `sale_number`).
+
+### 5.4 `POST /api/v1/sales/{id}/payments`
+
+**Permission:** `sales.createPayment` · **`Idempotency-Key` required**
+
+Records an additional tender against a posted sale — for example a card
+payment settling the balance after a cash tender. `payment_status` is
+recomputed from `SUM(sale_payments.amount)` on every write.
+
+### 5.5 `POST /api/v1/sales/{id}/void`
+
+**Permission:** `sales.void`
+
+Marks the sale `voided` and writes **reversing** `stock_movements` rows. The
+sale row itself is never edited — money is never edited. A sale with returns
+against it cannot be voided (`sale.not_voidable`).
+
+### 5.6 `POST /api/v1/sales/{id}/returns`
+
+**Permission:** `sales.createReturn` · **`Idempotency-Key` required**
+
+**Request**
+
+```json
+{
+  "reason_code": "damaged",
+  "reason_note": "Box crushed",
+  "restock_approved": false,
+  "items": [
+    { "sale_item_id": "…", "quantity": "2.000", "restock_quantity": "0.000",
+      "disposition": "quarantine" }
+  ],
+  "refund_amount": "20.00",
+  "refund_method_id": "…",
+  "cash_refund_approved": false
+}
+```
+
+The refund is computed **from the original sale lines** — the original unit
+price, discount share and tax share are read from the `sale_items` snapshots,
+never recomputed from today's price.
+
+**Restock is approved per item.** A stock movement is written **only** for an
+item approved as restockable. An unapproved return changes the money but not
+the stock (ACC-7).
+
+**Refund policy (DEC-18):** refund to the original method or to store credit.
+A **cash** refund requires `cash_refund_approved` and is audited.
+
+### 5.7 Quotations
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET` | `/api/v1/quotations` | `sales.manageQuotations` |
+| `POST` | `/api/v1/quotations` | `sales.manageQuotations` |
+| `GET` | `/api/v1/quotations/{id}` | `sales.manageQuotations` |
+| `PATCH` | `/api/v1/quotations/{id}` | `sales.manageQuotations` |
+| `POST` | `/api/v1/quotations/{id}/convert` | `sales.create` |
+
+A quotation is a **priced draft**. It reserves no stock and posts nothing to
+the ledger. `available_quantity` on a line is a **display snapshot**, not a
+reservation. Conversion creates a **new sale** with the prices re-resolved
+server-side — the quotation is never mutated into a sale.
+
+### 5.8 `GET /api/v1/payment-methods`
+
+**Permission:** any authenticated staff member
+
+Returns the configured tenders with `code`, `name`, `is_cash`, `is_credit`,
+`requires_reference`, `is_online`, `sort_order`. `"Mixed"` is a **derived
+display value** for a sale with more than one tender — it has no row and is
+never seeded (DEC-10).
+
+---
+
+## 6. Customers
+
+### 6.1 `GET /api/v1/customers` · `POST /api/v1/customers`
+
+**Permission:** `customers.view` / `customers.create`
+
+**Query:** `search` (name, phone, customer code), `customer_type`,
+`customer_group_id`, `has_balance`, `sort`.
+
+The list response includes the **derived** figures — `current_balance` and
+`total_purchases` — computed from `customer_transactions`, never stored as
+editable columns (F-58, F-60).
+
+### 6.2 `GET /api/v1/customers/{id}` · `PATCH /api/v1/customers/{id}`
+
+**Permission:** `customers.view` / `customers.edit`
+
+### 6.3 `GET /api/v1/customers/{id}/transactions`
+
+**Permission:** `customers.view`
+
+The append-only customer ledger, newest first, with `transaction_number`
+(`CTX-{YYYY}-{NNNN}`), `transaction_type`, `debit_amount`, `credit_amount`,
+`balance_after`, `reference_type`, `reference_id`, `business_date`.
+
+### 6.4 `GET /api/v1/customer-groups` · `POST` · `PATCH`
+
+**Permission:** `customers.viewGroups` / `customers.manageGroups`
+
+Returns `discount_percent` (automatic, applied at line level before tax) and
+`max_discount_percent` (the Cashier ceiling). A **manager** may exceed the
+group cap up to a configured maximum (DEC-6); a cashier may not. The Manager's
+numeric ceiling is a business setting and is unset until the pilot sets it.
+
+### 6.5 `GET /api/v1/customer-transactions`
+
+**Permission:** `customers.view`
+
+A ledger-wide view across all customers, for the reports.
+
+---
+
+## 7. Prescriptions
+
+### 7.1 `GET /api/v1/prescriptions` · `POST /api/v1/prescriptions`
+
+**Permission:** `prescriptions.view` / `prescriptions.create`
+
+**`Idempotency-Key` required on create.**
+
+**Request**
+
+```json
+{
+  "customer_id": null,
+  "patient_name": "Rashed Uddin",
+  "patient_age": 45,
+  "patient_gender": "male",
+  "patient_contact": "0171…",
+  "doctor_name": "Dr. Ayesha Siddiqua",
+  "doctor_registration_no": "…",
+  "hospital_or_clinic": null,
+  "issue_date": "2026-12-05",
+  "validity_days": 30,
+  "priority": "normal",
+  "notes": null,
+  "clinical_notes": "…",
+  "items": [
+    { "medicine_id": "…", "quantity": "20.000", "unit_id": "…",
+      "dosage": "1 tablet", "frequency": "twice daily",
+      "duration": "7 days", "instructions": "After meals" }
+  ]
+}
+```
+
+**Response `201`**
+
+```json
+{
+  "data": {
+    "id": "…",
+    "prescription_number": "RX-2026-0001",
+    "status": "received",
+    "customer_id": null,
+    "patient_name": "Rashed Uddin",
+    "patient_age": 45,
+    "patient_gender": "male",
+    "doctor_name": "Dr. Ayesha Siddiqua",
+    "issue_date": "2026-12-05",
+    "valid_until": "2027-01-04",
+    "priority": "normal",
+    "items": [
+      { "id": "…", "medicine_id": "…", "quantity": "20.000",
+        "dispensed_quantity": "0.000", "status": "pending",
+        "dosage": "1 tablet", "frequency": "twice daily", "duration": "7 days" }
+    ],
+    "created_at": "2026-12-05T09:15:00Z"
+  }
+}
+```
+
+> **Clinical notes are excluded from this response.** `clinical_notes` is
+> returned only by `GET /prescriptions/{id}` and only when the caller holds
+> `prescriptions.clinical_notes.view` (DEC-9). A caller with `prescriptions.view`
+> but not the clinical-notes grant receives the resource **without** the field
+> — not an error, and not a null placeholder.
+
+`patient_age` and `patient_gender` are collected **only if a legal need is
+documented** (DEC-8) and are stored as *age at issue*, never a date of birth.
+
+### 7.2 `GET /api/v1/prescriptions/{id}`
+
+**Permission:** `prescriptions.view`
+
+Returns the full resource. `clinical_notes` is present only when the caller
+holds `prescriptions.clinical_notes.view`. `prescriptions.print` includes the
+notes only if the caller holds the clinical-notes grant.
+
+**Errors:** `permission.phi_denied` is **not** returned for the missing field —
+the field is simply absent. `permission.phi_denied` is reserved for an
+explicit request for a PHI-only resource.
+
+### 7.3 `POST /api/v1/prescriptions/{id}/dispensings`
+
+**Permission:** `prescriptions.dispense`
+
+```json
+{
+  "items": [
+    { "prescription_item_id": "…", "batch_id": "…", "quantity": "10.000" }
+  ],
+  "payments": [
+    { "payment_method_id": "…", "amount": "125.00" }
+  ]
+}
+```
+
+The dispensing is **always tied to a sale**. The endpoint creates the sale,
+the sale items, the payments, the dispensing, the dispensing items, the stock
+movements and the prescription status updates **in one transaction**.
+
+A **partial dispense is a first-class outcome** — the row records only what
+left the shelf, and the prescription item's `dispensed_quantity` reflects the
+remainder still owed (ACC-12).
+
+**Errors:** `prescription.expired`, `prescription.already_dispensed`,
+`prescription.quantity_exceeded`, `stock.insufficient`.
+
+### 7.4 `GET /api/v1/prescriptions/{id}/dispensings`
+
+**Permission:** `prescriptions.view`
+
+### 7.5 Attachments
+
+| Method | Path | Permission |
+|---|---|---|
+| `POST` | `/api/v1/prescriptions/{id}/attachments` | `prescriptions.attach` |
+| `GET` | `/api/v1/prescriptions/{id}/attachments` | `prescriptions.view` |
+| `GET` | `/api/v1/attachments/{id}/content` | `prescriptions.view` |
+| `DELETE` | `/api/v1/attachments/{id}` | `prescriptions.attach` |
+
+Upload accepts `multipart/form-data`. The bytes are stored **outside the web
+root** and served through the authorising endpoint, which **logs every
+access**. `file_name` is never used as a path. Maximum 10 MB.
+
+Attachments are **never cached offline**.
+
+### 7.6 `POST /api/v1/prescriptions/{id}/print`
+
+**Permission:** `prescriptions.print`
+
+Returns the print-ready payload. The print layout itself is a frontend
+concern.
+
+### 7.7 Expiry
+
+Prescription expiry runs as a **scheduled job**, not a lazy read-time check.
+It writes a System-attributed entry and the record is **never deleted**
+(DEC-17).
+
+---
+
+## 8. Purchasing
+
+### 8.1 Suppliers
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET` | `/api/v1/suppliers` | `purchases.viewSuppliers` |
+| `POST` | `/api/v1/suppliers` | `purchases.createSupplier` |
+| `GET` | `/api/v1/suppliers/{id}` | `purchases.viewSuppliers` |
+| `PATCH` | `/api/v1/suppliers/{id}` | `purchases.editSupplier` |
+
+`supplier_code` is server-minted (`SUP-{NNNN}`).
+
+### 8.2 Purchase orders
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET` | `/api/v1/purchase-orders` | `purchases.viewPurchaseOrders` |
+| `POST` | `/api/v1/purchase-orders` | `purchases.createPurchaseOrders` |
+| `GET` | `/api/v1/purchase-orders/{id}` | `purchases.viewPurchaseOrders` |
+| `PATCH` | `/api/v1/purchase-orders/{id}` | `purchases.editPurchaseOrders` |
+| `POST` | `/api/v1/purchase-orders/{id}/submit` | `purchases.createPurchaseOrders` |
+| `POST` | `/api/v1/purchase-orders/{id}/approve` | `purchases.approveOrders` |
+| `POST` | `/api/v1/purchase-orders/{id}/cancel` | `purchases.approveOrders` |
+
+Lifecycle: `draft` → `pending_approval` → `approved` → `in_transit` →
+`received` → `cancelled`. Only an **approved** PO may be received against.
+Approval is permission-gated and writes an audit row.
+
+Lines live in `purchase_order_items` and are editable while the PO is a draft.
+`received_quantity` may never exceed `quantity`.
+
+### 8.3 Purchases
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET` | `/api/v1/purchases` | `purchases.viewPurchases` |
+| `POST` | `/api/v1/purchases` | `purchases.createPurchases` |
+| `GET` | `/api/v1/purchases/{id}` | `purchases.viewPurchases` |
+| `PATCH` | `/api/v1/purchases/{id}` | `purchases.editPurchases` |
+| `POST` | `/api/v1/purchases/{id}/post` | `purchases.editPurchases` |
+
+**`Idempotency-Key` required on create.**
+
+`payment_status` and `goods_receipt_status` are **independent axes**, so
+"partial payment with goods received" is representable (F-45).
+
+### 8.4 Goods receipts
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET` | `/api/v1/goods-receipts` | `purchases.viewGoodsReceipts` |
+| `POST` | `/api/v1/goods-receipts` | `purchases.createGoodsReceipts` |
+| `GET` | `/api/v1/goods-receipts/{id}` | `purchases.viewGoodsReceipts` |
+| `POST` | `/api/v1/goods-receipts/{id}/post` | `purchases.createGoodsReceipts` |
+
+**Posting is the moment the batches exist.** One transaction inserts the GRN
+items, the `medicine_batches`, the `stock_levels` rows and the
+`stock_movements` — or none of them.
+
+`manufactured_batch_id` on each line is the link proving that posting created
+the batch (ACC-13). `expiry_date` is **required** — a batch with no expiry
+cannot be sold safely.
+
+Partial receipt is supported: `received_quantity` on the PO line is
+incremented, and it may never exceed the ordered quantity.
+
+### 8.5 Purchase returns
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET` | `/api/v1/purchase-returns` | `purchases.viewReturns` |
+| `POST` | `/api/v1/purchase-returns` | `purchases.processReturns` |
+| `GET` | `/api/v1/purchase-returns/{id}` | `purchases.viewReturns` |
+| `POST` | `/api/v1/purchase-returns/{id}/approve` | `purchases.processReturns` |
+
+**`Idempotency-Key` required on create.**
+
+`reason_code` is one of five controlled values — `expired`, `damaged`,
+`wrong_item`, `quality_issue`, `over_stock`. A controlled list in the schema,
+not free text.
+
+**Credit is not issued until the return is approved.** Restocking happens on
+approval and posts a `stock_movements` row of type `purchase_return`.
+
+---
+
+## 9. Finance
+
+### 9.1 `GET /api/v1/cash-registers` · `POST /api/v1/cash-registers`
+
+**Permission:** `finance.cashRegister`
+
+### 9.2 Register sessions
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET` | `/api/v1/cash-register-sessions` | `finance.cashRegister` |
+| `POST` | `/api/v1/cash-register-sessions` | `finance.cashRegister` |
+| `GET` | `/api/v1/cash-register-sessions/{id}` | `finance.cashRegister` |
+| `POST` | `/api/v1/cash-register-sessions/{id}/close` | `finance.cashRegister` |
+
+**Open** — `POST` with `cash_register_id` and `opening_float`. **One open
+session per register**; a second open attempt is `409
+register.session_already_open` (DEC-15).
+
+**Close** — `POST` with `closing_counted` and an optional `variance_note`. The
+server computes `expected_cash` from the session's cash movements, sets
+`variance_amount = closing_counted − expected_cash`, and moves the session to
+`closed`. A `reviewed` state follows.
+
+A **cash sale with no open session is rejected** with
+`sale.register_session_required`.
+
+### 9.3 `GET /api/v1/cash-movements`
+
+**Permission:** `finance.cashRegister`
+
+Every cash movement, with `movement_type`, `amount`, `direction`,
+`description`, `balance_after`, `reference_type`, `reference_id`.
+
+`movement_type` distinguishes `expense` from `withdrawal` — a withdrawal is
+money taken out by the owner; an expense is money spent (F-66).
+
+### 9.4 `GET /api/v1/expenses` · `POST /api/v1/expenses` · `PATCH /api/v1/expenses/{id}`
+
+**Permission:** `finance.viewExpenses` / `finance.manageExpenses` ·
+**`Idempotency-Key` required on create**
+
+`category` ∈ `rent` \| `utilities` \| `salary` \| `transport` \|
+`maintenance` \| `supplies` \| `other`. A cash expense also writes a
+`cash_movements` row of type `expense`.
+
+### 9.5 `GET /api/v1/income` · `POST /api/v1/income`
+
+**Permission:** `finance.viewIncome` / `finance.manageIncome` ·
+**`Idempotency-Key` required on create**
+
+`source` ∈ `sales` \| `services` \| `refunds` \| `other`. The Income page's
+`"Other"` aggregate is **documented as** `Refunds + Other` (F-67).
+
+### 9.6 `GET /api/v1/transactions`
+
+**Permission:** `finance.viewTransactions`
+
+The **financial ledger** — a traceable register *over* the source records,
+not a replacement for them. `transaction_code` is `TXN-{YYYY}-{NNNN}` and is
+the cross-module join key. `TXN-` is the **financial** ledger only; the
+customer ledger uses `CTX-`.
+
+**Query:** `transaction_type`, `direction`, `source_type`, `party_type`,
+`party_id`, `from` / `to`, `search` (transaction code).
+
+---
+
+## 10. Reports
+
+`GET /api/v1/reports/{kind}` where `kind` ∈ `sales`, `purchases`,
+`inventory`, `expiry`, `profit-loss`, `tax`, `customers`.
+
+**Permission:** the matching report permission — `reports.viewSales`,
+`reports.viewPurchases`, `reports.viewInventory`, `reports.viewExpiry`,
+`reports.viewProfitLoss`, `reports.viewTaxReports`, `reports.viewCustomers`.
+
+**Shared query parameters:** `from`, `to` (business dates, `Asia/Dhaka`),
+`location_id`, `format` (`json` | `csv`).
+
+**Response `200`**
+
+```json
+{
+  "data": { "…": "…" },
+  "meta": {
+    "from": "2026-12-01",
+    "to": "2026-12-05",
+    "generated_at": "2026-12-05T09:15:00Z",
+    "currency_code": "BDT"
+  }
+}
+```
+
+Each kind returns its own `data` shape:
+
+| Kind | `data` contains |
+|---|---|
+| `sales` | Net sales (posted sales − returns − voids), by cashier, top medicines, monthly trend |
+| `purchases` | Received separated from ordered, by category, top suppliers, trend |
+| `inventory` | On-hand, reserved and available as **three distinct figures**, value, by category, low and out of stock |
+| `expiry` | Grouped by actual expiry date and remaining quantity, with value at risk |
+| `profit-loss` | Revenue = posted sales − returns − discounts; COGS = Σ `unit_cost_snapshot × quantity`; gross and net profit |
+| `tax` | Sales tax collected, purchase tax paid, net liability — **from tax snapshots, not recomputed** |
+| `customers` | Revenue by group, top customers, new customers per month; **volume separated from outstanding balance** |
+
+Historical COGS is **never** derived from a current purchase price — the
+profit-and-loss report reads `sale_items.unit_cost_snapshot`.
+
+---
+
+## 11. Dashboard and notifications
+
+### 11.1 `GET /api/v1/dashboard`
+
+**Permission:** `dashboard.view`
+
+The eight tiles, **computed from the database, not hardcoded**, each with a
+delta against a **documented** comparison window.
+
+```json
+{
+  "data": {
+    "today_sales": "48250.00",
+    "today_sales_delta_percent": "12.4",
+    "today_sales_comparison": "same period yesterday",
+    "month_sales": "1184000.00",
+    "month_sales_delta_percent": "4.1",
+    "month_sales_comparison": "same period last month",
+    "today_transactions": 38,
+    "average_sale_value": "1269.74",
+    "low_stock_count": 7,
+    "expiring_soon_count": 12,
+    "pending_prescriptions": 3,
+    "today_profit": "10420.00",
+    "recent_sales": [ { "…": "…" } ],
+    "top_selling": [ { "…": "…" } ]
+  },
+  "meta": { "currency_code": "BDT", "business_date": "2026-12-05" }
+}
+```
+
+### 11.2 `GET /api/v1/notifications`
+
+**Permission:** `notifications.view`
+
+Returns **the caller's own** notifications — read from
+`notification_recipients`, not from a global list. The topbar bell and the
+Notifications page must read this **one source** (F-86).
+
+**Query:** `unread_only`, `type`, `severity`, `page`.
+
+### 11.3 `POST /api/v1/notifications/{id}/read` · `POST /api/v1/notifications/{id}/dismiss`
+
+**Permission:** `notifications.view`
+
+Sets `read_at` / `dismissed_at` on the caller's own recipient row.
+
+### 11.4 `GET /api/v1/notifications/preferences` · `PATCH /api/v1/notifications/preferences`
+
+**Permission:** authenticated
+
+Reads and writes `staff_members.notification_preferences`.
+
+---
+
+## 12. Settings
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET`/`PATCH` | `/api/v1/settings/pharmacy` | `settings.editPharmacyProfile` |
+| `GET`/`PATCH` | `/api/v1/settings/business` | `settings.editBusinessSettings` |
+| `GET`/`POST` | `/api/v1/tax-rules` | `settings.viewTaxRules` / `settings.editTaxRules` |
+| `PATCH`/`DELETE` | `/api/v1/tax-rules/{id}` | `settings.editTaxRules` |
+| `GET`/`POST` | `/api/v1/payment-methods` | `settings.viewPaymentMethods` / `settings.editPaymentMethods` |
+| `PATCH` | `/api/v1/payment-methods/{id}` | `settings.editPaymentMethods` |
+| `GET`/`PATCH` | `/api/v1/settings/invoice` | `settings.editInvoiceSettings` |
+| `GET`/`PATCH` | `/api/v1/settings/security` | `settings.editSecuritySettings` |
+| `GET`/`PATCH` | `/api/v1/settings/notifications` | `settings.editNotificationSettings` |
+
+`pharmacy_profile.nid_number` is **never** exposed in a response. `tax_rules`
+carries `rate` as a ratio with `CHECK (rate >= 0 AND rate <= 1)`.
+
+---
+
+## 13. Devices and sync
+
+### 13.1 `POST /api/v1/devices`
+
+**Permission:** `settings.manageDevices`
+
+Registers a terminal. The client sends a device credential; the server stores
+**only its hash** in `device_key_hash`. The device is created with `status =
+'pending'` and `is_offline_enabled = false` — **registration alone does not
+make a device offline-eligible**.
+
+```json
+{
+  "device_name": "Till 01 — Front Counter",
+  "device_type": "pos",
+  "serial_number": null
+}
+```
+
+**Response `201`** returns the one-time device credential. It is shown once
+and never retrievable again.
+
+### 13.2 `GET /api/v1/devices` · `GET /api/v1/devices/{id}`
+
+**Permission:** `settings.manageDevices` / `devices.view`
+
+Never returns `device_key_hash`.
+
+### 13.3 `POST /api/v1/devices/{id}/approve`
+
+**Permission:** `devices.approve`
+
+Sets `status = 'active'`, `approved_by`, `approved_at`. `is_offline_enabled`
+is set here — **owner or administrator approval is required before a device
+may operate offline**.
+
+### 13.4 `POST /api/v1/devices/{id}/revoke`
+
+**Permission:** `devices.revoke`
+
+Sets `status = 'revoked'`, `revoked_at`, `revoked_by`, `revocation_reason`.
+The device is **denied sync immediately** and instructed to purge its local
+cache. Revocation is audited.
+
+### 13.5 `POST /api/v1/sync/push`
+
+**Permission:** authenticated, on a **registered, active** device ·
+**`Idempotency-Key` required** · **Response `202`**
+
+**Request**
+
+```json
+{
+  "operations": [
+    {
+      "operation_id": "uuid",
+      "operation_type": "sale.create",
+      "schema_version": 1,
+      "client_created_at": "2026-12-05T09:15:00Z",
+      "idempotency_key": "uuid",
+      "payload_hash": "sha256:…",
+      "payload": { "local_sale_id": "uuid", "items": [], "payments": [] }
+    }
+  ]
+}
+```
+
+The batch is sent **in creation order**. Each operation is processed in **its
+own transaction** — one failure does not block the batch.
+
+**Response `202`**
+
+```json
+{
+  "data": {
+    "results": [
+      {
+        "operation_id": "uuid",
+        "result_status": "accepted",
+        "server_reference": { "sale_id": "…", "sale_number": "PH2601-0001" }
+      },
+      {
+        "operation_id": "uuid",
+        "result_status": "already_processed",
+        "server_reference": { "sale_id": "…", "sale_number": "PH2601-0001" }
+      },
+      {
+        "operation_id": "uuid",
+        "result_status": "conflict",
+        "error_code": "sync.payload_hash_mismatch",
+        "error_params": { "expected": "sha256:…", "received": "sha256:…" }
+      },
+      {
+        "operation_id": "uuid",
+        "result_status": "rejected",
+        "error_code": "stock.insufficient",
+        "error_params": { "requested": "10.000", "available": "4.000" }
+      }
+    ],
+    "accepted": 1, "already_processed": 1, "rejected": 1, "conflict": 1
+  }
+}
+```
+
+`result_status` ∈ `accepted` \| `already_processed` \| `rejected` \|
+`conflict`.
+
+- A **duplicate** returns `already_processed` with the **previous result** —
+  never a reprocessing.
+- An operation whose `payload_hash` differs from the stored one is a
+  **conflict**, never auto-resolved.
+- A revoked or unknown device is rejected at the door with `device.revoked`.
+
+### 13.6 `GET /api/v1/sync/pull`
+
+**Permission:** authenticated, on a registered active device
+
+**Query:** `cursor` (a composite cursor), `resource_type` (optional filter).
+
+Returns the changes **since the client's cursor**, per resource type —
+`medicines`, `batches`, `stock`, `customers`, `settings`, `permissions`. The
+response carries a `next_cursor` and the client records it **only after a
+successful apply**.
+
+Pull is **scoped by the caller's permissions** — a cashier's device never
+pulls clinical notes it may not read. `device_data_scopes.include_phi`
+defaults to `false` and is the enforcement point.
+
+### 13.7 `GET /api/v1/sync/status`
+
+**Permission:** authenticated on a registered device
+
+```json
+{
+  "data": {
+    "device_id": "…",
+    "status": "active",
+    "is_offline_enabled": true,
+    "last_sync_at": "2026-12-05T09:10:00Z",
+    "pending_operations": 3,
+    "failed_operations": 1,
+    "conflicted_operations": 0,
+    "cursors": [
+      { "resource_type": "medicines", "last_version": 482, "last_pulled_at": "2026-12-05T09:10:00Z" }
+    ]
+  }
+}
+```
+
+---
+
+## 14. Audit and health
+
+### 14.1 `GET /api/v1/audit-logs`
+
+**Permission:** `audit_logs.view`
+
+**Query:** `actor_id`, `action`, `entity_type`, `entity_id`, `from` / `to`.
+
+The audit trail is **append-only**. A row records `actor_id`, `actor_role`,
+`action`, `entity_type`, `entity_id`, `before_data`, `after_data`, `reason`,
+`ip_address`, `device_id`, `correlation_id`, `occurred_at`.
+
+### 14.2 `GET /api/v1/health` · `GET /api/v1/readiness`
+
+**Permission:** none
+
+`/health` returns `200` if the process is up. `/readiness` checks the
+database connection and returns `503` with a body that names the failing
+dependency, but **no credentials and no connection string**.
+
+---
+
+## 15. Offline client contract
+
+The client stores an operation in IndexedDB **before** any network attempt.
+This is the shape the server expects.
+
+```json
+{
+  "operation_id": "uuid",
+  "device_id": "uuid",
+  "operation_type": "sale.create",
+  "schema_version": 1,
+  "client_created_at": "2026-12-05T09:15:00Z",
+  "idempotency_key": "uuid",
+  "payload_hash": "sha256:…",
+  "payload": {
+    "local_sale_id": "uuid",
+    "customer_id": null,
+    "location_id": "uuid",
+    "items": [
+      { "medicine_id": "uuid", "batch_id": "uuid", "quantity": "10.000",
+        "unit_id": "uuid", "discount_percent": "0.0000" }
+    ],
+    "payments": [
+      { "payment_method_id": "uuid", "amount": "125.00" }
+    ]
+  },
+  "status": "pending"
+}
+```
+
+| Rule | Where it is enforced |
+|---|---|
+| `operation_id` is generated **before** the first network request | Client |
+| `payload` is **immutable** after creation | Client; the server detects a violation through `payload_hash` |
+| `idempotency_key` is reused on **every** retry | Client; the server stores it `UNIQUE` |
+| The operation record is written **before** any network attempt | Client (`pending_operations` store) |
+| The server is the **deduplication point** | Server (`sync_operations.operation_id` unique) |
+| An operation is **never** marked synced until the server confirms it | Client (`status` moves to `synced` only on `accepted` / `already_processed`) |
+
+### 15.1 Provisional receipts
+
+| State | The reference |
+|---|---|
+| Before sync | `local_sale_id` — the client's local reference |
+| After sync | `sale_number` — the server's final invoice number |
+| Both retained | The client keeps both, so the trail from provisional to final is auditable |
+
+The offline receipt is marked *"Pending sync — provisional receipt"*. **No
+offline path produces something that looks like a final invoice.**
+
+---
+
+## 16. Cross-cutting rules
+
+| Rule | Applies to |
+|---|---|
+| **The server is the sole authority** on price, discount, tax and totals | Every pricing endpoint. Client-sent values are ignored and recomputed, never compared |
+| **Exactly-once** | Every mutation. `UNIQUE` idempotency keys, `UNIQUE (local_sale_id)`, `sync_operations` returns the previous result on a duplicate |
+| **Immutable intent** | Every transaction line carries its snapshots — `unit_price`, `unit_cost_snapshot`, `tax_rate_snapshot`, `discount_percent`, and the medicine, batch and expiry names |
+| **No silent loss** | A failed sync operation stays visible in `sync_operations`. A conflict is routed to a manager and never auto-resolved |
+| **Negative stock is impossible** | Every stock write. `CHECK (quantity_on_hand >= 0)` on `stock_levels` |
+| **Every sale line names a batch** | `sale_items.batch_id` is `NOT NULL` |
+| **Money is never edited** | Posted `sales`, `sale_payments`, `stock_movements`, `customer_transactions` and `audit_logs`. Corrections are reversals or new transactions |
+| **Codes, not prose** | Every status field is a stable lowercase code. The frontend maps code → message-catalogue key |
+| **Pagination on every list** | Every `GET` collection endpoint |
+| **Permissions on every protected route** | Every endpoint except `/health`, `/readiness`, `/auth/login`, `/auth/password/forgot`, `/auth/password/reset` and the 2FA enrol/verify pair |
+| **CORS is an explicit allowlist** | Never `*` |
+
+---
+
+## 17. What this contract does not settle
+
+| Item | Why | Where it is decided |
+|---|---|---|
+| The exact tax rate | DEC-7's rate is provisional pending the pilot pharmacy. The **treatment** is settled: tax resolves from `tax_rules` server-side, and an empty table resolves to zero tax | `docs/decisions.md` |
+| The number of POS terminals | DEC-2 is provisional. It affects only the **size** of the DEC-1 allowance, not any endpoint shape | `docs/decisions.md` |
+| The Manager's discount ceiling above the group cap | DEC-6 settles the **authority**; the numeric maximum is a business setting, unset until the pilot sets it | `docs/decisions.md` |
+| Whether a purchase needs a second approver | `purchase_orders.approved_by` is single for now | Phase 6 |
+| Attachment storage | Backend filesystem or object storage. `prescription_attachments.stored_path` is the seam either way | Phase 6 |
+| The final permission catalogue | 61 keys in 8 groups after the Phase 2 corrections. The 41 in the current file are the starting point | Phase 2 (F-07) |
+
+---
+
+## 18. Next
+
+The contract is settled. The work it feeds:
+
+1. Populate `backend/requirements.txt`.
+2. Rewrite `backend/app/config.py` — the JWT config becomes opaque
+   server-side sessions, and the committed secret is regenerated.
+3. Create the Phase 1 models: `number_sequences`, `locations`,
+   `business_settings`, `pharmacy_profile`, `audit_logs`.
+4. **Import every new model in `backend/alembic/env.py`.**
+5. Generate and run the first Alembic migration against PostgreSQL 16.
+6. Prove the migration runs on a clean database **and** from the previous
+   schema version.
+
+The endpoint order follows the roadmap in `docs/product-specifications.md` §13.
+**Phase 4 (the online POS slice) is the gate** — §5 is the contract that must
+be proven first.

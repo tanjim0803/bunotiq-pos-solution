@@ -1,0 +1,741 @@
+# BunotiQ Pharmacy POS — Decision Record
+
+**Version:** 1.0 · **Updated:** 5 December 2026
+
+Phase 0 of the roadmap (`docs/product-specifications.md` §13). This file records
+the resolutions of **DEC-1 … DEC-18**, the decisions that were open in spec §12.
+
+The spec is the reference for *what must be true*. This file records *why it is
+that way* — the reasoning behind each choice, so a later change can challenge a
+decision rather than re-derive it.
+
+**Spec §12 is now the index of these decisions.** Where the two disagree, this
+file carries the rationale and the spec carries the rule.
+
+---
+
+## How to read this
+
+| Field | Meaning |
+|---|---|
+| **Status** | `Decided` — settled; build against it. `Provisional` — a working assumption pending an external fact, with the phase that must confirm it named. |
+| **Blocks** | The phase that cannot start until the decision holds. `—` means nothing is blocked. |
+| **Revisit when** | The trigger that would reopen the decision. A settled decision is still revisable — that is not a failure of the decision. |
+
+**Three statuses exist deliberately.** A decision marked `Decided` that later
+proves wrong is corrected by a new row here, not by silently editing the spec.
+A decision marked `Provisional` is *not* a gap to be closed by whoever happens
+to implement it — it is an open question with a named owner and a deadline.
+
+---
+
+## Summary
+
+| # | Decision | Status | Blocks |
+|---|---|---|---|
+| DEC-1 | Offline stock conflict policy | **Decided** — bounded allowance, with strict as the fallback | Phase 5 |
+| DEC-2 | Number of POS terminals | **Provisional** — one terminal at pilot | Phase 5 |
+| DEC-3 | Deployment topology | **Decided** — single shop computer, Docker Compose | Phase 8 |
+| DEC-4 | Customer credit allowed at the till | **Decided** — yes, bounded by balance | Phase 4 |
+| DEC-5 | Who may override FEFO batch selection | **Decided** — Pharmacist + Manager, audited | Phase 4 |
+| DEC-6 | Discount authority by role | **Decided** — Manager above cap, Cashier within | Phase 4 |
+| DEC-7 | Tax treatment and rate | **Decided** (treatment) / **Provisional** (rate) | Phase 3 (rate only) |
+| DEC-8 | Patient data collection | **Decided** — age/gender only, opt-in on documented need | Phase 6 |
+| DEC-9 | Prescription clinical notes access | **Decided** — Pharmacist + Administrator only | Phase 2 |
+| DEC-10 | Payment methods at launch | **Decided** — Cash, Card, Mobile Payments, Bank Transfer | Phase 3 |
+| DEC-11 | Multi-location | **Decided** — schema supports it, UI ships single | — |
+| DEC-12 | Remote access | **Decided** — LAN only in v1 | Phase 8 |
+| DEC-13 | Medicine catalogue sourcing | **Decided** — manual entry, seeded starter set | Phase 3 |
+| DEC-14 | Quotation vs invoice | **Decided** — priced draft, no reservation | Phase 6 |
+| DEC-15 | Cash register per terminal | **Decided** — one register, session-scoped | Phase 7 |
+| DEC-16 | Receipt numbering | **Decided** — `{PREFIX}{YYMM}-{NNNN}`, prefix configurable | Phase 3 |
+| DEC-17 | Prescription validity period | **Decided** — 30 days, configurable | Phase 6 |
+| DEC-18 | Refund policy on returns | **Decided** — original method or credit, never cash unless approved | Phase 6 |
+
+**Two decisions remain provisional.** DEC-2 and DEC-7's rate both require a fact
+only the pilot pharmacy can supply. Neither blocks Phase 1, Phase 2 or the
+architecture of any later phase — see each entry for exactly what it holds up.
+
+---
+
+## The decisions
+
+### DEC-1 — Offline stock conflict policy
+
+**Decision.** **Bounded allowance.** Before a terminal loses connectivity, the
+server reserves a limited quantity per registered device. The reservation is
+recorded in `stock_levels.quantity_reserved`, so the server always knows what
+the device was entitled to sell.
+
+**Status.** Decided. The *policy* is settled; the *allowance quantity* is a
+configured setting, not a constant.
+
+**Rationale.** A single pharmacy has a small, finite stock. Strict blocking
+would mean a terminal that loses its network link cannot sell anything — at a
+busy counter that reads as the shop being closed, and staff would route around
+it by keeping a second connection or by recording sales on paper. "Pending
+with review" is worse: it permits negative stock, which the spec's
+`CHECK (quantity_on_hand >= 0)` exists to prevent, and an oversell in a
+regulated pharmacy is a licensing problem, not a reporting nuisance.
+
+Bounded allowance is the middle position: offline operation stays useful, and
+the oversell window is capped at a quantity the owner can choose to make small.
+
+**Implementation notes.**
+- The allowance is a **business setting**, not a hardcoded number. The owner
+  chooses it; a sensible default is derived from the size of the location's
+  stock. It is not a decision this project should make for them.
+- The reservation is **server-side and recorded**. The client does not decide
+  what it was entitled to sell.
+- A sale exceeding the allowance is **never auto-resolved**. It becomes a
+  conflict routed to a manager (spec §8, `.agents/skills/offline-sync/`).
+- If the pilot runs more terminals than the allowance was sized for, the
+  fallback is strict — see DEC-2.
+
+**Blocks.** Phase 5 (offline POS & sync) — F-106.
+
+**Revisit when.** The allowance proves too tight in practice (staff blocked
+from selling), or the pilot confirms a terminal count high enough that
+per-device reservations are impractical.
+
+---
+
+### DEC-2 — Number of POS terminals
+
+**Decision.** **Provisional: one terminal at pilot.** The architecture supports
+any number; the pilot is assumed to run a single POS terminal, with the
+offline allowance sized for that.
+
+**Status.** Provisional — pending confirmation from the pilot pharmacy.
+
+**Rationale.** This is the only fact in DEC-1..DEC-18 that cannot be derived
+from the code, the spec or reasonable reasoning. It is an operational fact
+about the pilot shop, and guessing it silently would make DEC-1's branch
+selection and the allowance quantity look settled when neither is.
+
+One terminal is assumed because it is the smallest assumption that is also
+*safe*: with a single terminal, bounded allowance and strict produce nearly
+identical behaviour, so an incorrect guess of "one" cannot oversell. Guessing
+"three" and being wrong in the other direction would.
+
+**What this actually blocks.** Only the *magnitude* of the DEC-1 allowance,
+not the policy, not the schema, not the sync protocol. Phases 1–4 are
+unaffected — they run against a single online terminal either way.
+
+**Owner.** Pilot pharmacy. **Confirm before** Phase 5 begins.
+
+**Revisit when.** The pilot shop confirms its terminal count, or a second
+terminal is installed.
+
+---
+
+### DEC-3 — Deployment topology
+
+**Decision.** **A single shop computer running Docker Compose.** FastAPI and
+PostgreSQL run as Docker services on it; the frontend is served through the
+same local reverse proxy.
+
+**Status.** Decided.
+
+**Rationale.** The pharmacy owns one machine and one internet connection that
+is not guaranteed. A single-host deployment means one thing to back up, one
+thing to restore and one thing to keep offline. It also means the API can be
+run without internet access — which the offline requirements demand and which
+a hosted deployment cannot promise.
+
+**Implementation notes.**
+- PostgreSQL is **not exposed to the LAN**. Only the API connects to it.
+- Backups go to multiple generations, encrypted, **at least one off the shop
+  computer** (spec §14).
+- The reverse proxy terminates TLS for LAN access.
+
+**Blocks.** Phase 8 (hardening) — F-126.
+
+**Revisit when.** The pharmacy operates more than one location, or the shop
+computer is replaced by a rented server.
+
+---
+
+### DEC-4 — Customer credit allowed at the till
+
+**Decision.** **Yes — bounded by the customer's outstanding balance.** Store
+credit is a supported tender in the payment stage.
+
+**Status.** Decided.
+
+**Rationale.** Credit sales are a normal part of a neighbourhood pharmacy's
+trade, and the customer group / balance machinery already exists to support
+them (spec §4, `customer_transactions`). Refusing credit entirely would push
+the practice off-system, onto paper — which loses the audit trail that is one
+of the three reasons this system exists.
+
+The bound is what makes it safe. A credit tender is validated against the
+customer's outstanding balance at checkout and posted as a ledger entry. A
+cashier cannot extend credit beyond what the customer already owes; a manager
+can, and that action is audited.
+
+**Implementation notes.**
+- The bound is the customer's **outstanding balance**, not a credit limit
+  field that is free to drift. `business_settings.default_credit_limit` exists
+  as a fallback ceiling but the balance is authoritative.
+- A credit sale with a `balance_due` posts a `customer_transactions` row
+  (`CTX-` series) in the same transaction as the sale.
+- A credit tender with no customer attached is rejected — there is no account
+  to owe the balance.
+
+**Blocks.** Phase 4 (online POS slice) — F-21, F-59.
+
+**Revisit when.** The pilot reports that credit sales are a significant share
+of trade and needs a formal credit-limit workflow.
+
+---
+
+### DEC-5 — Who may override FEFO batch selection
+
+**Decision.** **Pharmacist and Manager only.** The override is **audited**:
+actor, batch chosen, batch skipped, reason.
+
+**Status.** Decided.
+
+**Rationale.** FEFO exists so that the medicine with the shortest life is sold
+first. An override is a deliberate decision to sell a different batch than the
+system chose — which is sometimes correct (the earlier batch is quarantined
+pending a quality check, the customer asked for a specific brand, the earlier
+batch's packaging is damaged) and sometimes is an attempt to sell stock that
+should not be sold.
+
+Two roles is the right line. The **Pharmacist** is the only role with the
+professional judgement to assess a batch's condition. The **Manager** owns
+the stock and its commercial risk. A **Cashier** has neither — they are
+counting money at a till and should not be adjudicating medicine quality.
+An **Inventory Clerk** handles stock records, not clinical or commercial
+judgement about a specific batch being sold.
+
+**Implementation notes.**
+- Enforced **server-side** on the sale endpoint, not by hiding a button. The
+  frontend permission matrix is a UI aid only (spec §10, `AGENTS.md`).
+- The audit row is written **in the checkout transaction**, so an override
+  cannot be separated from the sale it justified.
+- Expired, quarantined and recalled batches are **never** overridable — no
+  role may sell them. The override selects between *sellable* batches only.
+- This is the permission `sales.discount.apply`'s sibling: a distinct
+  permission, e.g. `sales.batch.override`.
+
+**Blocks.** Phase 4 (online POS slice) — F-13.
+
+**Revisit when.** The pilot needs a manager to delegate override authority
+to a pharmacist who is not the account holder, or vice versa.
+
+---
+
+### DEC-6 — Discount authority by role
+
+**Decision.** **Cashier may apply discount up to the customer group's cap.
+Manager may exceed the group cap, up to a configured maximum. Every manual
+discount is audited.**
+
+**Status.** Decided.
+
+**Rationale.** Two distinct discount sources exist, and conflating them is the
+trap:
+
+1. **The customer group's automatic discount** (`discount_percent`) — a
+   standing arrangement, applied by the system at line level before tax, capped
+   by the group's `max_discount_percent`. This is not a privilege; it is a
+   customer benefit, and every role that can sell may apply it.
+2. **A manual discount at the till** — a discretionary act with a margin cost.
+
+The rule separates them. A Cashier selling to a customer in a group with a 10%
+discount applies 10% and is within their authority — this is what makes the
+group discount meaningful at all. A Cashier wanting to give 15% on a 10% group
+is exceeding the arrangement and cannot. A Manager can exceed the cap, because
+the Manager owns the commercial decision and the margin, and the amount is
+audited.
+
+**Implementation notes.**
+- Discount applies at **line level, before tax** — spec §5.5 calculation order.
+- The cap is enforced **server-side** against the group's
+  `max_discount_percent` and the caller's effective permission.
+- "Manager above the group cap" needs an upper bound, or it is unbounded
+  discretion. That upper bound is a **business setting** (a maximum
+  discount percent), not a constant in code. It is left unset until the pilot
+  sets it — the Manager's authority is capped by the group cap until then.
+- Manual discounts write an `audit_logs` row with actor, customer, line,
+  percent and amount.
+
+**Blocks.** Phase 4 (online POS slice) — F-18.
+
+**Revisit when.** The pilot wants managers to discount freely, or wants a
+second tier between Cashier and Manager.
+
+---
+
+### DEC-7 — Tax treatment and rate
+
+**Decision — treatment (settled).** Tax **resolves from `tax_rules` at
+pricing time, server-side only**. The rate is configuration, never a constant.
+The `tax_rules` table supports `tax_type` (`sales` | `exempt` | `purchase`) and
+`tax_included_in_price`, so a rate can be tax-inclusive (extraction from the
+shelf price) or tax-exclusive (added on top).
+
+**Decision — rate (provisional).** **No rate is seeded.** The `tax_rules`
+table is created and left empty until the pilot pharmacy confirms its
+registration status and rate. The POS resolves tax from the rules table; with
+no active rule, the resolved tax is zero.
+
+**Status.** Treatment decided. Rate provisional — pending the pilot pharmacy.
+
+**Rationale.** The spec's warning — *"do not assume 10%"* — is correct, and the
+hardcoded `TAX_RATE = 0.1` in the POS is the exact defect it describes. The
+deeper fix is architectural: **the rate must not be a constant anywhere**, in
+the frontend or the backend. Once it is configuration, the question of what to
+seed is a data-entry task, not an architectural one — and that is why the
+treatment could be settled now while the rate remains open.
+
+A pharmacy in Bangladesh that is not registered for VAT charges no tax. Seeding
+a rate would either over-collect from every customer or under-collect from the
+registered ones. Seeding **nothing** is the only safe default: the pharmacy
+configures the rate once, correctly, and until then the system charges what
+the pharmacy actually charges.
+
+**Implementation notes.**
+- The POS's `TAX_RATE = 0.1` constant is **removed** in Phase 4, not earlier.
+  Leaving it in place while "the rate is configuration" is decided would be
+  a decision that exists only on paper.
+- Tax is resolved by the pricing service, not by the frontend. The frontend
+  never computes tax; it renders the server's `tax_amount`.
+- An empty `tax_rules` table yields zero tax — this is a valid, tested
+  configuration, not an error state.
+- Tax is a **line-level snapshot** (`tax_rate_snapshot`, `tax_amount`); a
+  later change to the rule never alters a historical invoice (ACC-9).
+
+**Blocks.** Phase 3 for the *rate* (the `tax_rules` seed only). The
+treatment blocks nothing — it is part of the Phase 4 pricing service.
+
+**Owner.** Pilot pharmacy. **Confirm before** the Phase 3 seed.
+
+**Revisit when.** The pilot confirms its VAT registration status and rate.
+
+---
+
+### DEC-8 — Patient data collection
+
+**Decision.** **Age and gender only, and only when a documented business or
+legal need exists.** No address, no name beyond what the transaction requires,
+no clinical detail beyond the prescription's clinical notes.
+
+**Status.** Decided. The *columns exist but stay NULL* until a documented need
+is established.
+
+**Rationale.** This is a privacy decision with a compliance tail, and the
+default must be the restrictive one. Every field collected without a need is
+PHI the system stores, encrypts, backs up and can leak. Bangladesh's pharmacy
+regulation requires prescription records to be retained; it does not require a
+full patient profile for a cash sale.
+
+The decision is split from the implementation deliberately. `prescriptions.patient_age`
+and `patient_gender` exist in the schema, nullable, and are **not populated**
+until someone documents why. That way the schema does not have to be migrated
+later, and the privacy default is enforced by leaving data absent rather than
+by removing a capability.
+
+**Implementation notes.**
+- Patient age/gender are collected **on prescriptions**, not on every sale.
+  A cash sale with no prescription needs no patient record.
+- When age is collected, it is stored as an **age at issue**, not a date of
+  birth — a date of birth is a stable identifier and supports re-identification
+  across records; an age does not.
+- `patients.date_of_birth` in the customer table stays NULL and is not exposed
+  in any list response.
+- Clinical notes are a separate matter — see DEC-9.
+
+**Blocks.** Phase 6 (customers, purchases, prescriptions) — F-48, F-53.
+
+**Revisit when.** A documented legal or business need for a specific patient
+field is established. The need is written down before the field is populated.
+
+---
+
+### DEC-9 — Prescription clinical notes access
+
+**Decision.** **Pharmacist and Administrator only.** `prescriptions.clinical_notes.view`
+is a **separate permission** from `prescriptions.view`.
+
+**Status.** Decided.
+
+**Rationale.** Clinical notes carry the patient's diagnosis, medication history
+and clinical reasoning — the most sensitive data in the system. A cashier
+taking payment has no clinical role and no need for it. Granting general
+prescription access implicitly grants clinical-note access, which is how the
+current frontend leaks it: the detail page renders `"Clinical Notes"`
+unconditionally, and no Prescriptions permission group exists at all.
+
+Separating the permission is the whole point. A Cashier may legitimately need
+to *see that* a prescription exists and *that it is dispensed* — to ring up the
+medicine — without seeing why the doctor prescribed it. `prescriptions.view`
+covers the former; `prescriptions.clinical_notes.view` covers the latter.
+
+Administrator is included because the owner of the pharmacy is accountable for
+every record the system holds, and an owner who cannot read a record cannot
+audit it.
+
+**Implementation notes.**
+- `prescriptions.clinical_notes.view` is checked **separately** on the
+  prescription detail endpoint and **filtered out of list responses**. A list
+  of prescriptions must not carry clinical notes to a caller who may not read
+  them (spec §10: list endpoints filter by the caller's permissions).
+- The cashier cannot read patient age or gender by default either — those ride
+  the same permission as clinical notes.
+- The prescription **print** output (`prescriptions.print`) includes clinical
+  notes **only** when the caller holds the clinical-notes permission. A
+  prescription printed for dispensing purposes may need the notes; one printed
+  for a receipt may not. This is checked at render time, not assumed.
+- Attachments are served through an authorising endpoint with access logged —
+  never as a public path (spec §10, `.agents/skills/security-review/`).
+
+**Blocks.** Phase 2 (auth & access) — the permission catalogue and the
+Administrator's full grant.
+
+**Revisit when.** The pilot needs a dispensing technician role with clinical
+access — a new role, not a widened grant.
+
+---
+
+### DEC-10 — Payment methods at launch
+
+**Decision.** **Cash, Card, Mobile Payments, Bank Transfer.** Store Credit is
+also a configured method (DEC-4), enabled when the customer-credit flow ships.
+
+**Status.** Decided.
+
+**Rationale.** These four cover Bangladeshi pharmacy trade: cash for most
+sales, card for larger ones, bKash/Nagad/rocket for the mobile-first majority,
+and bank transfer for institutional or bulk orders. "Mobile Payments" is one
+configured method rather than three per provider — the provider is recorded in
+the payment's `reference_number` (the transaction ID), which is what the
+pharmacy reconciles against anyway.
+
+**Implementation notes.**
+- The seed creates exactly these rows. **"Online" and "Mixed" are not
+  methods.** "Mixed" is a *derived display value* for a sale with more than
+  one tender and must never be seeded (spec §6, `docs/database-planning.md`).
+- `requires_reference` is set for Card and Mobile Payments — the card auth
+  code or MFS transaction ID is the reconciliation key. Cash does not.
+- A method used on a posted sale is never deleted, only deactivated.
+- `CHECK (NOT (is_cash AND is_credit))` — a tender is cash or credit, never
+  both.
+
+**Blocks.** Phase 3 (catalogue & inventory) — the `payment_methods` seed.
+
+**Revisit when.** The pilot reports a method in daily use that is missing —
+Cheque, for instance, is plausible for institutional orders.
+
+---
+
+### DEC-11 — Multi-location
+
+**Decision.** **The schema supports multiple locations. The UI ships
+single-location.** Every stock table is keyed by `location_id`; the interface
+shows one location.
+
+**Status.** Decided.
+
+**Rationale.** `stock_levels` is unique on `(batch_id, location_id)` and stock
+movements carry a location. Retrofitting that later means migrating every
+stock row, every movement and every transaction header — far more expensive
+than carrying one extra column from the start.
+
+The UI does not need the complexity. A single pharmacy with a single shop does
+not have branches to switch between, and a location switcher in the sidebar is
+a control nobody uses and somebody eventually mis-clicks during a busy
+transaction. The schema is future-proofed; the interface is not.
+
+**Implementation notes.**
+- One `locations` row is seeded with `is_default = true`.
+- The POS resolves the location from the session, not from a client field, so
+  a client cannot sell stock from an arbitrary location.
+
+**Blocks.** Nothing.
+
+**Revisit when.** The pharmacy opens a second location or a storage area that
+holds its own stock.
+
+---
+
+### DEC-12 — Remote access
+
+**Decision.** **LAN only in v1. No public exposure.** The API is reachable from
+the local network only; it is never published to the internet.
+
+**Status.** Decided.
+
+**Rationale.** The system holds patient clinical notes and a complete money
+ledger, and it runs on one shop computer. Publishing it would mean exposing
+an internet-facing FastAPI instance — the largest attack surface in the
+project — to benefit a case that does not yet exist. A shop owner working from
+home needs a remote-desktop session, not a public API.
+
+**Implementation notes.**
+- PostgreSQL is **not exposed to the LAN or the internet**. Only the API
+  connects to it (spec §10, `infra/`).
+- LAN access is over **HTTPS** through the local reverse proxy (Caddy or
+  Nginx), so session cookies can be `Secure`.
+- CORS is an **explicit allowlist** — never `*`, never reflecting an arbitrary
+  `Origin` with credentials enabled. The current `allow_origins=["*"]` in
+  `backend/app/main.py` is a finding and is replaced in Phase 1 (F-123).
+- No cloud tunnel, no public reverse-proxy rule, no port forwarding.
+
+**Blocks.** Phase 8 (hardening) — deployment and the security checklist.
+
+**Revisit when.** The pilot asks for access from outside the pharmacy. That
+conversation is about a VPN or a bastion host, not about opening a port.
+
+---
+
+### DEC-13 — Medicine catalogue sourcing
+
+**Decision.** **Manual entry, with a seeded starter set.** Reference data
+(units, categories, brands, dosage forms, manufacturers) is seeded; **no fake
+medicines, suppliers, customers, prescriptions or sales** are seeded as if
+they were real data.
+
+**Status.** Decided.
+
+**Rationale.** The pharmacy already has its catalogue — it is in a drawer, on a
+shelf, in a spreadsheet, or in the owner's head. Importing it is a data-entry
+task the owner performs once. What the software must supply is the *structure*
+to receive it: the canonical list of units, the category tree, the dosage
+forms, the brand names.
+
+The one hard rule is that seeded reference data is **structural** and seeded
+**business data is absent**. A seeded medicine named "Test Tablet 500mg" is
+indistinguishable, six months later, from a real medicine nobody can account
+for — and it will be sold, costed and reported on. The pharmacy's own catalogue
+is entered by the pharmacy.
+
+**Implementation notes.**
+- The seed covers: units (8), categories (10), brands (6), medicine forms,
+  manufacturers, one default location, one default customer group, one
+  walk-in customer, five system roles, the full permission catalogue, number
+  sequences, payment methods, business settings and the pharmacy profile
+  placeholder.
+- Category, brand and unit dropdowns are populated from the API — **the full
+  list, not the truncated subsets** the prototype shows (6 of 10 categories,
+  5 of 6 brands, 5 of 8 units) (spec §16, gap 20).
+- The seed is **versioned and idempotent** — running it twice changes nothing.
+- A barcode must be **scannable**, not decorative (spec §16, gap 18).
+
+**Blocks.** Phase 3 (catalogue & inventory) — F-27, F-28.
+
+**Revisit when.** The pilot has an existing catalogue in a spreadsheet that
+would justify a one-off import tool.
+
+---
+
+### DEC-14 — Quotation vs invoice
+
+**Decision.** **A quotation is a priced draft. It reserves no stock, holds no
+batch, and does not become an invoice on its own.**
+
+**Status.** Decided.
+
+**Rationale.** A quotation and an invoice look similar and mean different
+things. An invoice records money that changed hands and a batch that left the
+shelf. A quotation records a price offered to a customer who has not bought
+anything.
+
+Conflating them is how pharmacies accidentally oversell. If a quotation
+reserved stock, then a month of unanswered quotations would hold the shop's
+entire slow-moving stock off the shelf — and if it did not, but was treated as
+an invoice, the books would show revenue that never existed.
+
+**Implementation notes.**
+- `quotations` and `quotation_items` exist, with lines, prices and totals —
+  a quotation is priced (DEC-14 is why `quotation_items` was added to the
+  schema at all).
+- A quotation does **not** create `stock_movements`, does **not** update
+  `stock_levels`, does **not** create a customer ledger entry and does
+  **not** post to the financial ledger.
+- Converting a quotation to an invoice is a **new sale** that copies the
+  lines, with prices **re-resolved at the server** — the quotation's prices
+  are a snapshot of what was offered, not a price lock. The conversion is
+  audited and both documents are retained.
+- A quotation may expire. Expiry does not affect stock either way.
+
+**Blocks.** Phase 6 (customers, purchases, prescriptions) — F-69 in
+`docs/features-planning.md`, and the quotation table work.
+
+**Revisit when.** The pilot wants quotations to hold a price for a period
+long enough to be honoured at conversion.
+
+---
+
+### DEC-15 — Cash register per terminal
+
+**Decision.** **One cash register, session-scoped.** A register session is
+opened with an opening float by a named staff member and closed with a
+counted amount; the variance is recorded.
+
+**Status.** Decided.
+
+**Rationale.** A "cash register" in a single-location pharmacy is the physical
+drawer at the counter. It is not an abstract account. Modelling one register
+with many concurrent sessions would imply a cashier can open the same drawer
+twice, which is precisely the error the cash reconciliation exists to catch.
+
+Session-scoping gives the reconciliation something to reconcile against: the
+sales that posted a `cash_movement` into a named session, the expenses paid
+from it, the withdrawals from it, the counted amount at close, and the
+difference.
+
+**Implementation notes.**
+- `cash_registers` permits more than one row; `cash_register_sessions` is
+  where the discipline lives. A register may have **one open session** at a
+  time.
+- A sale posted against an open session writes its `cash_movement` **inside
+  the checkout transaction** — the movement is not a follow-up step that can
+  fail separately.
+- A cash sale with **no open session** is rejected, not silently untracked.
+  That is a deliberate refusal: cash that is not in a drawer cannot be
+  reconciled.
+- The close endpoint computes expected vs counted and records the variance.
+  The prototype's "Close Register" button has no model behind it — this
+  decision is what it will be built against.
+
+**Blocks.** Phase 7 (finance & reporting) — F-63, F-64, F-65.
+
+**Revisit when.** The pharmacy operates more than one till at the counter and
+needs per-till registers.
+
+---
+
+### DEC-16 — Receipt numbering
+
+**Decision.** **`{PREFIX}{YYMM}-{NNNN}` — e.g. `PH2601-0001`.** The prefix is
+configurable per installation (`business_settings.invoice_prefix`, default
+`PH`). The number is allocated **server-side** from `number_sequences`.
+
+**Status.** Decided.
+
+**Rationale.** The prefix lets each pharmacy's invoices carry its own
+identifier, which matters for a regulated trade where invoices are submitted
+to authorities. The `YYMM` period makes the number sortable by month and
+readable to a human, and the `{NNNN}` counter gives a fixed-width number that
+sorts correctly as a string.
+
+The full scheme is in spec §4. The formats differ per document type
+(`PUR-`, `PO-`, `GRN-`, `RET-`, `CTX-`, `TXN-`, …) but they all resolve from
+`number_sequences` under `FOR UPDATE`, so two terminals never mint the same
+number.
+
+**Implementation notes.**
+- The offline client **never mints an invoice number**. It uses a local
+  provisional reference until the sale syncs (spec §8).
+- `number_sequences` is allocated inside the transaction that creates the
+  document, so a rolled-back transaction does not burn a number.
+- `TXN-` is the **financial** ledger only. The customer ledger is `CTX-`. The
+  prototype reuses `TXN-` for both — that is a defect, not a format (spec
+  §16, gap 12).
+
+**Blocks.** Phase 3 — the `number_sequences` seed and the `business_settings`
+row.
+
+**Revisit when.** The pilot specifies its own invoice format requirement
+(mandated format, different period grouping, sequential-without-period).
+
+---
+
+### DEC-17 — Prescription validity period
+
+**Decision.** **30 days, configurable per prescription.** A prescription is
+valid until `issue_date + validity_days`.
+
+**Status.** Decided.
+
+**Rationale.** A prescription is a clinical authorisation to dispense a
+specific medicine in a specific regimen. It is not a permanent authorisation,
+and it is not valid indefinitely — a chronic patient gets a fresh
+prescription, and an acute prescription should not be filled six months later
+when the clinical picture has changed.
+
+30 days matches the common practice for acute prescriptions in Bangladeshi
+practice and comfortably covers a course of antibiotics. Storing the value per
+prescription rather than only globally means the pharmacist can shorten or
+extend it for a specific case — a chronic-condition prescription may be
+re-issued with a longer window.
+
+**Implementation notes.**
+- Expiry runs as a **scheduled job**, not a lazy check at read time, and writes
+  a **System-attributed** history entry (spec §5, `docs/features-planning.md`
+  F-50). A prescription that expires is visible as expired, with a reason —
+  it does not silently disappear from the queue.
+- The expiry job does not delete the record. An expired prescription remains
+  auditable.
+- Dispensing an expired prescription is rejected with a distinct error code.
+- Dispensing a prescription past its validity window is blocked even if the
+  medicine is in stock.
+
+**Blocks.** Phase 6 (customers, purchases, prescriptions) — F-48, F-50.
+
+**Revisit when.** The pilot's prescribers routinely use a different window, or
+chronic-condition prescriptions need a longer default.
+
+---
+
+### DEC-18 — Refund policy on returns
+
+**Decision.** **Refund to the original payment method, or to customer credit.
+Never cash unless explicitly approved.**
+
+**Status.** Decided.
+
+**Rationale.** A refund to the original method is the default because it
+returns the money by the route it came, which is what the customer's own
+statement will show and what the pharmacy's reconciliation expects. Store
+credit is the alternative because a customer who received cash back can walk
+out with the cash and the goods.
+
+**Cash refunds require explicit approval** — by a role holding a refund
+permission, recorded in the audit log with the actor and reason. Cash is the
+only tender that leaves the shop's traceable system entirely; an unrestricted
+cash refund is an unrecorded removal of money and unrecorded return of stock.
+
+**Implementation notes.**
+- A return is computed **from the original sale lines** (ACC-7), never from
+  the current price of the medicine. The refund reflects what was paid.
+- **Restock is approved per item**, not per return. A returned item goes back
+  on the shelf only when it is approved restockable; the restock creates a
+  `stock_movements` row. A returned item that is not restocked is written
+  off, and the two outcomes are distinguishable in the ledger.
+- The refund amount is bounded by the amount actually paid on the original
+  sale. A refund cannot exceed the original payment.
+- Sales-return statuses are the same vocabulary as purchase-return statuses.
+  The prototype uses different sets on the two pages (spec §16, gap 15).
+
+**Blocks.** Phase 6 (customers, purchases, prescriptions) — the sale-return
+and purchase-return work.
+
+**Revisit when.** The pilot needs cash refunds without per-transaction
+approval, or requires a refund policy that differs by payment method.
+
+---
+
+## What this file does not decide
+
+Some open items remain in `docs/database-planning.md` §7. They are **not**
+Phase 0 decisions — they are implementation choices that belong to the phase
+that builds them:
+
+| Item | Decided in |
+|---|---|
+| Prescription attachment storage — backend filesystem vs object storage | Phase 6 |
+| Approval workflow depth — does a purchase need a second approver? | Phase 6 |
+| The `tax_rules` seed values | Phase 3, after DEC-7's rate is confirmed |
+
+---
+
+## Change log
+
+| Date | Change |
+|---|---|
+| 5 December 2026 | Initial record. DEC-1..DEC-18 resolved. DEC-2 and DEC-7's rate recorded as provisional pending pilot-pharmacy confirmation. |

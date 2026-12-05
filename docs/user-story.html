@@ -1,0 +1,2033 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BunotiQ Pharmacy POS — User Story Flow</title>
+<style>
+  :root {
+    --ink: #16211c;
+    --ink-2: #4a5a52;
+    --ink-3: #7b8a82;
+    --line: #dfe6e1;
+    --line-2: #eef2ef;
+    --bg: #f7f9f7;
+    --card: #ffffff;
+    --green: #1f6b4a;
+    --green-2: #2f8c62;
+    --green-soft: #e8f3ed;
+    --amber: #a8620a;
+    --amber-soft: #fdf1de;
+    --red: #a33228;
+    --red-soft: #fbeae8;
+    --blue: #245a86;
+    --blue-soft: #e6eff7;
+    --violet: #5b3d8a;
+    --violet-soft: #f0eafa;
+    --radius: 8px;
+    --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--ink);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- Layout ---------- */
+
+  .shell {
+    display: grid;
+    grid-template-columns: 264px minmax(0, 1fr);
+    min-height: 100vh;
+  }
+
+  /* ---------- Sidebar ---------- */
+
+  .side {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    overflow-y: auto;
+    background: var(--card);
+    border-right: 1px solid var(--line);
+    padding: 24px 0 40px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 22px 20px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--line-2);
+  }
+
+  .brand-mark {
+    width: 30px; height: 30px;
+    border-radius: 6px;
+    background: var(--green);
+    color: #fff;
+    display: grid; place-items: center;
+    font-weight: 700; font-size: 13px;
+    flex: none;
+  }
+
+  .brand-text strong { display: block; font-size: 15px; letter-spacing: -0.01em; }
+  .brand-text span { font-size: 11.5px; color: var(--ink-3); }
+
+  .nav-group-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    padding: 18px 22px 7px;
+  }
+
+  .nav-link {
+    display: block;
+    padding: 7px 22px;
+    color: var(--ink-2);
+    text-decoration: none;
+    font-size: 13.5px;
+    border-left: 2px solid transparent;
+  }
+
+  .nav-link:hover { background: var(--line-2); color: var(--ink); }
+  .nav-link.active {
+    color: var(--green);
+    font-weight: 600;
+    border-left-color: var(--green);
+    background: var(--green-soft);
+  }
+
+  /* ---------- Main ---------- */
+
+  .main { padding: 44px 52px 100px; max-width: 1080px; }
+
+  .eyebrow {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.11em;
+    text-transform: uppercase; color: var(--green);
+  }
+
+  h1 {
+    font-size: 34px; line-height: 1.18; letter-spacing: -0.022em;
+    margin: 10px 0 12px; font-weight: 700;
+  }
+
+  .lede {
+    font-size: 16.5px; color: var(--ink-2); max-width: 68ch; margin: 0 0 26px;
+  }
+
+  h2 {
+    font-size: 21px; letter-spacing: -0.012em;
+    margin: 52px 0 6px; font-weight: 700;
+    padding-top: 22px; border-top: 1px solid var(--line);
+  }
+
+  h2:first-of-type { border-top: none; padding-top: 0; }
+
+  h3 {
+    font-size: 15.5px; font-weight: 650; margin: 28px 0 8px;
+  }
+
+  p { margin: 0 0 13px; }
+
+  .meta {
+    display: flex; flex-wrap: wrap; gap: 7px;
+    margin: 0 0 28px; padding: 0; list-style: none;
+  }
+
+  .meta li {
+    font-size: 11.5px; font-family: var(--mono);
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 5px; padding: 3px 9px; color: var(--ink-2);
+  }
+
+  /* ---------- Stat strip ---------- */
+
+  .stats {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px; margin: 26px 0 8px;
+  }
+
+  .stat {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 14px 16px;
+  }
+
+  .stat b { display: block; font-size: 25px; letter-spacing: -0.02em; line-height: 1.2; }
+  .stat span { font-size: 11.5px; color: var(--ink-3); }
+
+  /* ---------- Persona card ---------- */
+
+  .persona {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 18px 20px; margin: 18px 0;
+    border-left: 3px solid var(--green);
+  }
+
+  .persona h4 {
+    margin: 0 0 3px; font-size: 14.5px; font-weight: 650;
+    display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+  }
+
+  .persona p { margin: 8px 0 0; font-size: 14px; color: var(--ink-2); }
+
+  .role-tag {
+    font-family: var(--mono); font-size: 10.5px; font-weight: 500;
+    background: var(--green-soft); color: var(--green);
+    border-radius: 4px; padding: 2px 7px;
+  }
+
+  /* ---------- Story card ---------- */
+
+  .story {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 20px 22px; margin: 16px 0;
+  }
+
+  .story-head {
+    display: flex; align-items: flex-start; gap: 12px; margin-bottom: 4px;
+  }
+
+  .story-id {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    background: var(--ink); color: #fff;
+    border-radius: 4px; padding: 2px 7px; flex: none; margin-top: 2px;
+  }
+
+  .story-title { font-size: 15.5px; font-weight: 650; margin: 0; flex: 1; }
+
+  .as-a {
+    font-size: 14.5px; color: var(--ink);
+    margin: 10px 0 0; padding-left: 13px;
+    border-left: 2px solid var(--green-soft);
+  }
+
+  .as-a b { font-weight: 650; }
+
+  .i-want {
+    font-size: 14.5px; color: var(--ink);
+    margin: 7px 0 0; padding-left: 13px;
+    border-left: 2px solid var(--green-soft);
+  }
+
+  .so-that {
+    font-size: 13.5px; color: var(--ink-2); font-style: italic;
+    margin: 7px 0 0; padding-left: 13px;
+    border-left: 2px solid var(--line);
+  }
+
+  /* ---------- Acceptance criteria ---------- */
+
+  .ac { margin: 15px 0 0; padding: 0; list-style: none; }
+
+  .ac li {
+    position: relative; padding: 2px 0 2px 24px;
+    font-size: 13.5px; color: var(--ink-2);
+  }
+
+  .ac li::before {
+    content: ""; position: absolute; left: 6px; top: 10px;
+    width: 7px; height: 7px; border-radius: 2px;
+    border: 1.5px solid var(--green-2);
+  }
+
+  .ac li code, .as-a code {
+    font-family: var(--mono); font-size: 12px;
+    background: var(--line-2); padding: 1px 5px; border-radius: 3px;
+    color: var(--ink);
+  }
+
+  /* ---------- Flow track ---------- */
+
+  .flow {
+    margin: 18px 0 0; padding: 0; list-style: none;
+    position: relative;
+  }
+
+  .flow::before {
+    content: ""; position: absolute; left: 13px; top: 22px; bottom: 22px;
+    width: 1px; background: var(--line);
+  }
+
+  .flow-step {
+    position: relative; padding: 0 0 20px 40px;
+  }
+
+  .flow-step:last-child { padding-bottom: 0; }
+
+  .flow-step::before {
+    content: attr(data-n);
+    position: absolute; left: 0; top: 1px;
+    width: 27px; height: 27px; border-radius: 50%;
+    background: var(--card); border: 1.5px solid var(--green-2);
+    color: var(--green); font-family: var(--mono); font-size: 11.5px;
+    font-weight: 600; display: grid; place-items: center;
+  }
+
+  .flow-step.offline::before { border-color: var(--amber); color: var(--amber); }
+
+  .flow-step h5 {
+    margin: 3px 0 4px; font-size: 14px; font-weight: 650;
+  }
+
+  .flow-step p {
+    margin: 0; font-size: 13.5px; color: var(--ink-2);
+  }
+
+  .flow-step .screen {
+    font-family: var(--mono); font-size: 11.5px; color: var(--violet);
+    background: var(--violet-soft); border-radius: 4px;
+    padding: 1px 6px; display: inline-block; margin-bottom: 6px;
+  }
+
+  /* ---------- Chips / badges ---------- */
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+
+  .chip {
+    font-size: 11px; font-family: var(--mono);
+    border-radius: 4px; padding: 2.5px 8px;
+    border: 1px solid transparent;
+  }
+
+  .chip.bl { background: var(--blue-soft); color: var(--blue); }
+  .chip.fe { background: var(--green-soft); color: var(--green); }
+  .chip.dt { background: var(--line-2); color: var(--ink-2); }
+  .chip.tst { background: var(--violet-soft); color: var(--violet); }
+  .chip.off { background: var(--amber-soft); color: var(--amber); }
+  .chip.rsk { background: var(--red-soft); color: var(--red); }
+
+  /* ---------- Callout ---------- */
+
+  .callout {
+    border-radius: var(--radius); padding: 15px 18px; margin: 18px 0;
+    border: 1px solid var(--line); background: var(--card);
+    font-size: 14px; color: var(--ink-2);
+  }
+
+  .callout.warn {
+    background: var(--amber-soft); border-color: #f0dcb8; color: #7a4a08;
+  }
+
+  .callout.danger {
+    background: var(--red-soft); border-color: #f0cdc9; color: #86271f;
+  }
+
+  .callout strong { color: inherit; }
+
+  /* ---------- Table ---------- */
+
+  .tbl-wrap {
+    border: 1px solid var(--line); border-radius: var(--radius);
+    overflow: hidden; background: var(--card); margin: 16px 0;
+  }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+
+  th {
+    text-align: left; font-size: 10.5px; font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3);
+    padding: 10px 14px; background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+
+  td {
+    padding: 10px 14px; border-bottom: 1px solid var(--line-2);
+    color: var(--ink-2); vertical-align: top;
+  }
+
+  tr:last-child td { border-bottom: none; }
+  td b { color: var(--ink); font-weight: 600; }
+  td code { font-family: var(--mono); font-size: 12px; color: var(--ink); }
+
+  /* ---------- Persona matrix ---------- */
+
+  .matrix td:first-child { font-weight: 600; color: var(--ink); white-space: nowrap; }
+
+  .yes { color: var(--green); font-weight: 700; }
+  .no { color: var(--ink-3); }
+  .cond { color: var(--amber); font-weight: 600; }
+
+  /* ---------- Responsive ---------- */
+
+  @media (max-width: 900px) {
+    .shell { grid-template-columns: 1fr; }
+    .side { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--line); }
+    .main { padding: 30px 22px 70px; }
+    h1 { font-size: 27px; }
+  }
+
+  @media print {
+    .side { display: none; }
+    .shell { grid-template-columns: 1fr; }
+    .main { padding: 0; max-width: none; }
+    .story, .persona, .tbl-wrap { break-inside: avoid; }
+    body { background: #fff; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="side">
+    <div class="brand">
+      <div class="brand-mark">BQ</div>
+      <div class="brand-text">
+        <strong>BunotiQ POS</strong>
+        <span>User Story Flow</span>
+      </div>
+    </div>
+
+    <div class="nav-group-label">The critical path</div>
+    <a class="nav-link" href="#how-to-read">How to read this</a>
+    <a class="nav-link" href="#cast">The cast</a>
+    <a class="nav-link" href="#ep1">Epic 1 — Counter sale</a>
+    <a class="nav-link" href="#ep2">Epic 2 — Prescription</a>
+    <a class="nav-link" href="#ep3">Epic 3 — Offline</a>
+    <a class="nav-link" href="#ep4">Epic 4 — Stock</a>
+    <a class="nav-link" href="#ep5">Epic 5 — Purchasing</a>
+
+    <div class="nav-group-label">The business around it</div>
+    <a class="nav-link" href="#ep6">Epic 6 — Customers</a>
+    <a class="nav-link" href="#ep7">Epic 7 — Money</a>
+    <a class="nav-link" href="#ep8">Epic 8 — Insight</a>
+    <a class="nav-link" href="#ep9">Epic 9 — Access</a>
+    <a class="nav-link" href="#ep10">Epic 10 — Language</a>
+
+    <div class="nav-group-label">Reference</div>
+    <a class="nav-link" href="#flow-map">Full flow map</a>
+    <a class="nav-link" href="#matrix">Persona × epic matrix</a>
+    <a class="nav-link" href="#traceability">Traceability</a>
+    <a class="nav-link" href="#sources">Sources</a>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <main class="main">
+
+    <div class="eyebrow">BunotiQ Pharmacy POS · Product Specification</div>
+    <h1>User Story Flow</h1>
+    <p class="lede">
+      Every story in this document is derived from the four project documents in
+      <code>docs/</code> — the product specification, the feature list, the
+      database plan and the decision record. It is a reading of those documents
+      as <em>people and moments</em>: who is at the counter, what they are
+      trying to do, and what the software must guarantee while they do it.
+    </p>
+
+    <ul class="meta">
+      <li>58 pages mapped</li>
+      <li>10 epics</li>
+      <li>5 personas</li>
+      <li>6 source documents</li>
+      <li>5 project skills</li>
+    </ul>
+
+    <div class="callout danger">
+      <strong>Read the current state first.</strong> The frontend is a
+      <strong>complete UI prototype</strong> — 58 pages with a real design
+      system, but every figure on them is hardcoded. The backend is a
+      <strong>skeleton</strong>: an empty <code>requirements.txt</code>, a
+      JWT-based config, no database, no auth, no tests. A screen existing is not
+      a feature existing. These stories describe the system as it must be, not
+      as it is.
+    </div>
+
+    <!-- ---------- HOW TO READ ---------- -->
+    <h2 id="how-to-read">How to read this</h2>
+
+    <p>
+      Each epic is a <strong>scene</strong>, not a module. It names a person, a
+      situation they are in, and the sequence of things that must happen for
+      them to leave satisfied. Within each scene the stories are written in the
+      standard form — <em>as a… I want… so that…</em> — and each carries
+      acceptance criteria that name the endpoint, the table or the invariant it
+      depends on.
+    </p>
+
+    <p>
+      The <strong>flow steps</strong> are the spine of each scene. They are
+      numbered because they are ordered: a step cannot be skipped, and a step
+      that depends on a server response is marked where it happens. Where a
+      step can only run without a network, it is drawn in amber — those are the
+      steps that carry the whole weight of the offline design.
+    </p>
+
+    <p>
+      The three project invariants run through everything: <strong>exactly-once</strong>
+      (a sale takes effect once, even under retry), <strong>immutable intent</strong>
+      (what the user saw is what gets recorded; corrections are new
+      transactions, never edits) and <strong>no silent loss</strong> (nothing
+      disappears without a human seeing it). Where a story exists because one of
+      them would otherwise break, the story says so.
+    </p>
+
+    <div class="stats">
+      <div class="stat"><b>10</b><span>Epics</span></div>
+      <div class="stat"><b>5</b><span>Personas</span></div>
+      <div class="stat"><b>8</b><span>Required UI states</span></div>
+      <div class="stat"><b>16</b><span>Acceptance criteria in spec</span></div>
+      <div class="stat"><b>69</b><span>Tables planned</span></div>
+    </div>
+
+    <!-- ---------- CAST ---------- -->
+    <h2 id="cast">The cast</h2>
+
+    <p>
+      Five roles, taken from the canonical catalogue in
+      <code>frontend/src/components/staff/permission-data.ts</code>. Each one
+      appears in the stories below with the permissions the decisions gave them.
+    </p>
+
+    <div class="persona">
+      <h4>Rezaul Karim <span class="role-tag">cashier</span></h4>
+      <p>
+        At the counter, from opening to close. Knows the regulars by name and
+        the shop by heart. Has no clinical training and no authority over
+        pricing. Needs the till to be fast, the stock to be right, and the
+        receipt to be honest. His hardest moment is a customer asking for
+        something the shelf does not have.
+      </p>
+    </div>
+
+    <div class="persona">
+      <h4>Dr. Ayesha Siddiqua <span class="role-tag">pharmacist</span></h4>
+      <p>
+        The registered pharmacist. Signs for what leaves the counter on a
+        prescription. Can read clinical notes. Can override FEFO when a batch
+        is withdrawn for a quality check. Her hardest moment is a customer
+        with an expired prescription and a genuine need.
+      </p>
+    </div>
+
+    <div class="persona">
+      <h4>Mahmud Hossain <span class="role-tag">inventory-clerk</span></h4>
+      <p>
+        Receives deliveries, counts shelves, records damage and expiry. Owns
+        the accuracy of the stock ledger. The hardest moment is a delivery that
+        does not match the purchase order, in a different batch number from the
+        one expected.
+      </p>
+    </div>
+
+    <div class="persona">
+      <h4>Tanvir Ahmed <span class="role-tag">manager</span></h4>
+      <p>
+        Owns the commercial decisions — approving purchase orders, granting
+        discounts beyond the standard, closing the register at night with a
+        variance. Reads the reports. The hardest moment is a shortfall in the
+        drawer that he cannot explain.
+      </p>
+    </div>
+
+    <div class="persona">
+      <h4>Sultana Begum <span class="role-tag">administrator · owner</span></h4>
+      <p>
+        The proprietor. Configures the pharmacy profile, the tax rules, the
+        staff and the roles. Holds every permission, including the ones nobody
+        else has — because the owner of a pharmacy is accountable for every
+        record the system holds, and an owner who cannot read a record cannot
+        audit it.
+      </p>
+    </div>
+
+    <!-- ---------- EPIC 1 ---------- -->
+    <h2 id="ep1">Epic 1 — The counter sale</h2>
+
+    <div class="persona">
+      <h4>Rezaul Karim <span class="role-tag">cashier</span></h4>
+      <p>
+        10:14 in the morning. A customer is at the counter with a phone showing
+        a prescription photo, asking for three things. The queue is behind
+        them. This is the product.
+      </p>
+    </div>
+
+    <h3>US-1.1 — As a cashier, I want to scan a barcode and have the medicine and its batch resolved instantly, so that I am not typing names while someone waits.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> cashier at a busy counter,</div>
+      <div class="i-want"><b>I want</b> to scan a barcode and have the medicine, its sellable batch and its price resolved in one step,</div>
+      <div class="so-that"><b>so that</b> the customer is served in the time it takes to walk to the shelf.</div>
+
+      <ul class="ac">
+        <li>Search matches on <b>medicine name, generic name, SKU, barcode, brand and category</b> — not three fields as the prototype does.</li>
+        <li>A scanned barcode resolves to a medicine; batch selection then happens by <b>FEFO</b>, not by the client.</li>
+        <li>The scanner hint on the search field stops being a lie — the barcode genuinely works.</li>
+        <li>Category chips derive from the result set, single-select, <code>"All"</code> default.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /medicines?search=</li>
+        <li class="chip bl">GET /medicines/barcode/{code}</li>
+        <li class="chip dt">medicines</li>
+        <li class="chip dt">medicine_barcodes</li>
+        <li class="chip tst">F-10, F-11</li>
+        <li class="chip rsk">ACC-14</li>
+      </ul>
+    </div>
+
+    <h3>US-1.2 — As a cashier, I want the batch and its expiry visible on every line, so that I never hand over medicine that is about to expire without knowing it.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> cashier,</div>
+      <div class="i-want"><b>I want</b> every cart line to show the medicine name, batch number, expiry date, available quantity in that batch, unit price and line total,</div>
+      <div class="so-that"><b>so that</b> I am selling a specific batch, not a vague product.</div>
+
+      <ul class="ac">
+        <li>Every sale line references a <b>specific batch</b>. A sale of "Paracetamol" is a sale of "Paracetamol 500mg, batch B-2214, expires 2027-03".</li>
+        <li>The cart line carries <code>medicine_id</code>, <code>batch_id</code>, <code>quantity</code>, <code>unit_id</code>, <code>discount</code> and the snapshot values shown to the customer.</li>
+        <li>Expired, quarantined and recalled batches are <b>never offered</b>.</li>
+        <li><code>generic_name</code> (the INN) and <code>form_id</code> (the dosage form) never share a field name — the most damaging naming collision in the codebase.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">GET /batches?medicine_id=</li>
+        <li class="chip dt">medicine_batches</li>
+        <li class="chip dt">stock_levels</li>
+        <li class="chip tst">F-12, F-16, F-29</li>
+        <li class="chip rsk">ACC-6, ACC-14</li>
+      </ul>
+    </div>
+
+    <h3>US-1.3 — As a cashier, I want the system to pick the batch that expires soonest and split my line across batches when there is not enough, so that nothing expires on the shelf and the customer gets all of what they asked for.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> cashier,</div>
+      <div class="i-want"><b>I want</b> FEFO batch selection by default, with the line split across batches in expiry order when one batch is not enough,</div>
+      <div class="so-that"><b>so that</b> short-dated stock moves first and the customer still receives the full quantity requested.</div>
+
+      <ul class="ac">
+        <li>The earliest-expiry <code>active</code> batch with <code>quantity_available &gt; 0</code> is selected.</li>
+        <li>If the requested quantity exceeds that batch, the line is <b>split across batches</b>, expiry ascending.</li>
+        <li>A manual batch override is offered only to roles holding the override permission, and is <b>audited</b> — actor, batch chosen, batch skipped, reason.</li>
+        <li>Expiry status is <b>computed</b> from <code>expiry_date</code>, never stored.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">GET /batches/sellable?medicine_id=</li>
+        <li class="chip dt">medicine_batches.status</li>
+        <li class="chip dt">stock_levels.quantity_available</li>
+        <li class="chip tst">F-12, F-13</li>
+        <li class="chip rsk">DEC-5</li>
+      </ul>
+    </div>
+
+    <h3>US-1.4 — As a cashier, I want the server to tell me the true price, discount and tax of my cart, so that the number on the screen is the number on the receipt.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> cashier,</div>
+      <div class="i-want"><b>I want</b> a single validation endpoint that recalculates my whole cart from the database,</div>
+      <div class="so-that"><b>so that</b> I never quote a price the server will not honour.</div>
+
+      <ul class="ac">
+        <li><code>POST /api/v1/sales/validate</code> validates every line and returns the <b>authoritative total</b>.</li>
+        <li>Client-sent prices, discounts and tax rates are <b>ignored and recomputed</b>, never compared.</li>
+        <li>Calculation order is fixed and identical on the server, in the receipt and in reports:<br>
+          <code>unit price → line discount → tax base → tax → line total → invoice discount → rounding → grand total</code></li>
+        <li>Customer-group discount applies at line level, before tax, capped by the group's <code>max_discount_percent</code> and the staff member's permission.</li>
+        <li>Tax resolves from <code>tax_rules</code>, honouring <code>tax_included_in_price</code> and the <code>Sales</code>/<code>Exempt</code>/<code>Purchase</code> type. The hardcoded <code>TAX_RATE = 0.1</code> is gone.</li>
+        <li>Per-line problems come back as <b>machine-readable codes</b>, not prose.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /sales/validate</li>
+        <li class="chip bl">GET /customer-groups/{id}</li>
+        <li class="chip bl">GET /tax-rules</li>
+        <li class="chip dt">tax_rules</li>
+        <li class="chip dt">customer_groups</li>
+        <li class="chip tst">F-17, F-18, F-19, F-20, F-24</li>
+        <li class="chip rsk">ACC-11, ACC-16</li>
+      </ul>
+    </div>
+
+    <h3>US-1.5 — As a cashier, I want a payment step where I take the money, so that I can give change and record how the customer paid.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> cashier,</div>
+      <div class="i-want"><b>I want</b> a distinct payment stage that takes a tender amount, supports multiple methods with an optional reference number, and shows me the change,</div>
+      <div class="so-that"><b>so that</b> the sale is settled before the customer leaves the counter.</div>
+
+      <ul class="ac">
+        <li>A payment step exists as a distinct stage — the prototype has none; both footer buttons just clear the cart.</li>
+        <li>Multiple methods per sale, each with an optional <code>reference_number</code> — card auth code, MFS transaction ID.</li>
+        <li>Change is computed <b>server-side</b> from <code>sum(payments) − grand_total</code>.</li>
+        <li><b>Store credit</b> is a supported tender, bounded by the customer's outstanding balance.</li>
+        <li>Overpayment beyond change follows an explicit policy — rejected or recorded as customer credit. Never silently absorbed.</li>
+        <li><code>Idempotency-Key</code> is created <b>once per checkout attempt</b> and reused on every retry.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /sales/{id}/payments</li>
+        <li class="chip dt">sale_payments</li>
+        <li class="chip dt">payment_methods</li>
+        <li class="chip tst">F-21, F-23</li>
+        <li class="chip rsk">DEC-4, ACC-2</li>
+      </ul>
+    </div>
+
+    <h3>US-1.6 — As a cashier, I want the sale to be committed as one thing, so that I never take money for a sale the system did not record.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> cashier,</div>
+      <div class="i-want"><b>I want</b> the sale, its items, its payments, the stock deduction, the customer ledger entry, the cash movement and the audit row to commit together or not at all,</div>
+      <div class="so-that"><b>so that</b> money, stock and books can never disagree.</div>
+
+      <ul class="ac">
+        <li>Stock rows are locked <code>FOR UPDATE</code>, or updated with an atomic conditional <code>UPDATE … WHERE quantity_available &gt;= :n</code> whose affected-row count is checked.</li>
+        <li><code>sale_number</code> is allocated from <code>number_sequences</code> inside the transaction — a rolled-back transaction does not burn a number.</li>
+        <li>Posted <code>sales</code>, <code>sale_payments</code>, <code>stock_movements</code>, <code>customer_transactions</code> and <code>audit_logs</code> are <b>immutable</b>.</li>
+        <li>Two terminals selling the final unit: <b>exactly one succeeds</b>. Negative stock is prevented at the <b>database</b> level.</li>
+        <li>A retry with the same idempotency key returns the original sale — never a second one.</li>
+        <li>The response carries the final <code>sale_number</code> and the server-computed totals.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /sales</li>
+        <li class="chip dt">sales · sale_items · sale_payments</li>
+        <li class="chip dt">stock_movements · stock_levels</li>
+        <li class="chip dt">customer_transactions · cash_movements</li>
+        <li class="chip dt">number_sequences</li>
+        <li class="chip tst">F-22, F-23</li>
+        <li class="chip rsk">ACC-1, ACC-2, ACC-3</li>
+      </ul>
+    </div>
+
+    <h3>US-1.7 — As a cashier, I want the receipt to print from what the server returned, so that the customer walks away with a document that matches the ledger.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> cashier,</div>
+      <div class="i-want"><b>I want</b> a receipt that renders from the server's values, in four paper sizes, honouring my invoice settings,</div>
+      <div class="so-that"><b>so that</b> the printed total equals the recorded total, and a return can be processed against it later.</div>
+
+      <ul class="ac">
+        <li>Separate CSS print layouts for <b>Thermal 80mm, Thermal 58mm, A4 and Letter</b> — no clipping from default browser margins.</li>
+        <li>Honours Invoice Settings: show logo, show tax breakdown, show discount lines, show pharmacist signature, auto-print after sale.</li>
+        <li>The receipt total equals the ledger total, including tax and discount lines.</li>
+        <li>The <b>"Receipt" button does not silently discard the cart</b>. A separate explicit <b>"Clear cart"</b> action with a confirmation dialog is required.</li>
+        <li>A <b>held / parked sale</b> survives navigation and refresh, with a visible list — a lost cart at a busy counter is a real cost.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">GET /sales/{id}/receipt</li>
+        <li class="chip dt">business_settings</li>
+        <li class="chip tst">F-25, F-26</li>
+        <li class="chip rsk">ACC-15</li>
+      </ul>
+    </div>
+
+    <h4>The flow</h4>
+    <ol class="flow">
+      <li class="flow-step">
+        <span class="screen">/sales/pos</span>
+        <h5>Scan or search</h5>
+        <p>The barcode lands in the search field. Results match name, generic, SKU, barcode, brand and category. Category chips filter the result set; "All" is the default.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/sales/pos</span>
+        <h5>Resolve the batch</h5>
+        <p>The server suggests the earliest-expiry active batch with stock. The batch picker lists expiry and remaining quantity per batch, expiry ascending, expired excluded. A pharmacist may override — and it is audited.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/sales/pos</span>
+        <h5>Build the cart</h5>
+        <p>Each line shows name, batch number, expiry, available quantity, unit price and line total. Totals come from one helper — add, remove, quantity change and discount all route through it.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">POST /sales/validate</span>
+        <h5>Validate against the server</h5>
+        <p>Every line is checked and every total is recalculated. The client shows the server's number, not its own. Per-line problems arrive as codes.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/sales/pos · payment stage</span>
+        <h5>Take the payment</h5>
+        <p>Tender amount in, change out, computed by the server. Multiple methods if the customer mixes cash and card. Store credit bounded by the customer's balance.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">POST /sales · Idempotency-Key</span>
+        <h5>Commit</h5>
+        <p>One transaction: lock, verify, allocate the number, insert the sale, items, payments, movements, balances and audit row. All or nothing.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/sales/invoices · print</span>
+        <h5>Print</h5>
+        <p>The receipt renders from the server's response. The invoice number is the one the server minted. The cart clears only because the sale committed.</p>
+      </li>
+    </ol>
+
+    <div class="callout warn">
+      <strong>Today, this epic is the prototype's weakest point.</strong> The cart
+      line is <code>{id, qty}</code> against an aggregate stock — no batch, no
+      expiry, no FEFO. Both footer buttons clear the cart; there is no payment
+      step. Tax is <code>TAX_RATE = 0.1</code>, hardcoded. The search does not
+      match barcode despite the scanner hint. The customer-group discount is
+      defined on the Groups page and never applied at the till. None of the
+      twelve prototype gaps in the POS are cosmetic.
+    </div>
+
+    <!-- ---------- EPIC 2 ---------- -->
+    <h2 id="ep2">Epic 2 — The prescription</h2>
+
+    <div class="persona">
+      <h4>Dr. Ayesha Siddiqua <span class="role-tag">pharmacist</span></h4>
+      <p>
+        A customer hands over a paper prescription. The doctor wrote three
+        medicines with dosages. The customer cannot read the doctor's handwriting
+        and does not know what "1+0+1" means. This scene is where clinical
+        data and money meet — and where the permission model earns its keep.
+      </p>
+    </div>
+
+    <h3>US-2.1 — As a pharmacist, I want to record a prescription with its actual lines, so that what the doctor prescribed is what gets dispensed.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> pharmacist,</div>
+      <div class="i-want"><b>I want</b> a prescription record with a line editor — medicine, dosage, frequency, duration, quantity and instructions —</div>
+      <div class="so-that"><b>so that</b> the dispensary knows exactly what to hand over.</div>
+
+      <ul class="ac">
+        <li><code>prescription_items</code> carries dosage, frequency, duration, quantity and instructions. The prototype's add modal asks only for a <b>count</b> of medicines — it cannot record which were prescribed.</li>
+        <li><code>RX-{YYYY}-{NNNN}</code>, server-minted.</li>
+        <li>Status: <code>received</code> · <code>partially_dispensed</code> · <code>dispensed</code> · <code>cancelled</code> · <code>expired</code>.</li>
+        <li>The prescription print layout fits the paper width.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /prescriptions</li>
+        <li class="chip dt">prescriptions · prescription_items</li>
+        <li class="chip tst">F-48, F-49, F-54</li>
+      </ul>
+    </div>
+
+    <h3>US-2.2 — As a pharmacist, I want a prescription to expire on schedule, so that an old authorisation cannot be filled as though it were current.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> pharmacist,</div>
+      <div class="i-want"><b>I want</b> prescriptions valid for 30 days by default, configurable per prescription, with expiry running as a scheduled job,</div>
+      <div class="so-that"><b>so that</b> an expired prescription is visibly expired rather than quietly absent.</div>
+
+      <ul class="ac">
+        <li>Valid until <code>issue_date + validity_days</code>, default <code>30</code>.</li>
+        <li>Expiry runs as a <b>scheduled job</b>, not a lazy read-time check, and writes a <b>System-attributed</b> history entry.</li>
+        <li>The record is <b>never deleted</b> — an expired prescription stays auditable.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /prescriptions/{id}/dispense</li>
+        <li class="chip dt">prescriptions.validity_days</li>
+        <li class="chip tst">F-50</li>
+        <li class="chip rsk">DEC-17</li>
+      </ul>
+    </div>
+
+    <h3>US-2.3 — As a pharmacist, I want to dispense partly, so that a customer who can only pay for two of three medicines leaves with two and a remainder on file.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> pharmacist,</div>
+      <div class="i-want"><b>I want</b> a dispensing that records the dispensed portion, updates the prescription's per-item status, and links to the sale,</div>
+      <div class="so-that"><b>so that</b> the prescription, the stock and the money all reflect what actually happened.</div>
+
+      <ul class="ac">
+        <li>The prescription's status and per-item status update <b>in the same transaction</b> as the sale.</li>
+        <li>Only the <b>dispensed</b> quantity is deducted from stock.</li>
+        <li>Partial dispensing is a first-class outcome — the remainder stays pending.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /prescriptions/{id}/dispensings</li>
+        <li class="chip dt">dispensings · dispensing_items</li>
+        <li class="chip tst">F-51</li>
+        <li class="chip rsk">ACC-12</li>
+      </ul>
+    </div>
+
+    <h3>US-2.4 — As a cashier, I want the system to stop me selling a prescription-only medicine without a prescription attached, so that I do not break the law by accident.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> cashier,</div>
+      <div class="i-want"><b>I want</b> the sale to be rejected when a medicine requires a prescription and none is attached, with a warning in the POS before I even try,</div>
+      <div class="so-that"><b>so that</b> the rule is enforced by the system rather than by my memory.</div>
+
+      <ul class="ac">
+        <li>A medicine flagged <code>requires_prescription</code> cannot be sold without an attached prescription — rejected with a distinct error code.</li>
+        <li>The POS warns when a prescription-required medicine is added with no prescription attached.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /sales · validation</li>
+        <li class="chip dt">medicines.requires_prescription</li>
+        <li class="chip tst">F-52</li>
+      </ul>
+    </div>
+
+    <h3>US-2.5 — As a pharmacist, I want to read the clinical notes on a prescription, so that I can counsel the patient about what was prescribed.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> pharmacist,</div>
+      <div class="i-want"><b>I want</b> to read the clinical notes, patient age and gender on a prescription,</div>
+      <div class="so-that"><b>so that</b> I can dispense safely and advise correctly.</div>
+
+      <ul class="ac">
+        <li><code>prescriptions.clinical_notes.view</code> is a <b>separate permission</b> from <code>prescriptions.view</code>, granted to <b>Pharmacist and Administrator only</b>.</li>
+        <li>Clinical notes are <b>filtered out of list responses</b> for callers who may not read them — a list endpoint filters by the caller's permissions rather than returning everything.</li>
+        <li>The detail page does not render the "Clinical Notes" panel unconditionally, as it does today.</li>
+        <li>Attachments live <b>outside the public web root</b>, are served through an authorising endpoint, and every access is logged.</li>
+        <li>Clinical notes are <b>never cached offline</b>.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">GET /prescriptions/{id}</li>
+        <li class="chip dt">prescriptions.clinical_notes</li>
+        <li class="chip dt">prescription_attachments</li>
+        <li class="chip dt">device_data_scopes.include_phi</li>
+        <li class="chip tst">F-08, F-53</li>
+        <li class="chip rsk">DEC-9, ACC-8</li>
+      </ul>
+    </div>
+
+    <h4>The flow</h4>
+    <ol class="flow">
+      <li class="flow-step">
+        <span class="screen">/prescriptions</span>
+        <h5>Receive</h5>
+        <p>The pharmacist enters the prescription with real lines — medicine, dose, frequency, duration. Patient age and gender only if a need is documented.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/prescriptions/details</span>
+        <h5>Review</h5>
+        <p>Clinical notes render only for a caller holding the clinical-notes permission. Attachments open through an authorising endpoint, and the access is logged.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/sales/pos</span>
+        <h5>Sell against it</h5>
+        <p>The POS shows the attached prescription and warns when a prescription-required medicine has none.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">POST /prescriptions/{id}/dispensings</span>
+        <h5>Dispense — fully or partly</h5>
+        <p>The dispensing records the dispensed portion, updates per-item status, deducts only what was dispensed, and posts the sale in the same transaction.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/prescriptions/history</span>
+        <h5>Expire</h5>
+        <p>A scheduled job marks the prescription expired after 30 days and writes a System-attributed entry. The record stays; the queue changes.</p>
+      </li>
+    </ol>
+
+    <!-- ---------- EPIC 3 ---------- -->
+    <h2 id="ep3">Epic 3 — The disconnected counter</h2>
+
+    <div class="persona">
+      <h4>Rezaul Karim <span class="role-tag">cashier</span></h4>
+      <p>
+        The internet drops at 15:40. Not a rare event — the pharmacy's link is
+        the shop's link. There are three people waiting. The drawer has money
+        in it. The system must not stop, and must not lose a sale, and must
+        not oversell.
+      </p>
+    </div>
+
+    <h3>US-3.1 — As a cashier, I want to keep selling when the network drops, so that a customer is not turned away because of infrastructure.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> cashier,</div>
+      <div class="i-want"><b>I want</b> the POS to keep working offline against a local snapshot of the catalogue,</div>
+      <div class="so-that"><b>so that</b> a network outage does not stop trade.</div>
+
+      <ul class="ac">
+        <li>Only a <b>registered, approved</b> device may operate offline. Device identity is a hashed credential, never a browser fingerprint.</li>
+        <li>The app shell opens with the network unavailable; the service worker caches it and the static assets.</li>
+        <li>The active locale lives in IndexedDB <code>app_meta</code>, so an offline device still renders in Bangla.</li>
+        <li>Offline stock is shown as a <b>snapshot</b> with its last-sync time visible — never as live truth.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">GET /devices</li>
+        <li class="chip dt">devices.status</li>
+        <li class="chip dt">device_key_hash</li>
+        <li class="chip tst">F-100, F-102</li>
+      </ul>
+    </div>
+
+    <h3>US-3.2 — As a cashier, I want the sale recorded durably before anything is sent, so that a crash mid-request cannot lose it.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> cashier,</div>
+      <div class="i-want"><b>I want</b> the sale written to a local outbox with a client-generated UUID, an immutable payload and one idempotency key,</div>
+      <div class="so-that"><b>so that</b> the sale survives a crash and can never be submitted twice.</div>
+
+      <ul class="ac">
+        <li><code>operation_id</code> is a client UUID created <b>before the first network request</b>.</li>
+        <li>The record is written to IndexedDB <b>before any network attempt</b>.</li>
+        <li>The payload is <b>immutable</b> after creation — a correction is a new operation, never a mutation.</li>
+        <li><code>idempotency_key</code> is generated once and <b>reused on every retry</b>. A new key on retry means a duplicate sale.</li>
+        <li><code>payload_hash</code> lets the server detect an altered retry.</li>
+        <li>An operation is <b>never marked synced until the server confirms it</b>.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip fe">src/lib/offline/outbox.ts</li>
+        <li class="chip dt">pending_operations</li>
+        <li class="chip tst">F-103</li>
+        <li class="chip rsk">Exactly-once</li>
+      </ul>
+    </div>
+
+    <h3>US-3.3 — As a cashier, I want a receipt that says it is provisional, so that nobody mistakes an unsynced sale for a final invoice.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> cashier,</div>
+      <div class="i-want"><b>I want</b> a provisional receipt with a local reference, clearly marked as pending sync,</div>
+      <div class="so-that"><b>so that</b> the customer is given an honest document and the shop is not accused of issuing a fake invoice.</div>
+
+      <ul class="ac">
+        <li>It never carries a server invoice number.</li>
+        <li>The UI never shows a plain "success" for a locally stored sale — it shows <b>"Pending sync — provisional receipt"</b>.</li>
+        <li>After sync the server assigns the final invoice number, the local record updates, and the receipt can be re-printed.</li>
+        <li>Both references are retained, so the trail from provisional to final is auditable.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip fe">local_sales</li>
+        <li class="chip dt">sales.local_sale_id</li>
+        <li class="chip dt">sales.sale_number</li>
+        <li class="chip tst">F-107</li>
+        <li class="chip off">Provisional receipt</li>
+      </ul>
+    </div>
+
+    <h3>US-3.4 — As a manager, I want offline sales reconciled and conflicts routed to me, so that overselling is caught by a person and not discovered in a report.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> manager,</div>
+      <div class="i-want"><b>I want</b> pending operations pushed in order, each processed in its own transaction, with conflicts surfaced for review,</div>
+      <div class="so-that"><b>so that</b> one bad operation does not block the batch and no conflict is silently resolved.</div>
+
+      <ul class="ac">
+        <li>Each operation is processed in <b>its own transaction</b> — one failure does not block the batch.</li>
+        <li>A duplicate returns the <b>previous result</b> instead of reprocessing.</li>
+        <li>An operation whose <code>payload_hash</code> differs is a <b>conflict</b>.</li>
+        <li>A <b>revoked device is denied sync immediately</b>, is audited, and is instructed to purge its local cache.</li>
+        <li>Pull is <b>scoped by the caller's permissions</b> — a cashier's device never pulls clinical notes it may not read.</li>
+        <li>Retries use exponential backoff with jitter and a bounded attempt count. A permanently failed operation stays <b>visible to staff</b>.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /sync/push</li>
+        <li class="chip bl">GET /sync/pull?cursor=</li>
+        <li class="chip dt">sync_operations · sync_cursors</li>
+        <li class="chip dt">device_data_scopes</li>
+        <li class="chip tst">F-104, F-105, F-106</li>
+        <li class="chip rsk">ACC-4, ACC-5, DEC-1</li>
+      </ul>
+    </div>
+
+    <h4>The flow</h4>
+    <ol class="flow">
+      <li class="flow-step offline">
+        <span class="screen">offline · IndexedDB</span>
+        <h5>Connection drops</h5>
+        <p>The header indicator shows <i>offline</i>. The service worker serves the cached shell. The catalogue comes from the last snapshot, and the UI says when that snapshot was taken.</p>
+      </li>
+      <li class="flow-step offline">
+        <span class="screen">offline · /sales/pos</span>
+        <h5>Sell from the snapshot</h5>
+        <p>Search the local catalogue. Batch selection uses the last-synced snapshot. The cart warns that stock figures are a snapshot.</p>
+      </li>
+      <li class="flow-step offline">
+        <span class="screen">offline · pending_operations</span>
+        <h5>Record it locally, first</h5>
+        <p>The outbox row is written with a client UUID, an immutable payload, one idempotency key and a payload hash — before any network attempt.</p>
+      </li>
+      <li class="flow-step offline">
+        <span class="screen">offline · print</span>
+        <h5>Print a provisional receipt</h5>
+        <p>Marked "Pending sync — provisional receipt" with a local reference. No server invoice number, because there is not one yet.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">POST /sync/push</span>
+        <h5>Reconnect and push</h5>
+        <p>Operations go up in creation order, each in its own transaction. The server returns accepted, already_processed, rejected or conflict per operation.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">GET /sync/pull</span>
+        <h5>Pull what changed</h5>
+        <p>Changes since the cursor, per resource type, scoped by permission. The cursor is recorded only after a successful apply.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/sales/invoices</span>
+        <h5>Receive the final number</h5>
+        <p>The local record gains its server invoice number and the receipt re-prints with it. A conflict goes to a manager — never auto-resolved.</p>
+      </li>
+    </ol>
+
+    <div class="callout">
+      <strong>Stock conflict policy — DEC-1, decided.</strong> Bounded
+      allowance: a limited quantity per registered device is reserved
+      server-side before it disconnects, and the allocation is recorded. The
+      size of the allowance is a configured setting. <em>Pending with review</em>
+      was rejected because it permits negative stock, which the database-level
+      <code>CHECK (quantity_on_hand &gt;= 0)</code> exists to prevent.
+    </div>
+
+    <!-- ---------- EPIC 4 ---------- -->
+    <h2 id="ep4">Epic 4 — The stock ledger</h2>
+
+    <div class="persona">
+      <h4>Mahmud Hossain <span class="role-tag">inventory-clerk</span></h4>
+      <p>
+        It is the first of the month. The shelves need counting, some stock
+        expired overnight, and a delivery arrived with batch numbers nobody
+        expected. Every one of those events must land in a ledger that agrees
+        with the shelf.
+      </p>
+    </div>
+
+    <h3>US-4.1 — As an inventory clerk, I want every stock change recorded as an append-only movement, so that a mistake is corrected by a reversing entry rather than an edit.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As an</b> inventory clerk,</div>
+      <div class="i-want"><b>I want</b> every receipt, sale, return, adjustment and transfer to write one immutable movement with a type, delta, cost snapshot, reference, actor, device and idempotency key,</div>
+      <div class="so-that"><b>so that</b> the ledger can always be reconciled against the shelf and nothing can be quietly rewritten.</div>
+
+      <ul class="ac">
+        <li><code>stock_movements</code> is append-only — enforced at the database permission level, not just in application code.</li>
+        <li>Every movement carries <code>unit_cost_snapshot</code>, so historical COGS never shifts when a purchase price changes.</li>
+        <li><code>stock_levels</code> is the current projection, unique on <code>(batch_id, location_id)</code>, carrying on-hand, reserved, available and a <code>version</code> for optimistic concurrency.</li>
+        <li>Sellable quantity is <code>on_hand − reserved</code>. Negative stock is prevented at the <b>database</b> level.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">GET /stock/movements</li>
+        <li class="chip bl">GET /stock/levels</li>
+        <li class="chip dt">stock_movements · stock_levels</li>
+        <li class="chip tst">F-32, F-33, F-34</li>
+      </ul>
+    </div>
+
+    <h3>US-4.2 — As an inventory clerk, I want to record an adjustment against a specific batch with a reason, so that expiry and damage are visible rather than absorbed.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As an</b> inventory clerk,</div>
+      <div class="i-want"><b>I want</b> to record an adjustment — addition, subtraction, expiry, damage or restock — against a named batch with a mandatory reason,</div>
+      <div class="so-that"><b>so that</b> the reason for every difference is on record.</div>
+
+      <ul class="ac">
+        <li>Types are <code>addition</code> · <code>subtraction</code> · <code>expiry</code> · <code>damage</code> · <b>restock</b> — the prototype has four types and is missing <code>restock</code>.</li>
+        <li>The <b>summary tiles include every type</b> — <code>Expiry</code> has records in the prototype but no tile of its own.</li>
+        <li><code>quantity_before</code> and <code>quantity_after</code> are recomputed server-side.</li>
+        <li>Adjustments are batch-specific, with per-line before/after — the header alone cannot hold which batches moved.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /stock-adjustments</li>
+        <li class="chip dt">stock_adjustments · stock_adjustment_items</li>
+        <li class="chip tst">F-35</li>
+      </ul>
+    </div>
+
+    <h3>US-4.3 — As an inventory clerk, I want to see which stock is close to expiry, so that I can move it before it becomes waste.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As an</b> inventory clerk,</div>
+      <div class="i-want"><b>I want</b> near-expiry stock grouped by actual expiry date with remaining quantity and value at risk,</div>
+      <div class="so-that"><b>so that</b> I can discount or return it while it still has value.</div>
+
+      <ul class="ac">
+        <li>The expiry window is a business setting — <code>expiry_alert_days</code>, default <code>90</code>.</li>
+        <li>A daily worker raises near-expiry notifications against the staff who can act on them.</li>
+        <li>Expiry status is <b>computed</b> from <code>expiry_date</code>, never stored — a nightly job marks batches expired, but the date is the truth.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">GET /stock/expiry</li>
+        <li class="chip bl">GET /reports/expiry</li>
+        <li class="chip dt">medicine_batches.expiry_date</li>
+        <li class="chip tst">F-31, F-38</li>
+      </ul>
+    </div>
+
+    <h3>US-4.4 — As an inventory clerk, I want a real scannable barcode, so that the shelf label can be scanned at the counter.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As an</b> inventory clerk,</div>
+      <div class="i-want"><b>I want</b> the barcode on a medicine label to be a real scannable code,</div>
+      <div class="so-that"><b>so that</b> scanning it at the till actually resolves the medicine.</div>
+
+      <ul class="ac">
+        <li>Barcode lookup is a <b>unique B-tree</b> on <code>medicine_barcodes.barcode</code>.</li>
+        <li>A medicine may carry multiple barcodes.</li>
+        <li>The prototype's barcode SVG is <b>decorative</b> — FNV-1a plus LCG bars, not a scannable symbology. A label that looks like a barcode but does not scan is worse than no label.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">GET /barcodes</li>
+        <li class="chip dt">medicine_barcodes</li>
+        <li class="chip tst">F-39</li>
+        <li class="chip rsk">Prototype gap 18</li>
+      </ul>
+    </div>
+
+    <h4>The flow</h4>
+    <ol class="flow">
+      <li class="flow-step">
+        <span class="screen">/inventory/batches</span>
+        <h5>Create the batch</h5>
+        <p>A batch exists because stock arrived. It carries batch number, manufacture and expiry dates, unit cost, selling price and MRP. The prototype's Batches page is read-only and nothing in the UI can create one.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/inventory/adjustments</span>
+        <h5>Adjust with a reason</h5>
+        <p>Expiry, damage, correction or restock — against a named batch, with a mandatory reason. Before and after quantities are recomputed by the server.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/inventory/stock</span>
+        <h5>Watch the levels</h5>
+        <p>On-hand, reserved and available as three distinct figures. The prototype shows a Reserved column the POS ignores entirely.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/inventory/expiry</span>
+        <h5>Catch the near-expiry</h5>
+        <p>Grouped by expiry date with quantity and value at risk, and a daily notification to the people who can act.</p>
+      </li>
+    </ol>
+
+    <!-- ---------- EPIC 5 ---------- -->
+    <h2 id="ep5">Epic 5 — The delivery</h2>
+
+    <div class="persona">
+      <h4>Mahmud Hossain <span class="role-tag">inventory-clerk</span></h4>
+      <p>
+        A delivery arrives. It does not match the purchase order — one line
+        short, and the batch number is different from the one on the paperwork.
+        The medicine has to go on the shelf with the right expiry date, or the
+        shop cannot sell it for a year.
+      </p>
+    </div>
+
+    <h3>US-5.1 — As an inventory clerk, I want a purchase order with editable lines, so that what was ordered is recorded and can be compared against what arrived.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As an</b> inventory clerk,</div>
+      <div class="i-want"><b>I want</b> a purchase order with a real line-item grid — medicine, quantity, unit, expected cost,</div>
+      <div class="so-that"><b>so that</b> the order and the delivery can be compared line by line.</div>
+
+      <ul class="ac">
+        <li>Lifecycle: <code>draft</code> → <code>pending_approval</code> → <code>approved</code> → <code>in_transit</code> → <code>received</code> → <code>cancelled</code>.</li>
+        <li>Only an <b>approved</b> PO may be received against.</li>
+        <li>Approval is permission-gated on <code>purchases.approveOrders</code> and audited.</li>
+        <li>The prototype's PO modal has <b>no line-item grid at all</b>, which makes the Amount and the GRN comparison unimplementable.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /purchase-orders</li>
+        <li class="chip dt">purchase_orders · purchase_order_items</li>
+        <li class="chip tst">F-41, F-42, F-43</li>
+      </ul>
+    </div>
+
+    <h3>US-5.2 — As an inventory clerk, I want posting a goods receipt to create the batches, so that stock on the shelf came from somewhere recorded.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As an</b> inventory clerk,</div>
+      <div class="i-want"><b>I want</b> a goods receipt that records batch, manufacture date, expiry date, quantity, unit cost and unit, and creates the batch rows when posted,</div>
+      <div class="so-that"><b>so that</b> every unit on the shelf has a traceable expiry and cost.</div>
+
+      <ul class="ac">
+        <li>Posting a GRN <b>creates the <code>medicine_batches</code> rows</b>.</li>
+        <li>Partial receipt is supported — <code>receipt_quantity &lt;= quantity</code> on the order line.</li>
+        <li>Payment status and goods-receipt status are <b>two independent axes</b>, so "partial payment with goods received" is representable.</li>
+        <li>The GRN table's <b>"PO #" column holds <code>PUR-</code> values</b> — a wrong label, not a wrong number.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /goods-receipts</li>
+        <li class="chip dt">goods_receipts · goods_receipt_items</li>
+        <li class="chip dt">medicine_batches</li>
+        <li class="chip tst">F-45, F-46</li>
+        <li class="chip rsk">ACC-13</li>
+      </ul>
+    </div>
+
+    <h3>US-5.3 — As a manager, I want to approve an order and see what it costs, so that I control what the pharmacy commits to.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> manager,</div>
+      <div class="i-want"><b>I want</b> an approve action on pending orders, visible only where the permission exists, with the order total visible,</div>
+      <div class="so-that"><b>so that</b> nothing is ordered without my decision and I know what it costs.</div>
+
+      <ul class="ac">
+        <li>The transition is enforced <b>server-side</b> on <code>purchases.approveOrders</code>.</li>
+        <li>The approval writes an <code>audit_logs</code> row with the actor and the order.</li>
+        <li>Purchase and purchase-order numbers follow their own schemes — <code>PUR-{YYYY}-{NNNN}</code> and <code>PO-{YYYY}-{NNNN}</code> — not a shared one.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /purchase-orders/{id}/approve</li>
+        <li class="chip dt">purchase_orders.approved_by</li>
+        <li class="chip tst">F-43</li>
+      </ul>
+    </div>
+
+    <h4>The flow</h4>
+    <ol class="flow">
+      <li class="flow-step">
+        <span class="screen">/purchases/orders</span>
+        <h5>Draft the order</h5>
+        <p>Lines with medicine, quantity, unit and expected cost. The total is the sum of the lines, because there are lines.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">POST /purchase-orders/{id}/approve</span>
+        <h5>Approve</h5>
+        <p>Permission-gated, audited. Only an approved order may be received against.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/purchases/goods-received</span>
+        <h5>Receive</h5>
+        <p>Actual batch, dates, quantity and cost per line. Partial receipts are fine. The "PO #" column shows a PO number.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">POST /goods-receipts</span>
+        <h5>Post</h5>
+        <p>The batches are created, stock levels are updated and the movements are written — in one transaction.</p>
+      </li>
+    </ol>
+
+    <!-- ---------- EPIC 6 ---------- -->
+    <h2 id="ep6">Epic 6 — The regular customer</h2>
+
+    <div class="persona">
+      <h4>Rezaul Karim <span class="role-tag">cashier</span></h4>
+      <p>
+        Mrs. Rahman has bought the same blood-pressure medicine every month for
+        two years. She belongs to a group that gets a 10% discount. The
+        prototype promises her that discount on the Groups page and the
+        Customers page — and never applies it at the till.
+      </p>
+    </div>
+
+    <h3>US-6.1 — As a cashier, I want a customer's group discount applied at the line level before tax, so that the promise on the Groups page is kept at the counter.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> cashier,</div>
+      <div class="i-want"><b>I want</b> the customer group's discount applied automatically at line level, before tax,</div>
+      <div class="so-that"><b>so that</b> a regular customer receives the price they were promised.</div>
+
+      <ul class="ac">
+        <li>The discount applies at <b>line level, before tax</b>.</li>
+        <li>It is capped by the group's <code>max_discount_percent</code> and by the staff member's discount permission.</li>
+        <li>The POS currently applies <b>no discount whatsoever</b>.</li>
+        <li>One spelling of "Senior" — the customer list and the reports page disagree on "Senior" versus "Senior Citizen".</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">GET /customers/{id}</li>
+        <li class="chip dt">customer_groups</li>
+        <li class="chip tst">F-18, F-57</li>
+        <li class="chip rsk">ACC-11, DEC-6</li>
+      </ul>
+    </div>
+
+    <h3>US-6.2 — As a cashier, I want to sell on credit against an existing balance, so that a regular customer can buy now and settle later.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> cashier,</div>
+      <div class="i-want"><b>I want</b> a credit tender validated against the customer's outstanding balance,</div>
+      <div class="so-that"><b>so that</b> credit stays inside the customer's limit and lands in the ledger.</div>
+
+      <ul class="ac">
+        <li>The credit tender is validated against the <b>outstanding balance</b> at checkout.</li>
+        <li>A <code>customer_transactions</code> row is posted in the same transaction as the sale, with a <code>CTX-</code> number.</li>
+        <li>A credit tender with no customer attached is <b>rejected</b> — there is no account to owe the balance.</li>
+        <li>One seeded <b>walk-in customer</b> is the POS default. A new row is never created per sale.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /sales · payment</li>
+        <li class="chip dt">customer_transactions</li>
+        <li class="chip tst">F-56, F-58, F-59</li>
+        <li class="chip rsk">DEC-4</li>
+      </ul>
+    </div>
+
+    <h3>US-6.3 — As a customer, I want my balance to be right, so that I know what I owe.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> customer,</div>
+      <div class="i-want"><b>I want</b> a customer ledger showing every purchase, payment and credit against my account, with a current balance,</div>
+      <div class="so-that"><b>so that</b> the balance I am quoted is the balance the shop has recorded.</div>
+
+      <ul class="ac">
+        <li><code>current_balance</code> is <b>derived</b> from <code>customer_transactions</code>, never edited.</li>
+        <li>The customer ledger uses <code>CTX-{YYYY}-{NNNN}</code>. The prototype reuses <code>TXN-</code> for both the financial and the customer ledger.</li>
+        <li>Total purchases and balance are computed in the list response.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">GET /customer-transactions</li>
+        <li class="chip dt">customers · customer_transactions</li>
+        <li class="chip tst">F-58, F-60</li>
+      </ul>
+    </div>
+
+    <h4>The flow</h4>
+    <ol class="flow">
+      <li class="flow-step">
+        <span class="screen">/customers</span>
+        <h5>Look up the customer</h5>
+        <p>Search or scan. Their group, their discount cap and their balance come with the record.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/sales/pos</span>
+        <h5>The discount applies itself</h5>
+        <p>The group's discount is applied at line level before tax, automatically, capped by the group and by the cashier's permission.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/sales/pos · payment</span>
+        <h5>Cash, or credit against the balance</h5>
+        <p>A credit tender is validated against the outstanding balance and posts a ledger entry in the same transaction.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/customers/transactions</span>
+        <h5>The balance stays derived</h5>
+        <p>Every movement is on the customer ledger with a <code>CTX-</code> number. The balance is computed from it, never typed in.</p>
+      </li>
+    </ol>
+
+    <!-- ---------- EPIC 7 ---------- -->
+    <h2 id="ep7">Epic 7 — The drawer and the books</h2>
+
+    <div class="persona">
+      <h4>Tanvir Ahmed <span class="role-tag">manager</span></h4>
+      <p>
+        End of day. The drawer is closed and counted. The expected amount and
+        the counted amount are not the same, and nobody can say why. The
+        prototype's "Close Register" button has no model behind it at all.
+      </p>
+    </div>
+
+    <h3>US-7.1 — As a manager, I want to open a register session with an opening float and close it with a counted amount, so that any variance is visible and explainable.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> manager,</div>
+      <div class="i-want"><b>I want</b> to open a cash register session with a named staff member and an opening float, then close it with a counted amount,</div>
+      <div class="so-that"><b>so that</b> the variance between expected and counted is recorded rather than absorbed.</div>
+
+      <ul class="ac">
+        <li>One register, <b>session-scoped</b> — one open session per register at a time.</li>
+        <li>Every cash sale posts one <code>cash_movement</code> inside the checkout transaction, described as <code>"Sale - {invoice_number}"</code>.</li>
+        <li>The close endpoint computes expected versus counted and records the variance.</li>
+        <li>A cash sale with <b>no open session is rejected</b>, not silently untracked.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /cash-register-sessions</li>
+        <li class="chip bl">POST /cash-register-sessions/{id}/close</li>
+        <li class="chip dt">cash_registers · cash_register_sessions</li>
+        <li class="chip dt">cash_movements</li>
+        <li class="chip tst">F-63, F-64, F-65</li>
+        <li class="chip rsk">DEC-15</li>
+      </ul>
+    </div>
+
+    <h3>US-7.2 — As a manager, I want expenses and other income recorded with a category and a method, so that the money side of the business is complete.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> manager,</div>
+      <div class="i-want"><b>I want</b> to record an expense or a withdrawal with a category and a payment method, and to record other income by its source,</div>
+      <div class="so-that"><b>so that</b> the shop's real position is visible.</div>
+
+      <ul class="ac">
+        <li><code>Expense</code> and <code>Withdrawal</code> are <b>distinct movement types</b>.</li>
+        <li>Income sources: <code>sales</code> · <code>services</code> · <code>refunds</code> · <code>other</code>.</li>
+        <li>The Income page's "Other" aggregate is <code>Refunds + Other</code> — it must be <b>documented</b>, not left accidental.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /expenses</li>
+        <li class="chip bl">POST /income</li>
+        <li class="chip dt">expenses · income_entries</li>
+        <li class="chip tst">F-66, F-67</li>
+      </ul>
+    </div>
+
+    <h3>US-7.3 — As a manager, I want one financial ledger that traces back to the source document, so that any number I see can be followed to its origin.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> manager,</div>
+      <div class="i-want"><b>I want</b> a financial ledger that is a traceable register <em>over</em> the source records, joined by a code,</div>
+      <div class="so-that"><b>so that</b> I can follow a figure in the ledger back to the sale, purchase or expense that produced it.</div>
+
+      <ul class="ac">
+        <li><code>financial_transactions</code> is a <b>register over</b> source records, not a replacement for them.</li>
+        <li><code>TXN-{YYYY}-{NNNN}</code> — the financial ledger only. The customer ledger is <code>CTX-</code>.</li>
+        <li>The <code>code</code> column is the cross-module join key.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">GET /transactions</li>
+        <li class="chip dt">financial_transactions</li>
+        <li class="chip tst">F-68</li>
+      </ul>
+    </div>
+
+    <h4>The flow</h4>
+    <ol class="flow">
+      <li class="flow-step">
+        <span class="screen">/finance/cash-register</span>
+        <h5>Open the drawer</h5>
+        <p>Named staff member, opening float, session recorded. One open session per register.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">during the day</span>
+        <h5>Every cash sale writes a movement</h5>
+        <p>Inside the checkout transaction — not as a follow-up step that could fail separately.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/finance/expenses · /finance/income</span>
+        <h5>Record what came in and out</h5>
+        <p>Expenses, withdrawals and other income, each with a category and a method.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">POST /cash-register-sessions/{id}/close</span>
+        <h5>Close and count</h5>
+        <p>Expected versus counted. The variance is recorded, and the session closes.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/finance/transactions</span>
+        <h5>Read the ledger</h5>
+        <p>Every line traces to its source document through the join code.</p>
+      </li>
+    </ol>
+
+    <!-- ---------- EPIC 8 ---------- -->
+    <h2 id="ep8">Epic 8 — The owner's morning</h2>
+
+    <div class="persona">
+      <h4>Sultana Begum <span class="role-tag">administrator · owner</span></h4>
+      <p>
+        08:00. The owner opens the dashboard. Today is Tuesday and the numbers
+        should say something about Tuesday. Instead every tile shows a
+        hardcoded figure, which is worse than showing nothing — it is a number
+        that looks real and is not.
+      </p>
+    </div>
+
+    <h3>US-8.1 — As an owner, I want the dashboard computed from the database, so that every figure on it is true.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As an</b> owner,</div>
+      <div class="i-want"><b>I want</b> the eight dashboard tiles computed from the database, each with a delta against a documented comparison window,</div>
+      <div class="so-that"><b>so that</b> I can read the shop's position at a glance without checking whether a number is real.</div>
+
+      <ul class="ac">
+        <li><code>GET /api/v1/dashboard</code> — the tiles are <b>computed, not hardcoded</b>.</li>
+        <li>Each delta is against a <b>documented</b> comparison window, not an unstated one.</li>
+        <li>Low-stock and expiry alerts come from real queries.</li>
+        <li>The quick actions route to New Sale, Add Medicine, New Purchase, New Customer, Record Expense and Add Prescription.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">GET /dashboard</li>
+        <li class="chip bl">GET /notifications</li>
+        <li class="chip tst">F-77, F-78, F-80</li>
+      </ul>
+    </div>
+
+    <h3>US-8.2 — As an owner, I want a profit and loss report I can check by hand, so that I trust it.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As an</b> owner,</div>
+      <div class="i-want"><b>I want</b> revenue, COGS, gross and net profit computed from the recorded snapshots,</div>
+      <div class="so-that"><b>so that</b> I can verify a month against my own arithmetic.</div>
+
+      <ul class="ac">
+        <li>Revenue = posted sales − returns − discounts.</li>
+        <li>COGS = Σ <code>unit_cost_snapshot × quantity</code>. <b>Historical COGS is never derived from a current purchase price.</b></li>
+        <li>The report is verified against a hand-computed month.</li>
+        <li>All seven reports are verified against manual examples before the module ships.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">GET /reports/{kind}</li>
+        <li class="chip dt">sale_items.unit_cost_snapshot</li>
+        <li class="chip tst">F-70…F-76</li>
+        <li class="chip rsk">ACC-9</li>
+      </ul>
+    </div>
+
+    <h3>US-8.3 — As an owner, I want notifications in one place, so that I do not chase the same alert in two screens.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As an</b> owner,</div>
+      <div class="i-want"><b>I want</b> the header bell and the Notifications page to read the same source, with per-recipient read and dismissed state,</div>
+      <div class="so-that"><b>so that</b> what I dismiss stays dismissed.</div>
+
+      <ul class="ac">
+        <li>One source. The prototype's topbar bell and the Notifications page read <b>two different hardcoded arrays</b>.</li>
+        <li>Types: <code>low_stock</code> · <code>expiry</code> · <code>sale</code> · <code>purchase</code> · <code>system</code>. Severity: <code>info</code> · <code>warning</code> · <code>critical</code>.</li>
+        <li>Recipient rows carry <code>read_at</code> and <code>dismissed_at</code>.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">GET /notifications</li>
+        <li class="chip dt">notifications · notification_recipients</li>
+        <li class="chip tst">F-85, F-86, F-87</li>
+      </ul>
+    </div>
+
+    <h4>The flow</h4>
+    <ol class="flow">
+      <li class="flow-step">
+        <span class="screen">/</span>
+        <h5>Open the dashboard</h5>
+        <p>Eight tiles, all computed. The expiry panel and the low-stock panel are live queries, not static rows.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/reports/profit-loss</span>
+        <h5>Check the month</h5>
+        <p>Revenue, COGS, gross and net — from snapshots, matching a hand-computed month.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/notifications</span>
+        <h5>Act on the alerts</h5>
+        <p>The same alerts as the bell. Read and dismissed state is per recipient.</p>
+      </li>
+    </ol>
+
+    <!-- ---------- EPIC 9 ---------- -->
+    <h2 id="ep9">Epic 9 — Who may do what</h2>
+
+    <div class="persona">
+      <h4>Sultana Begum <span class="role-tag">administrator · owner</span></h4>
+      <p>
+        The owner hires a new cashier and gives them too much. Later, a
+        prescription is read by someone who should not have read it. The
+        permission matrix exists to stop both — and today the Administrator
+        does not even have all 41 permissions it should have.
+      </p>
+    </div>
+
+    <h3>US-9.1 — As an owner, I want the Administrator to actually have every permission, so that my account is never the thing that gets in the way.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As an</b> owner,</div>
+      <div class="i-want"><b>I want</b> the Administrator role seeded with all 41 permissions,</div>
+      <div class="so-that"><b>so that</b> I am never locked out of my own system by a default set.</div>
+
+      <ul class="ac">
+        <li>The Administrator currently has <b>24 of 41</b>. It omits all five <code>settings.*</code> permissions, plus <code>inventory.deleteMedicine</code>, <code>inventory.stockTransfers</code>, <code>sales.editSales</code>, <code>sales.manageQuotations</code>, <code>purchases.createPurchaseOrders</code>, <code>purchases.approveOrders</code>, <code>purchases.processReturns</code>, <code>customers.manageGroups</code>, <code>finance.manageExpenses</code>, <code>finance.cashRegister</code> and <code>reports.taxReports</code>.</li>
+        <li>The Roles page's hardcoded <b>"All Access" tag is a false statement</b> — it is replaced by a computed indicator.</li>
+        <li>The seed validates every permission key against the catalogue and <b>fails the migration on a mismatch</b>.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">GET /roles</li>
+        <li class="chip dt">roles · permissions · role_permissions</li>
+        <li class="chip tst">F-07, F-82</li>
+        <li class="chip rsk">Prototype gap 7</li>
+      </ul>
+    </div>
+
+    <h3>US-9.2 — As an owner, I want a Prescriptions permission group, so that clinical access can be separated from prescription access.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As an</b> owner,</div>
+      <div class="i-want"><b>I want</b> six distinct prescription permissions — view, create, dispense, view clinical notes, attach and print —</div>
+      <div class="so-that"><b>so that</b> a cashier can see that a prescription exists without seeing why the doctor prescribed it.</div>
+
+      <ul class="ac">
+        <li>Add <code>prescriptions.view</code>, <code>prescriptions.create</code>, <code>prescriptions.dispense</code>, <code>prescriptions.clinical_notes.view</code>, <code>prescriptions.attach</code>, <code>prescriptions.print</code>.</li>
+        <li><code>prescriptions.clinical_notes.view</code> is checked <b>separately</b> — a Cashier must not read clinical notes, patient age or gender by default.</li>
+        <li>The Prescriptions nav section is visible to everyone today, and the detail page renders "Clinical Notes" unconditionally.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip dt">permissions</li>
+        <li class="chip dt">role_permissions</li>
+        <li class="chip tst">F-07, F-08</li>
+        <li class="chip rsk">DEC-9, ACC-8</li>
+      </ul>
+    </div>
+
+    <h3>US-9.3 — As a staff member, I want the menu to show only what I can do, so that I am not offered buttons that will fail.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> staff member,</div>
+      <div class="i-want"><b>I want</b> the sidebar filtered by my effective permissions,</div>
+      <div class="so-that"><b>so that</b> I spend my time on work rather than on buttons that will be refused.</div>
+
+      <ul class="ac">
+        <li><code>nav-data.ts</code> gains a <code>permission</code> field per item and the sidebar filters by the caller's effective permissions. Today there is no permission field and <b>every item renders for everyone</b>.</li>
+        <li>This is a <b>UI aid only</b>. The server enforces permissions on every protected endpoint; a route without a permission dependency is a finding.</li>
+        <li>Denied access returns <b>403</b>, not a 404 used as cover.</li>
+        <li>Role ids are kebab-case; display labels live in the message catalogue.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip fe">components/layout/nav-data.ts</li>
+        <li class="chip bl">Depends(require_permission(...))</li>
+        <li class="chip tst">F-09</li>
+        <li class="chip rsk">Prototype gap 9</li>
+      </ul>
+    </div>
+
+    <h3>US-9.4 — As an owner, I want a session that dies when I disable a staff member or change their role, so that access ends the moment it should.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As an</b> owner,</div>
+      <div class="i-want"><b>I want</b> server-side sessions that are invalidated when a staff member is disabled, their role changes or their password changes,</div>
+      <div class="so-that"><b>so that</b> revocation takes effect immediately rather than at the next login.</div>
+
+      <ul class="ac">
+        <li><b>Opaque server-side sessions</b> in PostgreSQL — not self-signed JWTs. The stored token is a <b>hash</b>, not the raw token.</li>
+        <li>Passwords hashed with <b>Argon2id</b>. Never bcrypt, MD5, SHA-1 or plaintext.</li>
+        <li>Cookies: <code>HttpOnly</code>, <code>Secure</code> under HTTPS, <code>SameSite=Lax</code>. Session id rotates on login <b>and</b> on privilege change.</li>
+        <li>Inactivity timeout 30 minutes and absolute expiry, enforced server-side.</li>
+        <li>Login rate-limited to 5 attempts — with a lockout policy that <b>cannot permanently lock the owner out</b> of a local installation.</li>
+        <li>Audit events for every permission and role change.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip bl">POST /auth/login · /auth/logout</li>
+        <li class="chip dt">staff_sessions · login_attempts · staff_2fa</li>
+        <li class="chip tst">F-01…F-06, F-127</li>
+        <li class="chip rsk">Spec §10</li>
+      </ul>
+    </div>
+
+    <h4>The flow</h4>
+    <ol class="flow">
+      <li class="flow-step">
+        <span class="screen">/login</span>
+        <h5>Sign in</h5>
+        <p>Email or username plus password, Argon2id verified. The session row stores a token hash. The cookie is HttpOnly, Secure, SameSite=Lax.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">server-side</span>
+        <h5>Every route checks a permission</h5>
+        <p>A dependency enforces it on each protected endpoint. The menu filtering is convenience; the server is the boundary.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/staff/permissions</span>
+        <h5>The owner changes a role</h5>
+        <p>Audited. The change takes effect on the next request, not after a re-login.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">server-side</span>
+        <h5>Sessions are revoked</h5>
+        <p>Disabled member, changed role, changed password — the sessions die. The audit row records it.</p>
+      </li>
+    </ol>
+
+    <!-- ---------- EPIC 10 ---------- -->
+    <h2 id="ep10">Epic 10 — The second language</h2>
+
+    <div class="persona">
+      <h4>Rezaul Karim <span class="role-tag">cashier</span></h4>
+      <p>
+        The shop's staff read Bangla. The medicine names, the batch codes and
+        the invoice numbers stay in English — they have to match the packaging
+        and the regulatory record. But the buttons, the labels and the receipt
+        text should be in the language the staff actually think in.
+      </p>
+    </div>
+
+    <h3>US-10.1 — As a staff member, I want to switch to Bangla from the top bar, so that the software reads the way I speak.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> staff member,</div>
+      <div class="i-want"><b>I want</b> a language switcher in the top bar showing "English" and "বাংলা",</div>
+      <div class="so-that"><b>so that</b> I do not have to hunt through Settings to change it.</div>
+
+      <ul class="ac">
+        <li>The switcher shows <b>native script</b> — "English" and "বাংলা".</li>
+        <li>It persists to a <b>cookie</b> (device-local, works offline) and to <code>staff_members.language</code> (follows the user to another device).</li>
+        <li>Switching does not lose an in-progress cart.</li>
+        <li>The Settings → General dropdown is wired to the <b>same source</b> and reduced to exactly <code>en</code> + <code>bn</code>. It currently lists <b>five languages with no behaviour behind any</b>.</li>
+        <li>The app moves under a <code>[locale]</code> segment with next-intl, and <code>&lt;html lang&gt;</code> is set dynamically.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip fe">src/i18n/{routing,request,navigation}.ts</li>
+        <li class="chip fe">src/middleware.ts</li>
+        <li class="chip fe">src/components/i18n/language-switcher.tsx</li>
+        <li class="chip tst">F-111…F-113</li>
+      </ul>
+    </div>
+
+    <h3>US-10.2 — As a staff member, I want money, numbers and dates in the format I am used to, so that I read the screen without mental translation.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> staff member,</div>
+      <div class="i-want"><b>I want</b> BDT amounts, South Asian number grouping and Bengali month names,</div>
+      <div class="so-that"><b>so that</b> a total of <code>1,25,000</code> reads as <code>১ লক্ষ ২৫ হাজার</code>, not as a foreign number.</div>
+
+      <ul class="ac">
+        <li><code>formatCurrency</code> hardcodes <code>Intl.NumberFormat("en-US", { currency: "USD" })</code>. This is wrong for the target market and is replaced with a locale-aware <b>BDT</b> formatter.</li>
+        <li>There is <b>no date formatter at all</b> today — one is added.</li>
+        <li>Bangla uses South Asian grouping: <code>1,25,000</code>, not <code>125,000</code>.</li>
+        <li>Digits are <b>Latin</b> in both locales.</li>
+        <li>Medicine names, SKUs, batch numbers and invoice numbers stay in <b>Latin script</b> even in Bangla — they must match packaging and the regulatory record.</li>
+        <li>Business dates use <code>Asia/Dhaka</code>, never the browser's timezone.</li>
+        <li>Count-bearing strings use ICU plural syntax.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip fe">src/lib/format.ts</li>
+        <li class="chip tst">F-114</li>
+        <li class="chip rsk">Prototype gaps 10, 11</li>
+      </ul>
+    </div>
+
+    <h3>US-10.3 — As a pharmacist, I want the receipt to fit the paper in Bangla, so that nothing important is cut off the printout.</h3>
+
+    <div class="story">
+      <div class="as-a"><b>As a</b> pharmacist,</div>
+      <div class="i-want"><b>I want</b> a self-hosted Bangla font, generous line height, audited column widths and print layouts re-verified in Bangla,</div>
+      <div class="so-that"><b>so that</b> the customer can read their receipt.</div>
+
+      <ul class="ac">
+        <li>A Bangla-capable font (Noto Sans Bengali or Hind Siliguri) is <b>self-hosted</b> — a CDN will not do, because the local install must work offline.</li>
+        <li>No tofu glyphs, no clipped text, no table overflow.</li>
+        <li>Thermal 80mm fits in Bangla without clipping.</li>
+        <li>A <b>pharmacy terminology glossary</b> is applied identically in the UI and on printed receipts. Inconsistency between screen and receipt is a top source of pharmacy complaints.</li>
+        <li>Machine translation is a <b>first pass only</b>. Every key is reviewed by a native Bangla speaker. If a module's Bangla lags, it <b>ships in English</b> rather than shipping broken Bangla.</li>
+        <li><code>en.json</code> and <code>bn.json</code> always have identical key sets — a missing Bangla key <b>fails the build</b>.</li>
+      </ul>
+
+      <ul class="chips">
+        <li class="chip fe">src/i18n/messages/{en,bn}.json</li>
+        <li class="chip fe">src/app/globals.css</li>
+        <li class="chip tst">F-115…F-117</li>
+        <li class="chip rsk">ACC-15</li>
+      </ul>
+    </div>
+
+    <h4>The flow</h4>
+    <ol class="flow">
+      <li class="flow-step">
+        <span class="screen">top bar</span>
+        <h5>Switch</h5>
+        <p>"বাংলা" in the header. The UI updates without a full reload, and a filled cart survives the switch.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">/sales/pos</span>
+        <h5>Work in Bangla</h5>
+        <p>Every label, badge, dialog and error comes from the catalogue. Money is BDT with lakh grouping. Dates are Bengali. Medicine names stay in Latin script.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">print · 80mm</span>
+        <h5>Print in Bangla</h5>
+        <p>The receipt fits the paper. Self-hosted font, no tofu, no clipping, and the glossary applied exactly as on screen.</p>
+      </li>
+      <li class="flow-step">
+        <span class="screen">offline</span>
+        <h5>Stay in Bangla without the network</h5>
+        <p>The service worker precaches both message bundles, and the active locale lives in <code>app_meta</code>.</p>
+      </li>
+    </ol>
+
+    <!-- ---------- FLOW MAP ---------- -->
+    <h2 id="flow-map">Full flow map</h2>
+
+    <p>
+      All ten epics as one sequence. The bold row is the gate — nothing
+      downstream is built until online checkout is correct and tested.
+    </p>
+
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr><th>#</th><th>Epic</th><th>Who</th><th>The moment</th><th>Core screen</th><th>Depends on</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>1</td><td><b>The counter sale</b></td><td>Rezaul</td><td>Three people waiting, one prescription photo</td><td><code>/sales/pos</code></td><td>Phase 4 · the gate</td></tr>
+          <tr><td>2</td><td>The prescription</td><td>Dr. Ayesha</td><td>A paper prescription with unreadable handwriting</td><td><code>/prescriptions</code></td><td>Epic 1</td></tr>
+          <tr><td>3</td><td>The disconnected counter</td><td>Rezaul</td><td>The link drops with three people waiting</td><td><code>/sales/pos</code> offline</td><td>Epic 1 · DEC-1</td></tr>
+          <tr><td>4</td><td>The stock ledger</td><td>Mahmud</td><td>Monthly count, overnight expiry, a surprise delivery</td><td><code>/inventory/stock</code></td><td>Phase 3</td></tr>
+          <tr><td>5</td><td>The delivery</td><td>Mahmud</td><td>A delivery that does not match the paperwork</td><td><code>/purchases/goods-received</code></td><td>Epic 4</td></tr>
+          <tr><td>6</td><td>The regular customer</td><td>Rezaul</td><td>Mrs. Rahman, monthly, expecting her discount</td><td><code>/customers</code></td><td>Epic 1</td></tr>
+          <tr><td>7</td><td>The drawer and the books</td><td>Tanvir</td><td>End of day, a variance nobody can explain</td><td><code>/finance/cash-register</code></td><td>Epic 1 · DEC-15</td></tr>
+          <tr><td>8</td><td>The owner's morning</td><td>Sultana</td><td>08:00, numbers that should say something</td><td><code>/</code></td><td>Epics 1, 4, 7</td></tr>
+          <tr><td>9</td><td>Who may do what</td><td>Sultana</td><td>A new hire with too much access</td><td><code>/staff/permissions</code></td><td>DEC-9 · §10</td></tr>
+          <tr><td>10</td><td>The second language</td><td>Rezaul</td><td>Software that does not speak his language</td><td>everywhere</td><td>per module</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- ---------- MATRIX ---------- -->
+    <h2 id="matrix">Persona × epic matrix</h2>
+
+    <p>
+      Where each persona meets each epic. <span class="yes">●</span> means the
+      persona is a primary actor in that scene;
+      <span class="cond">◐</span> means they are affected but not the actor;
+      <span class="no">—</span> means the epic does not concern them.
+    </p>
+
+    <div class="tbl-wrap">
+      <table class="matrix">
+        <thead>
+          <tr>
+            <th>Persona</th><th>1 · Sale</th><th>2 · Rx</th><th>3 · Offline</th>
+            <th>4 · Stock</th><th>5 · Delivery</th><th>6 · Customer</th>
+            <th>7 · Money</th><th>8 · Insight</th><th>9 · Access</th><th>10 · Bangla</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Rezaul <span style="color:var(--ink-3);font-weight:400">cashier</span></td>
+            <td class="yes">●</td><td class="cond">◐</td><td class="yes">●</td>
+            <td class="no">—</td><td class="no">—</td><td class="yes">●</td>
+            <td class="no">—</td><td class="no">—</td><td class="cond">◐</td><td class="yes">●</td>
+          </tr>
+          <tr>
+            <td>Dr. Ayesha <span style="color:var(--ink-3);font-weight:400">pharmacist</span></td>
+            <td class="yes">●</td><td class="yes">●</td><td class="cond">◐</td>
+            <td class="cond">◐</td><td class="no">—</td><td class="cond">◐</td>
+            <td class="no">—</td><td class="cond">◐</td><td class="cond">◐</td><td class="yes">●</td>
+          </tr>
+          <tr>
+            <td>Mahmud <span style="color:var(--ink-3);font-weight:400">inventory-clerk</span></td>
+            <td class="no">—</td><td class="no">—</td><td class="no">—</td>
+            <td class="yes">●</td><td class="yes">●</td><td class="no">—</td>
+            <td class="no">—</td><td class="cond">◐</td><td class="no">—</td><td class="cond">◐</td>
+          </tr>
+          <tr>
+            <td>Tanvir <span style="color:var(--ink-3);font-weight:400">manager</span></td>
+            <td class="cond">◐</td><td class="no">—</td><td class="cond">◐</td>
+            <td class="cond">◐</td><td class="yes">●</td><td class="cond">◐</td>
+            <td class="yes">●</td><td class="yes">●</td><td class="yes">●</td><td class="cond">◐</td>
+          </tr>
+          <tr>
+            <td>Sultana <span style="color:var(--ink-3);font-weight:400">owner</span></td>
+            <td class="cond">◐</td><td class="cond">◐</td><td class="cond">◐</td>
+            <td class="cond">◐</td><td class="cond">◐</td><td class="cond">◐</td>
+            <td class="yes">●</td><td class="yes">●</td><td class="yes">●</td><td class="cond">◐</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout">
+      <strong>Note the shape of it.</strong> The Cashier appears in four
+      epics and is the actor in three of them — the sale, the offline sale and
+      the customer. The Inventory Clerk is the actor in exactly two. That
+      asymmetry is deliberate: <strong>the product is the counter</strong>, and
+      everything else in this system exists to make the counter correct.
+    </div>
+
+    <!-- ---------- TRACEABILITY ---------- -->
+    <h2 id="traceability">Traceability</h2>
+
+    <p>
+      Every story traces to a feature in <code>docs/features-planning.md</code>,
+      and where the specification defines one, to an acceptance criterion or a
+      decision. The table below is the audit path from a story back to its
+      authority.
+    </p>
+
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr><th>Story</th><th>Feature</th><th>Spec / decision anchor</th><th>Acceptance criterion</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>US-1.1 Search &amp; scan</td><td>F-10, F-11</td><td>§5.2</td><td>ACC-14</td></tr>
+          <tr><td>US-1.2 Batch &amp; expiry visible</td><td>F-12, F-16, F-29</td><td>§5.3, §4 <em>Key entity rules</em></td><td>ACC-6, ACC-14</td></tr>
+          <tr><td>US-1.3 FEFO &amp; splitting</td><td>F-12, F-13</td><td>§5.3 · <strong>DEC-5</strong></td><td>ACC-6</td></tr>
+          <tr><td>US-1.4 Server-authoritative pricing</td><td>F-17, F-18, F-19, F-20, F-24</td><td>§5.5 · <strong>DEC-6</strong>, <strong>DEC-7</strong></td><td>ACC-11, ACC-16</td></tr>
+          <tr><td>US-1.5 Payment capture</td><td>F-21, F-23</td><td>§5.6 · <strong>DEC-4</strong></td><td>ACC-2</td></tr>
+          <tr><td>US-1.6 Atomic checkout</td><td>F-22, F-23</td><td>§5.7</td><td>ACC-1, ACC-2, ACC-3</td></tr>
+          <tr><td>US-1.7 Receipt &amp; print</td><td>F-25, F-26</td><td>§5.9</td><td>ACC-15</td></tr>
+          <tr><td>US-2.1 Prescription lines</td><td>F-48, F-49, F-54</td><td>§4</td><td>—</td></tr>
+          <tr><td>US-2.2 Validity &amp; expiry</td><td>F-50</td><td><strong>DEC-17</strong></td><td>—</td></tr>
+          <tr><td>US-2.3 Dispensing</td><td>F-51</td><td>§5.7</td><td>ACC-12</td></tr>
+          <tr><td>US-2.4 Prescription gate</td><td>F-52</td><td>§5.3</td><td>—</td></tr>
+          <tr><td>US-2.5 Clinical notes</td><td>F-08, F-53</td><td>§10 · <strong>DEC-9</strong></td><td>ACC-8</td></tr>
+          <tr><td>US-3.1 Offline operation</td><td>F-100, F-102</td><td>§8 · <strong>DEC-12</strong></td><td>—</td></tr>
+          <tr><td>US-3.2 The outbox</td><td>F-103</td><td>§8 <em>The outbox</em></td><td>ACC-4</td></tr>
+          <tr><td>US-3.3 Provisional receipt</td><td>F-107</td><td>§8 <em>Provisional receipts</em></td><td>—</td></tr>
+          <tr><td>US-3.4 Sync &amp; conflict</td><td>F-104, F-105, F-106</td><td>§8 · <strong>DEC-1</strong></td><td>ACC-4, ACC-5</td></tr>
+          <tr><td>US-4.1 Stock ledger</td><td>F-32, F-33, F-34</td><td>§4 <em>Stock</em></td><td>ACC-9</td></tr>
+          <tr><td>US-4.2 Adjustments</td><td>F-35</td><td>§16 gap 14</td><td>—</td></tr>
+          <tr><td>US-4.3 Expiry</td><td>F-31, F-38</td><td>§4 <em>Batch</em></td><td>—</td></tr>
+          <tr><td>US-4.4 Barcode</td><td>F-39</td><td>§16 gap 18</td><td>ACC-14</td></tr>
+          <tr><td>US-5.1 Purchase order</td><td>F-41, F-42, F-43</td><td>§4 <em>Purchasing</em></td><td>—</td></tr>
+          <tr><td>US-5.2 Goods receipt</td><td>F-45, F-46</td><td>§4 · <strong>DEC-16</strong></td><td>ACC-13</td></tr>
+          <tr><td>US-5.3 Approval</td><td>F-43</td><td>§10</td><td>—</td></tr>
+          <tr><td>US-6.1 Group discount</td><td>F-18, F-57</td><td>§5.5 · <strong>DEC-6</strong></td><td>ACC-11</td></tr>
+          <tr><td>US-6.2 Credit sale</td><td>F-56, F-58, F-59</td><td><strong>DEC-4</strong></td><td>—</td></tr>
+          <tr><td>US-6.3 Customer ledger</td><td>F-58, F-60</td><td>§4 · <strong>DEC-16</strong></td><td>—</td></tr>
+          <tr><td>US-7.1 Register session</td><td>F-63, F-64, F-65</td><td><strong>DEC-15</strong></td><td>—</td></tr>
+          <tr><td>US-7.2 Expenses &amp; income</td><td>F-66, F-67</td><td>§4 <em>Finance</em></td><td>—</td></tr>
+          <tr><td>US-7.3 Financial ledger</td><td>F-68</td><td><strong>DEC-16</strong></td><td>—</td></tr>
+          <tr><td>US-8.1 Dashboard</td><td>F-77, F-78, F-80</td><td>§7</td><td>—</td></tr>
+          <tr><td>US-8.2 Profit &amp; loss</td><td>F-70…F-76</td><td>§11 <em>Acceptance criteria</em></td><td>ACC-9</td></tr>
+          <tr><td>US-8.3 Notifications</td><td>F-85, F-86, F-87</td><td>§4 <em>Notifications</em></td><td>—</td></tr>
+          <tr><td>US-9.1 Administrator grants</td><td>F-07, F-82</td><td>§6 · <strong>DEC-9</strong></td><td>—</td></tr>
+          <tr><td>US-9.2 Prescriptions group</td><td>F-07, F-08</td><td>§6 · <strong>DEC-9</strong></td><td>ACC-8</td></tr>
+          <tr><td>US-9.3 Permission-gated nav</td><td>F-09</td><td>§6 <em>Gating</em></td><td>—</td></tr>
+          <tr><td>US-9.4 Sessions &amp; revocation</td><td>F-01…F-06, F-127</td><td>§10</td><td>—</td></tr>
+          <tr><td>US-10.1 Language switcher</td><td>F-111…F-113</td><td>§9</td><td>—</td></tr>
+          <tr><td>US-10.2 Formatting</td><td>F-114</td><td>§9 · §16 gaps 10, 11</td><td>—</td></tr>
+          <tr><td>US-10.3 Bangla typography</td><td>F-115…F-117</td><td>§9</td><td>ACC-15</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- ---------- SOURCES ---------- -->
+    <h2 id="sources">Sources</h2>
+
+    <p>
+      Every story in this document comes from the following. Where a document
+      and the prototype disagree, the specification wins — and the prototype
+      gaps are named in the stories themselves rather than tidied away.
+    </p>
+
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr><th>Source</th><th>What it contributed</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>docs/product-specifications.md</code></td><td>The counter workflow, the three invariants, the domain model, the API contract, the eight UI states, §16's known gaps, and the §11 acceptance criteria</td></tr>
+          <tr><td><code>docs/decisions.md</code></td><td>DEC-1…DEC-18 — the settled rules behind the offline allowance, FEFO override authority, discount authority, clinical-note access, credit, the register session, numbering and refunds</td></tr>
+          <tr><td><code>docs/features-planning.md</code></td><td>The F-01…F-127 feature list — the work each story is measured against</td></tr>
+          <tr><td><code>docs/database-planning.md</code></td><td>The 69-table schema, the reference-number schemes, the immutability tiers and where each decision lands in the data model</td></tr>
+          <tr><td><code>.agents/skills/pos-checkout/</code></td><td>The normative checkout sequence, the pricing authority rule and the five required tests</td></tr>
+          <tr><td><code>.agents/skills/offline-sync/</code></td><td>The outbox format, the sync protocol, the provisional-receipt rule and the never-auto-resolve-a-conflict rule</td></tr>
+          <tr><td><code>.agents/skills/i18n-bangla/</code></td><td>The catalogue discipline, the codes-not-prose rule, BDT formatting and the Bangla typography requirements</td></tr>
+          <tr><td><code>.agents/skills/security-review/</code></td><td>Argon2id, opaque sessions, server-side RBAC, PHI handling and the money-and-stock integrity checks</td></tr>
+          <tr><td><code>frontend/src/</code></td><td>The 58 real routes and the nav tree these stories are mapped onto</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout warn">
+      <strong>What this document does not settle.</strong> Two decisions remain
+      provisional pending the pilot pharmacy — DEC-2 (how many POS terminals)
+      and DEC-7's tax rate. Neither changes any story above: both are
+      configuration values, and the stories are written so the configuration
+      can arrive later without rewriting them.
+    </div>
+
+  </main>
+</div>
+</body>
+</html>
