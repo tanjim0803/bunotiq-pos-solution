@@ -118,6 +118,8 @@ ERROR_CODES: dict[str, int] = {
     "register.session_already_closed": 409,
     "expense.invalid_category": 422,
     "income.invalid_source": 422,
+    # Reports
+    "report.not_found": 404,
     # Device and sync
     "device.not_found": 404,
     "device.not_approved": 403,

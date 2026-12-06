@@ -1,5 +1,19 @@
 "use client";
 
+/**
+ * The cash register page.
+ *
+ * The page shows **one open drawer**: the session that is open now.
+ * The register's cash movements are the session's own movements, so the
+ * drawer and its movements are read together.
+ *
+ * **The close is computed, never accepted.** The close dialog asks only
+ * for what the cashier **counted**. The server works out what the drawer
+ * should have held from the session's own movements and reports the
+ * variance — so a client that could send the variance would be a client
+ * that could lie about it. The variance shown here is the server's.
+ */
+
 import { useMemo, useState } from "react";
 import {
   ArrowDownRight,
@@ -10,6 +24,7 @@ import {
   Lock,
   ShoppingCart,
   TrendingDown,
+  Unlock,
   type LucideIcon,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
@@ -20,223 +35,193 @@ import {
   type TableColumn,
 } from "@/components/inventory/data-table";
 import { Pagination } from "@/components/inventory/pagination";
-import { formatCurrency, formatSignedCurrency } from "@/lib/format";
+import { Modal } from "@/components/inventory/modal";
+import {
+  SelectField,
+  TextAreaField,
+  TextField,
+} from "@/components/inventory/modal-fields";
+import { ResourceState } from "@/components/ui/resource-state";
+import { useMessages } from "@/components/offline/message-provider";
+import { useResource } from "@/hooks/use-resource";
+import {
+  closeRegisterSession,
+  listCashMovements,
+  listCashRegisters,
+  listRegisterSessions,
+  openRegisterSession,
+  type CashMovement,
+  type CashRegister,
+} from "@/lib/api/finance";
+import {
+  formatCurrency,
+  formatDateTime,
+  formatSignedCurrency,
+} from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type EntryType = "Opening" | "Sale" | "Payment" | "Expense" | "Withdrawal";
+const pageSize = 10;
 
-type Entry = {
-  type: EntryType;
-  description: string;
-  by: string;
-  amount: number;
-  balance: number;
-  date: string;
+/** The tone and icon a movement type wears. */
+const movementConfig: Record<
+  string,
+  { icon: LucideIcon; className: string }
+> = {
+  opening_float: { icon: DollarSign, className: "bg-info/12 text-info" },
+  sale: { icon: ShoppingCart, className: "bg-positive/12 text-positive" },
+  sale_refund: { icon: ArrowDownRight, className: "bg-negative/12 text-negative" },
+  expense: { icon: TrendingDown, className: "bg-negative/12 text-negative" },
+  withdrawal: { icon: ArrowDownRight, className: "bg-negative/12 text-negative" },
+  deposit: { icon: Banknote, className: "bg-positive/12 text-positive" },
+  closing_adjustment: { icon: Lock, className: "bg-info/12 text-info" },
 };
-
-const entries: Entry[] = [
-  {
-    type: "Opening",
-    description: "Opening balance",
-    by: "Sarah Wilson",
-    amount: 500,
-    balance: 500,
-    date: "2024-12-15 08:00 AM",
-  },
-  {
-    type: "Sale",
-    description: "Sale - PH2401-0001",
-    by: "Sarah Wilson",
-    amount: 151.25,
-    balance: 651.25,
-    date: "2024-12-15 08:45 AM",
-  },
-  {
-    type: "Sale",
-    description: "Sale - PH2401-0002",
-    by: "Sarah Wilson",
-    amount: 93.5,
-    balance: 744.75,
-    date: "2024-12-15 09:30 AM",
-  },
-  {
-    type: "Payment",
-    description: "Customer payment - John Smith",
-    by: "Sarah Wilson",
-    amount: 200,
-    balance: 944.75,
-    date: "2024-12-15 10:15 AM",
-  },
-  {
-    type: "Sale",
-    description: "Sale - PH2401-0003",
-    by: "Mike Johnson",
-    amount: 231,
-    balance: 1175.75,
-    date: "2024-12-15 11:00 AM",
-  },
-  {
-    type: "Expense",
-    description: "Office supplies",
-    by: "Sarah Wilson",
-    amount: -45,
-    balance: 1130.75,
-    date: "2024-12-15 11:30 AM",
-  },
-  {
-    type: "Sale",
-    description: "Sale - PH2401-0004",
-    by: "Mike Johnson",
-    amount: 70.4,
-    balance: 1201.15,
-    date: "2024-12-15 12:15 PM",
-  },
-  {
-    type: "Withdrawal",
-    description: "Cash withdrawal for petty cash",
-    by: "Admin",
-    amount: -100,
-    balance: 1101.15,
-    date: "2024-12-15 01:00 PM",
-  },
-  {
-    type: "Payment",
-    description: "Customer payment - Bulk order settlement",
-    by: "Admin",
-    amount: 1500,
-    balance: 2601.15,
-    date: "2024-12-15 02:10 PM",
-  },
-  {
-    type: "Sale",
-    description: "Sale - PH2401-0006",
-    by: "Sarah Wilson",
-    amount: 246.35,
-    balance: 2847.5,
-    date: "2024-12-15 03:30 PM",
-  },
-];
-
-const typeConfig: Record<EntryType, { icon: LucideIcon; className: string }> = {
-  Opening: { icon: DollarSign, className: "bg-info/12 text-info" },
-  Sale: { icon: ShoppingCart, className: "bg-positive/12 text-positive" },
-  Payment: { icon: Banknote, className: "bg-positive/12 text-positive" },
-  Expense: { icon: TrendingDown, className: "bg-negative/12 text-negative" },
-  Withdrawal: { icon: ArrowDownRight, className: "bg-negative/12 text-negative" },
-};
-
-function TypeCell({ type }: { type: EntryType }) {
-  const { icon: Icon, className } = typeConfig[type];
-
-  return (
-    <span className="flex items-center gap-2.5 whitespace-nowrap">
-      <span
-        className={cn(
-          "grid size-7 shrink-0 place-items-center rounded-sm",
-          className
-        )}
-      >
-        <Icon className="size-3.5" strokeWidth={2} />
-      </span>
-      <span className="text-[13px] font-medium text-strong">{type}</span>
-    </span>
-  );
-}
-
-const columns: TableColumn<Entry>[] = [
-  {
-    header: "Type",
-    cell: (entry) => <TypeCell type={entry.type} />,
-  },
-  {
-    header: "Description",
-    cell: (entry) => (
-      <span className="text-[13px] whitespace-nowrap text-body">
-        {entry.description}
-      </span>
-    ),
-  },
-  {
-    header: "By",
-    cell: (entry) => (
-      <span className="text-[13px] whitespace-nowrap text-body">{entry.by}</span>
-    ),
-  },
-  {
-    header: "Amount",
-    align: "right",
-    cell: (entry) => (
-      <span
-        className={cn(
-          "text-[13px] font-semibold whitespace-nowrap tabular-nums",
-          entry.amount >= 0 ? "text-positive" : "text-negative"
-        )}
-      >
-        {formatSignedCurrency(entry.amount)}
-      </span>
-    ),
-  },
-  {
-    header: "Balance",
-    align: "right",
-    cell: (entry) => (
-      <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
-        {formatCurrency(entry.balance)}
-      </span>
-    ),
-  },
-  {
-    header: "Date",
-    cell: (entry) => (
-      <span className="text-[12.5px] whitespace-nowrap text-faint">
-        {entry.date}
-      </span>
-    ),
-  },
-];
-
-const pageSize = 8;
 
 export default function CashRegisterPage() {
+  const { t, locale } = useMessages();
+
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [closeOpen, setCloseOpen] = useState(false);
+  const [openOpen, setOpenOpen] = useState(false);
 
-  const filtered = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    if (!term) return entries;
+  const registers = useResource(() => listCashRegisters(), []);
 
-    return entries.filter(
-      (entry) =>
-        entry.type.toLowerCase().includes(term) ||
-        entry.description.toLowerCase().includes(term) ||
-        entry.by.toLowerCase().includes(term)
-    );
-  }, [query]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const rows = filtered.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize
+  // The **open** session, across every register. There is one open
+  // session per register (DEC-15), so a drawer that is open is the one
+  // the till is working against.
+  const sessions = useResource(
+    () => listRegisterSessions({ status: "open", page_size: 100 }),
+    [],
   );
-  const from = filtered.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
-  const to = Math.min(currentPage * pageSize, filtered.length);
+
+  const openSession = sessions.data?.data?.[0] ?? null;
+
+  const movements = useResource(
+    () =>
+      openSession
+        ? listCashMovements({
+            cash_register_session_id: openSession.id,
+            page,
+            page_size: pageSize,
+          })
+        : Promise.resolve({ data: [], meta: { page: 1, page_size: pageSize, total: 0, total_pages: 1 } }),
+    [openSession?.id, page],
+  );
+
+  const total = movements.data?.meta.total ?? 0;
+  const totalPages = movements.data?.meta.total_pages ?? 1;
+
+  // The search is over the movements on screen: the movements endpoint
+  // has no search parameter, and a drawer that filters what it is
+  // looking at is the behaviour the cashier expects.
+  const visible = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    const all = movements.data?.data ?? [];
+    if (!term) return all;
+
+    return all.filter((row) =>
+      (row.description ?? "").toLowerCase().includes(term),
+    );
+  }, [movements.data, query]);
+
+  const columns: TableColumn<CashMovement>[] = [
+    {
+      header: t("finance.movements.type"),
+      cell: (row) => {
+        const config = movementConfig[row.movement_type] ?? {
+          icon: Banknote,
+          className: "bg-surface-hover text-subtle",
+        };
+        const Icon = config.icon;
+
+        return (
+          <span className="flex items-center gap-2.5 whitespace-nowrap">
+            <span
+              className={cn(
+                "grid size-7 shrink-0 place-items-center rounded-sm",
+                config.className
+              )}
+            >
+              <Icon className="size-3.5" strokeWidth={2} />
+            </span>
+            <span className="text-[13px] font-medium text-strong">
+              {t(`finance.movements.type.${row.movement_type}`)}
+            </span>
+          </span>
+        );
+      },
+    },
+    {
+      header: t("finance.expenses.description"),
+      cell: (row) => (
+        <span className="text-[13px] whitespace-nowrap text-body">
+          {row.description ?? "—"}
+        </span>
+      ),
+    },
+    {
+      header: t("finance.payments.amount"),
+      align: "right",
+      cell: (row) => (
+        <span
+          className={cn(
+            "text-[13px] font-semibold whitespace-nowrap tabular-nums",
+            row.direction === "in" ? "text-positive" : "text-negative"
+          )}
+        >
+          {formatSignedCurrency(row.amount, locale)}
+        </span>
+      ),
+    },
+    {
+      header: t("finance.movements.balanceAfter"),
+      align: "right",
+      cell: (row) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
+          {formatCurrency(row.balance_after, locale)}
+        </span>
+      ),
+    },
+    {
+      header: t("common.date"),
+      cell: (row) => (
+        <span className="text-[12.5px] whitespace-nowrap text-faint">
+          {formatDateTime(row.occurred_at, locale)}
+        </span>
+      ),
+    },
+  ];
+
+  const registerName = useMemo(() => {
+    if (!openSession) return null;
+    const register = (registers.data?.data ?? []).find(
+      (row: CashRegister) => row.id === openSession.cash_register_id,
+    );
+    return register?.name ?? openSession.register_name;
+  }, [openSession, registers.data]);
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Cash Register"
-        description="Opening floats, cash movement and the day's close."
+        title={t("finance.cashRegister.title")}
+        description={t("finance.cashRegister.subtitle")}
         actions={
           <>
             <ActionButton variant="outline">
               <Download className="size-4" strokeWidth={1.9} />
-              Export
+              {t("reports.export")}
             </ActionButton>
-            <ActionButton variant="outline">
-              <Lock className="size-4" strokeWidth={1.9} />
-              Close Register
-            </ActionButton>
+            {openSession ? (
+              <ActionButton variant="primary" onClick={() => setCloseOpen(true)}>
+                <Lock className="size-4" strokeWidth={2.2} />
+                {t("finance.cashRegister.closeRegister")}
+              </ActionButton>
+            ) : (
+              <ActionButton variant="primary" onClick={() => setOpenOpen(true)}>
+                <Unlock className="size-4" strokeWidth={2.2} />
+                {t("finance.cashRegister.openRegister")}
+              </ActionButton>
+            )}
           </>
         }
       />
@@ -244,68 +229,282 @@ export default function CashRegisterPage() {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-lg border border-line bg-panel p-4">
           <p className="text-[12.5px] font-medium text-subtle">
-            Opening Balance
+            {t("finance.cashRegister.openingBalance")}
           </p>
           <p className="mt-2.5 text-[26px] leading-none font-semibold tracking-tight text-foreground tabular-nums">
-            {formatCurrency(500)}
+            {formatCurrency(openSession?.opening_float ?? "0", locale)}
           </p>
         </div>
 
         <div className="rounded-lg border border-line bg-panel p-4">
           <p className="text-[12.5px] font-medium text-subtle">
-            Current Balance
+            {t("finance.cashRegister.currentBalance")}
           </p>
           <p className="mt-2.5 text-[26px] leading-none font-semibold tracking-tight text-positive tabular-nums">
-            {formatCurrency(2847.5)}
+            {formatCurrency(openSession?.expected_cash ?? "0", locale)}
           </p>
         </div>
 
         <div className="rounded-lg border border-line bg-panel p-4">
-          <p className="text-[12.5px] font-medium text-subtle">Status</p>
+          <p className="text-[12.5px] font-medium text-subtle">
+            {t("common.status")}
+          </p>
           <p className="mt-3.5 flex items-center gap-2 text-[20px] leading-none font-semibold tracking-tight text-positive">
             <span className="size-2.5 rounded-full bg-positive" />
-            Open
+            {openSession ? t("finance.cashRegister.open") : t("common.none")}
           </p>
         </div>
 
         <div className="rounded-lg border border-line bg-panel p-4">
-          <p className="text-[12.5px] font-medium text-subtle">Opened By</p>
+          <p className="text-[12.5px] font-medium text-subtle">
+            {t("finance.cashRegister.openedBy")}
+          </p>
           <p className="mt-2.5 text-[15px] leading-none font-semibold text-strong">
-            Sarah Wilson
+            {registerName ?? "—"}
           </p>
-          <p className="mt-2 flex items-center gap-1.5 text-[11.5px] text-faint">
-            <Clock className="size-3.5 shrink-0" strokeWidth={1.9} />
-            2024-12-15 08:00 AM
-          </p>
+          {openSession ? (
+            <p className="mt-2 flex items-center gap-1.5 text-[11.5px] text-faint">
+              <Clock className="size-3.5 shrink-0" strokeWidth={1.9} />
+              {formatDateTime(openSession.opened_at, locale)}
+            </p>
+          ) : null}
         </div>
       </div>
 
       <Toolbar>
         <SearchField
-          placeholder="Search entries..."
+          placeholder={t("common.search")}
           value={query}
           onChange={(value) => {
             setQuery(value);
             setPage(1);
           }}
+          ariaLabel={t("common.search")}
         />
       </Toolbar>
 
-      <DataTable
-        columns={columns}
-        rows={rows}
-        getRowKey={(entry) => `${entry.description}-${entry.date}`}
-        minWidth="min-w-[1020px]"
-        emptyMessage="No entries match your search."
-        footer={
-          <Pagination
-            summary={`Showing ${from} to ${to} of ${filtered.length}`}
-            page={currentPage}
-            totalPages={totalPages}
-            onPageChange={setPage}
-          />
-        }
+      <ResourceState
+        loading={movements.loading}
+        error={movements.error}
+        empty={visible.length === 0}
+        hasRows={visible.length > 0}
+        emptyMessage={t("finance.cashRegister.empty")}
+        onRetry={movements.reload}
+      >
+        <DataTable
+          columns={columns}
+          rows={visible}
+          getRowKey={(row) => row.id}
+          minWidth="min-w-[1020px]"
+          emptyMessage={t("finance.cashRegister.empty")}
+          footer={
+            <Pagination
+              summary={`${page} / ${totalPages} · ${total}`}
+              page={page}
+              totalPages={totalPages}
+              onPageChange={setPage}
+            />
+          }
+        />
+      </ResourceState>
+
+      <CloseRegisterModal
+        open={closeOpen}
+        sessionId={openSession?.id ?? null}
+        onClose={() => setCloseOpen(false)}
+        onSaved={() => {
+          sessions.reload();
+          movements.reload();
+        }}
+      />
+
+      <OpenRegisterModal
+        open={openOpen}
+        registers={registers.data?.data ?? []}
+        onClose={() => setOpenOpen(false)}
+        onSaved={sessions.reload}
       />
     </div>
+  );
+}
+
+/**
+ * The close dialog.
+ *
+ * **Only what the cashier counted is asked for.** The expected cash and
+ * the variance are the server's; the dialog has no field for them.
+ */
+function CloseRegisterModal({
+  open,
+  sessionId,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  sessionId: string | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { t } = useMessages();
+
+  const [counted, setCounted] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function handleSubmit(): boolean {
+    if (!sessionId) return false;
+    if (!counted || Number(counted) < 0) {
+      setError(t("common.requiredField"));
+      return false;
+    }
+
+    setBusy(true);
+    setError(null);
+
+    void closeRegisterSession(sessionId, {
+      closing_counted: counted,
+      variance_note: note.trim() || null,
+    })
+      .then(() => {
+        onSaved();
+        onClose();
+      })
+      .catch((caught: unknown) => {
+        setError(
+          caught instanceof Error ? caught.message : t("common.loadingError"),
+        );
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+
+    return false;
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={t("finance.cashRegister.closeTitle")}
+      size="md"
+      submitLabel={busy ? t("common.loading") : t("common.save")}
+      onSubmit={handleSubmit}
+    >
+      {error ? (
+        <p className="rounded-md border border-negative/25 bg-negative/[0.04] px-3 py-2 text-[12.5px] text-negative">
+          {error}
+        </p>
+      ) : null}
+
+      <p className="text-[12.5px] text-body">
+        {t("finance.cashRegister.closeHelp")}
+      </p>
+
+      <TextField
+        label={t("finance.cashRegister.countedCash")}
+        type="number"
+        min="0"
+        step="0.01"
+        value={counted}
+        onChange={(event) => setCounted(event.target.value)}
+        placeholder="0.00"
+      />
+
+      <TextAreaField
+        label={t("finance.cashRegister.varianceNote")}
+        value={note}
+        onChange={(event) => setNote(event.target.value)}
+        rows={3}
+      />
+    </Modal>
+  );
+}
+
+/** The open dialog — a new drawer, with its opening float. */
+function OpenRegisterModal({
+  open,
+  registers,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  registers: CashRegister[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { t } = useMessages();
+
+  const [registerId, setRegisterId] = useState("");
+  const [openingFloat, setOpeningFloat] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const options = registers
+    .filter((register) => register.is_active)
+    .map((register) => ({ value: register.id, label: register.name }));
+
+  function handleSubmit(): boolean {
+    if (!registerId) {
+      setError(t("common.requiredField"));
+      return false;
+    }
+
+    setBusy(true);
+    setError(null);
+
+    void openRegisterSession({
+      cash_register_id: registerId,
+      opening_float: openingFloat || "0",
+    })
+      .then(() => {
+        onSaved();
+        onClose();
+      })
+      .catch((caught: unknown) => {
+        setError(
+          caught instanceof Error ? caught.message : t("common.loadingError"),
+        );
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+
+    return false;
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={t("finance.cashRegister.openTitle")}
+      size="md"
+      submitLabel={busy ? t("common.loading") : t("common.save")}
+      onSubmit={handleSubmit}
+    >
+      {error ? (
+        <p className="rounded-md border border-negative/25 bg-negative/[0.04] px-3 py-2 text-[12.5px] text-negative">
+          {error}
+        </p>
+      ) : null}
+
+      <SelectField
+        label={t("finance.cashRegister.selectRegister")}
+        value={registerId}
+        onChange={(event) => setRegisterId(event.target.value)}
+        options={options}
+        placeholder={t("finance.cashRegister.selectRegister")}
+      />
+
+      <TextField
+        label={t("finance.cashRegister.openingFloat")}
+        type="number"
+        min="0"
+        step="0.01"
+        value={openingFloat}
+        onChange={(event) => setOpeningFloat(event.target.value)}
+        placeholder="0.00"
+      />
+    </Modal>
   );
 }

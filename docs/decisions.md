@@ -49,12 +49,12 @@ to implement it — it is an open question with a named owner and a deadline.
 | DEC-12 | Remote access | **Decided** — LAN only in v1 | Phase 8 |
 | DEC-13 | Medicine catalogue sourcing | **Decided** — manual entry, seeded starter set | Phase 3 |
 | DEC-14 | Quotation vs invoice | **Decided** — priced draft, no reservation | Phase 6 |
-| DEC-15 | Cash register per terminal | **Decided** — one register, session-scoped | Phase 7 |
+| DEC-15 | Cash register per terminal | **Decided** — one register, session-scoped | Phase 7 — **shipped** |
 | DEC-16 | Receipt numbering | **Decided** — `{PREFIX}{YYMM}-{NNNN}`, prefix configurable | Phase 3 |
 | DEC-17 | Prescription validity period | **Decided** — 30 days, configurable | Phase 6 |
 | DEC-18 | Refund policy on returns | **Decided** — original method or credit, never cash unless approved | Phase 6 |
 | DEC-19 | Where a PO's `in_transit` and `received` come from | **Decided** — derived from posted GRNs, never hand-set | Phase 6 |
-| DEC-20 | When a supplier is paid | **Decided** — at post time in Phase 6; a separate settle endpoint is Phase 7 | Phase 6 |
+| DEC-20 | When a supplier is paid | **Decided** — at post time in Phase 6; a separate settle endpoint is Phase 8 | Phase 6 |
 | DEC-21 | How a purchase return reaches `rejected` | **Decided** — a `reject` endpoint gated on the approval permission | Phase 6 |
 | DEC-22 | How a prescription is edited | **Decided** — `PATCH`, legal only before the first dispense | Phase 6 |
 | DEC-23 | How dispensing, sale and prescription stay in step | **Decided** — the dispensing calls the sale service; one transaction | Phase 6 |
@@ -581,7 +581,7 @@ an invoice, the books would show revenue that never existed.
 
 **Blocks.** Phase 6 (customers, purchases, prescriptions) — F-69 in
 `docs/features-planning.md`, and the quotation table work.
-**Shipped** in Phase 6 for the purchasing side: quotations are Phase 7, and
+**Shipped** in Phase 6 for the purchasing side: quotations are Phase 8, and
 the purchase-order line editor is built.
 
 **Revisit when.** The pilot wants quotations to hold a price for a period
@@ -618,10 +618,12 @@ difference.
   That is a deliberate refusal: cash that is not in a drawer cannot be
   reconciled.
 - The close endpoint computes expected vs counted and records the variance.
-  The prototype's "Close Register" button has no model behind it — this
-  decision is what it will be built against.
+  DEC-25 records the exact split: the client sends what was **counted**, the
+  server computes what should have been there.
+- A register may have **one open session** at a time. A second open attempt
+  on the same register is `409 register.session_already_open`.
 
-**Blocks.** Phase 7 (finance & reporting) — F-63, F-64, F-65.
+**Blocks.** Phase 7 (finance & reporting) — F-63, F-64, F-65. **Shipped.**
 
 **Revisit when.** The pharmacy operates more than one till at the counter and
 needs per-till registers.
@@ -789,7 +791,7 @@ transit".
 **Decision.** **Payment is taken at post time.** `POST /purchases/{id}/post`
 accepts an optional `payments` array and sets `paid_amount`, `balance_due`
 and `payment_status` in the posting transaction. A **separate**
-`POST /purchases/{id}/payments` endpoint is **deferred to Phase 7**.
+`POST /purchases/{id}/payments` endpoint is **deferred to Phase 8**.
 
 **Status.** Decided.
 
@@ -801,8 +803,12 @@ its value paid, and a GRN can then be received against it — `payment_status
 
 The separate settle-after-posting endpoint is genuinely different work: it
 writes to the Finance ledger (`financial_transactions`) and so needs
-`finance.record_payments` — a permission Phase 6 does not need and Phase 7
+`finance.record_payments` — a permission Phase 6 does not need and Phase 8
 does. Deferring it keeps Phase 6's scope the TODO's scope.
+
+**Status update, 6 December 2026.** The Finance ledger and the
+`finance.record_payments` permission now exist (Phase 7 shipped). What
+remains is the endpoint itself, and it is **Phase 8** work.
 
 **Implementation notes.**
 - `payment_status` is **never accepted from a client**. It is recomputed from
@@ -813,8 +819,8 @@ does. Deferring it keeps Phase 6's scope the TODO's scope.
 
 **Blocks.** Phase 6 (purchasing).
 
-**Revisit when.** The Finance ledger exists and a balance can be settled
-against it.
+**Revisit when.** A purchase balance needs settling after posting — the
+ledger exists, so only the endpoint is outstanding.
 
 ---
 
@@ -970,6 +976,136 @@ attachment volume needs to be shared across terminals.
 
 ---
 
+### DEC-25 — Who computes the register's expected cash
+
+**Decision.** The **server**, from the session's own cash movements, at
+close time. The close body carries `closing_counted` and an optional
+`variance_note` and **nothing else** — `expected_cash` and `variance_amount`
+are absent from the request shape, and the close dialog has no field for
+them.
+
+**Status.** Decided.
+
+**Rationale.** A close is a reconciliation between what the drawer *should*
+hold and what the cashier *counted*. If the client could assert the expected
+figure, it could assert the variance away — a drawer short by 5,000 would
+close at a variance of zero if the client simply said so. The whole point of
+the variance is that it is **not** the cashier's story.
+
+So the split is: the client reports **an observation** (what is in the
+drawer), and the server reports **a calculation** (what should be in it). The
+cashier's observation is the one thing only the cashier can supply.
+
+**Implementation notes.**
+- `variance_amount = closing_counted − expected_cash`. A **short** is
+  negative, a **surplus** is positive; the sign carries the meaning.
+- A non-zero variance writes a `closing_adjustment` cash movement, so the
+  drawer's running balance ends at exactly what was counted. The variance is
+  visible in the ledger, not only in a column.
+- `expected_cash` and `variance_amount` are **never null** — they are `0.00`
+  before the drawer has moved, not absent.
+- A `reviewed` state follows `closed`: a supervisor has looked at the variance
+  and accepted it. A session that is still open cannot be reviewed — there is
+  no variance to review yet.
+
+**Blocks.** Phase 7 (the close endpoint). Shipped.
+
+**Revisit when.** A drawer needs to be reconciled across more than one
+currency, or a partial close is required.
+
+---
+
+### DEC-26 — How a posted expense or income entry is corrected
+
+**Decision.** By **cancellation**, never by editing the amount. The row
+**stays**, moves to `cancelled`, and a **reversing** cash movement and a
+**reversing** ledger row are written.
+
+**Status.** Decided.
+
+**Rationale.** Money that has been recorded is evidence. Editing the amount
+rewrites the record of what was spent; the drawer and the ledger then agree
+with each other and disagree with what actually happened. A cancellation
+keeps both: the original entry and the correction are both visible, and the
+ledger's running balance tells the truth.
+
+This is the same rule the Sales group already follows — a posted sale is
+corrected by a return, not by an `UPDATE` — applied to the Finance group.
+
+**Implementation notes.**
+- A **posted** expense's `amount` and `tax_amount` cannot be edited. The
+  server refuses the `PATCH`.
+- `POST /expenses/{id}/cancel` and `POST /income/{id}/cancel` both require a
+  `reason`.
+- The `status` vocabulary is `draft` | `posted` | `cancelled`, and the
+  `CHECK` constraint makes an unknown value impossible at the database level.
+
+**Blocks.** Phase 7 (the expense and income endpoints). Shipped.
+
+**Revisit when.** An expense can be partially credited — a refund from a
+supplier against an expense already booked.
+
+---
+
+### DEC-27 — Where a payment document lives
+
+**Decision.** There is **no** free-standing payment document. A payment is
+recorded against a **sale** — `POST /api/v1/sales/{id}/payments` (api-contracts
+§5.4) — and the Payments page lists **sales** and their payment state.
+
+**Status.** Decided.
+
+**Rationale.** A payment is money received *against something*. A payment
+document with no sale behind it has nothing to settle, nothing to reconcile
+against and nothing to refund against. The contract already puts the
+endpoint under `/sales/{id}`, and the sale's `payment_status` is recomputed
+from the sum of its tenders on **every** write — so the status is the
+server's, never a client-sent field.
+
+**Implementation notes.**
+- The tender **settles the balance and may not exceed it**. The server
+  refuses the excess rather than absorbing it, so the amount is pre-filled
+  with the balance.
+- `payment_status` ∈ `paid` | `partial` | `unpaid` | `refunded`, recomputed
+  on every write.
+
+**Blocks.** Phase 7 (the Payments page and its dialog). Shipped.
+
+**Revisit when.** The pharmacy takes a deposit against an order that is not
+yet a sale — a quotation deposit, for instance.
+
+---
+
+### DEC-28 — How a report's revenue and outstanding balance are kept apart
+
+**Decision.** They are **separate figures**, reported side by side and never
+added together. The customer report returns `revenue` and
+`outstanding_balance` as two distinct columns, and the profit-and-loss
+report counts **neither** the customer's debt nor the customer's payment as
+revenue.
+
+**Status.** Decided.
+
+**Rationale.** Money **received** and money **owed** are not the same thing.
+A report that added them together would report a number that means nothing —
+and the number would look exactly like a meaningful one, which is worse than
+a visibly wrong figure. A customer who owes 5,000 has not bought 5,000 of
+medicine.
+
+**Implementation notes.**
+- The customer report's *top customers* table carries both figures as two
+  columns with two different tones; the frontend never sums them.
+- The profit-and-loss report's revenue is **posted sales − returns − voids**
+  — what was actually taken, not what was invoiced.
+
+**Blocks.** Phase 7 (the customer and profit-and-loss reports). Shipped.
+
+**Revisit when.** The pharmacy starts carrying receivables on its balance
+sheet as an asset, at which point a receivables ageing report is a separate
+deliverable rather than a column.
+
+---
+
 ## What this file does not decide
 
 Some open items remain in `docs/database-planning.md` §7. They are **not**
@@ -993,3 +1129,4 @@ that takes the approval permission.
 |---|---|
 | 5 December 2026 | Initial record. DEC-1..DEC-18 resolved. DEC-2 and DEC-7's rate recorded as provisional pending pilot-pharmacy confirmation. |
 | 6 December 2026 | DEC-19..DEC-24 added, settled while Phase 6 built the Purchasing and Prescriptions groups. The two open items that named Phase 6 — attachment storage and the approval workflow depth — are now decided (DEC-24, DEC-19 and DEC-21) and removed from the open list. |
+| 6 December 2026 | DEC-25..DEC-28 added, settled while Phase 7 built the Finance and Reports groups: who computes the register's expected cash (DEC-25), how a posted expense or income entry is corrected (DEC-26), where a payment document lives (DEC-27), and how a report keeps revenue and outstanding balance apart (DEC-28). |

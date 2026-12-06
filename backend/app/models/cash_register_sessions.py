@@ -55,7 +55,7 @@ class CashRegisterSession(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
     opened_by: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("staff_members.id", ondelete="RESTRICT"), nullable=False
     )
-    closed_by: Mapped[str | None] = mapped_column(
+    closed_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("staff_members.id", ondelete="SET NULL"), nullable=True
     )
     status: Mapped[str] = mapped_column(
@@ -89,7 +89,7 @@ class CashRegisterSession(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
         Numeric(14, 2), nullable=False, server_default="0"
     )
 
-    reviewed_by: Mapped[str | None] = mapped_column(
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("staff_members.id", ondelete="SET NULL"), nullable=True
     )
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

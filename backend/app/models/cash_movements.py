@@ -21,6 +21,7 @@ from sqlalchemy import (
     String,
     func,
 )
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, CreatedAtMixin, UUIDPrimaryKeyMixin
@@ -69,7 +70,10 @@ class CashMovement(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     description: Mapped[str] = mapped_column(String(250), nullable=False)
 
     reference_type: Mapped[str | None] = mapped_column(String(30))
-    reference_id: Mapped[str | None] = mapped_column(String(36))
+    #: The document that moved the money — a sale, an expense or an income
+    #: entry. Every one of those has a UUID primary key, so this is a UUID
+    #: column and not a string that merely happens to hold one.
+    reference_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
     reference_number: Mapped[str | None] = mapped_column(String(30))
 
     occurred_at: Mapped[datetime] = mapped_column(

@@ -20,6 +20,7 @@ import type {
   Quantity,
   ReferenceRef,
 } from "@/lib/api/types";
+import { newIdempotencyKey } from "@/lib/api/purchasing";
 
 // --- the catalogue ------------------------------------------------------------
 
@@ -335,6 +336,26 @@ export function createSale(
 /** One sale, in full. The receipt renders from this. */
 export function getSale(id: string): Promise<DataResponse<Sale>> {
   return get<DataResponse<Sale>>(`/sales/${id}`);
+}
+
+/**
+ * Record an additional tender against a posted sale.
+ *
+ * **The tender settles the balance and may not exceed it** — the excess
+ * is not absorbed. The server recomputes `payment_status` from the sum
+ * of the sale's payments on every write, so the client never sends it.
+ *
+ * The response is the **whole sale**, so the till can re-render the
+ * receipt from it.
+ */
+export function createSalePayment(
+  saleId: string,
+  body: SalePaymentInput,
+  idempotencyKey?: string,
+): Promise<DataResponse<Sale>> {
+  return post<DataResponse<Sale>>(`/sales/${saleId}/payments`, body, {
+    "Idempotency-Key": idempotencyKey ?? newIdempotencyKey(),
+  });
 }
 
 /** The sales, newest first. */

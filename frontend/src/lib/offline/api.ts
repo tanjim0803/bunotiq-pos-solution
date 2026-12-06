@@ -84,15 +84,16 @@ export function readCookie(name: string): string | null {
   return null;
 }
 
-/** One request. */
-export async function request<T>(
+/**
+ * The URL and query string of one request.
+ *
+ * The query is built here so that every caller — JSON or text — builds
+ * it the same way.
+ */
+function buildUrl(
   path: string,
-  init: RequestInit & {
-    query?: Record<string, string | number | boolean | undefined>;
-  } = {},
-): Promise<T> {
-  const { query, ...rest } = init;
-
+  query?: Record<string, string | number | boolean | undefined>,
+): string {
   let url = `${API_BASE}${path}`;
   if (query) {
     const params = new URLSearchParams();
@@ -102,6 +103,25 @@ export async function request<T>(
     const qs = params.toString();
     if (qs) url += `?${qs}`;
   }
+  return url;
+}
+
+/**
+ * One request, answered with the raw `Response`.
+ *
+ * The body is **not** read here: some endpoints answer with something
+ * other than JSON — a CSV download, for one — and a helper that always
+ * parsed JSON would destroy them. The error body *is* parsed, because
+ * an error is always JSON.
+ */
+async function fetchResponse(
+  path: string,
+  init: RequestInit & {
+    query?: Record<string, string | number | boolean | undefined>;
+  } = {},
+): Promise<Response> {
+  const { query, ...rest } = init;
+  const url = buildUrl(path, query);
 
   let response: Response;
   try {
@@ -120,13 +140,8 @@ export async function request<T>(
     );
   }
 
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  const body = await response.json().catch(() => null);
-
   if (!response.ok) {
+    const body = await response.json().catch(() => null);
     const error = (body as { error?: Record<string, unknown> } | null)?.error;
     throw new ApiError(
       response.status,
@@ -137,7 +152,41 @@ export async function request<T>(
     );
   }
 
+  return response;
+}
+
+/** One request. */
+export async function request<T>(
+  path: string,
+  init: RequestInit & {
+    query?: Record<string, string | number | boolean | undefined>;
+  } = {},
+): Promise<T> {
+  const response = await fetchResponse(path, init);
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  const body = await response.json().catch(() => null);
   return body as T;
+}
+
+/**
+ * One request, answered with text.
+ *
+ * Used by the endpoints that answer with something other than JSON —
+ * the report CSV, for one. The text is returned **exactly as the server
+ * wrote it**: no reformatting, because a CSV that re-renders
+ * `48250.00` as `48250` has lost the two decimals, and a spreadsheet
+ * will then read it as a different number.
+ */
+export async function getText(
+  path: string,
+  query?: Record<string, string | number | boolean | undefined>,
+): Promise<string> {
+  const response = await fetchResponse(path, { method: "GET", query });
+  return response.text();
 }
 
 /** A GET. */

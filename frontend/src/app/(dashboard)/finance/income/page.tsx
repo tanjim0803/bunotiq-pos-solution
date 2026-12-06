@@ -1,5 +1,19 @@
 "use client";
 
+/**
+ * The income page.
+ *
+ * The list comes from `GET /income`. The **source filter is the
+ * server's** — the source is a closed vocabulary (`sales`, `services`,
+ * `refunds`, `other`), and the server groups and filters on exactly the
+ * values the report can group by.
+ *
+ * **"Other" is Refunds + Other.** The Income report (F-67) rolls the
+ * two together, because a refund and a commission are both money that
+ * came in without a sale behind it. The summary card here shows the
+ * same roll-up, so the page and the report agree.
+ */
+
 import { useMemo, useState } from "react";
 import {
   Briefcase,
@@ -19,239 +33,162 @@ import { StatusBadge, type StatusTone } from "@/components/inventory/status-badg
 import { Pagination } from "@/components/inventory/pagination";
 import { FinanceStatCard } from "@/components/finance/stat-card";
 import { MethodCell } from "@/components/finance/method-cell";
-import { formatCurrency } from "@/lib/format";
-
-type IncomeSource = "Sales" | "Services" | "Refunds" | "Other";
-
-type Income = {
-  reference: string;
-  description: string;
-  code: string;
-  source: IncomeSource;
-  amount: number;
-  method: string;
-  date: string;
-};
-
-const income: Income[] = [
-  {
-    reference: "INC-2024-001",
-    description: "Daily POS sales revenue",
-    code: "POS-DAILY-1215",
-    source: "Sales",
-    amount: 4280,
-    method: "Mixed",
-    date: "Dec 15, 2024",
-  },
-  {
-    reference: "INC-2024-002",
-    description: "Online order deliveries",
-    code: "ONL-1215",
-    source: "Sales",
-    amount: 1850,
-    method: "Online",
-    date: "Dec 15, 2024",
-  },
-  {
-    reference: "INC-2024-003",
-    description: "Health consultation fees",
-    code: "SVC-1215-001",
-    source: "Services",
-    amount: 350,
-    method: "Cash",
-    date: "Dec 15, 2024",
-  },
-  {
-    reference: "INC-2024-004",
-    description: "Daily POS sales revenue",
-    code: "POS-DAILY-1214",
-    source: "Sales",
-    amount: 3920,
-    method: "Mixed",
-    date: "Dec 14, 2024",
-  },
-  {
-    reference: "INC-2024-005",
-    description: "Supplier refund - damaged goods",
-    code: "REF-SUP-001",
-    source: "Refunds",
-    amount: 450,
-    method: "Bank Transfer",
-    date: "Dec 14, 2024",
-  },
-  {
-    reference: "INC-2024-006",
-    description: "Blood pressure monitoring service",
-    code: "SVC-1214-002",
-    source: "Services",
-    amount: 120,
-    method: "Cash",
-    date: "Dec 14, 2024",
-  },
-  {
-    reference: "INC-2024-007",
-    description: "Daily POS sales revenue",
-    code: "POS-DAILY-1213",
-    source: "Sales",
-    amount: 4150,
-    method: "Mixed",
-    date: "Dec 13, 2024",
-  },
-  {
-    reference: "INC-2024-008",
-    description: "Commission from insurance partner",
-    code: "COMM-04-001",
-    source: "Other",
-    amount: 780,
-    method: "Bank Transfer",
-    date: "Dec 13, 2024",
-  },
-];
-
-const sourceTones: Record<IncomeSource, StatusTone> = {
-  Sales: "positive",
-  Services: "info",
-  Refunds: "warning",
-  Other: "brand",
-};
-
-const sourceOptions = [
-  { value: "all", label: "All" },
-  ...Array.from(new Set(income.map((item) => item.source))).map((source) => ({
-    value: source,
-    label: source,
-  })),
-];
-
-const columns: TableColumn<Income>[] = [
-  {
-    header: "Income #",
-    cell: (item) => (
-      <span className="text-[13px] font-semibold whitespace-nowrap text-strong">
-        {item.reference}
-      </span>
-    ),
-  },
-  {
-    header: "Description",
-    cell: (item) => (
-      <div className="min-w-0">
-        <p className="text-[13px] font-medium whitespace-nowrap text-strong">
-          {item.description}
-        </p>
-        <p className="mt-0.5 text-[11.5px] whitespace-nowrap text-faint">
-          {item.code}
-        </p>
-      </div>
-    ),
-  },
-  {
-    header: "Source",
-    cell: (item) => (
-      <StatusBadge tone={sourceTones[item.source]}>{item.source}</StatusBadge>
-    ),
-  },
-  {
-    header: "Amount",
-    align: "right",
-    cell: (item) => (
-      <span className="text-[13px] font-semibold whitespace-nowrap text-positive tabular-nums">
-        {formatCurrency(item.amount)}
-      </span>
-    ),
-  },
-  {
-    header: "Method",
-    cell: (item) => <MethodCell method={item.method} />,
-  },
-  {
-    header: "Date",
-    cell: (item) => (
-      <span className="text-[12.5px] whitespace-nowrap text-faint">
-        {item.date}
-      </span>
-    ),
-  },
-];
+import { ResourceState } from "@/components/ui/resource-state";
+import { useMessages } from "@/components/offline/message-provider";
+import { useResource } from "@/hooks/use-resource";
+import {
+  INCOME_SOURCES,
+  listIncome,
+  type IncomeEntry,
+  type IncomeSource,
+} from "@/lib/api/finance";
+import { formatCurrency, formatDate } from "@/lib/format";
 
 const pageSize = 10;
 
+/** The tone a source's badge wears. */
+const sourceTones: Record<IncomeSource, StatusTone> = {
+  sales: "positive",
+  services: "info",
+  refunds: "warning",
+  other: "brand",
+};
+
 export default function IncomePage() {
+  const { t, locale } = useMessages();
+
   const [query, setQuery] = useState("");
   const [source, setSource] = useState("all");
   const [page, setPage] = useState(1);
 
-  const filtered = useMemo(() => {
-    const term = query.trim().toLowerCase();
-
-    return income.filter((item) => {
-      const matchesQuery =
-        term.length === 0 ||
-        item.reference.toLowerCase().includes(term) ||
-        item.description.toLowerCase().includes(term) ||
-        item.code.toLowerCase().includes(term);
-
-      const matchesSource = source === "all" || item.source === source;
-
-      return matchesQuery && matchesSource;
-    });
-  }, [query, source]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const rows = filtered.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize
+  const income = useResource(
+    () =>
+      listIncome({
+        page,
+        page_size: pageSize,
+        source: source === "all" ? undefined : (source as IncomeSource),
+        search: query.trim() || undefined,
+      }),
+    [page, source, query],
   );
-  const from = filtered.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
-  const to = Math.min(currentPage * pageSize, filtered.length);
 
-  const sumBy = (predicate: (item: Income) => boolean) =>
-    income.filter(predicate).reduce((sum, item) => sum + item.amount, 0);
+  const rows = income.data?.data ?? [];
+  const total = income.data?.meta.total ?? 0;
+  const totalPages = income.data?.meta.total_pages ?? 1;
 
-  const totalIncome = income.reduce((sum, item) => sum + item.amount, 0);
-  const salesIncome = sumBy((item) => item.source === "Sales");
-  const servicesIncome = sumBy((item) => item.source === "Services");
+  const sourceOptions = useMemo(
+    () => [
+      { value: "all", label: t("common.all") },
+      ...INCOME_SOURCES.map((value) => ({
+        value,
+        label: t(`finance.income.source.${value}`),
+      })),
+    ],
+    [t],
+  );
+
+  const columns: TableColumn<IncomeEntry>[] = [
+    {
+      header: t("finance.income.number"),
+      cell: (item) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-strong">
+          {item.income_number}
+        </span>
+      ),
+    },
+    {
+      header: t("finance.expenses.description"),
+      cell: (item) => (
+        <div className="min-w-0">
+          <p className="text-[13px] font-medium whitespace-nowrap text-strong">
+            {item.description}
+          </p>
+          {item.reference_type ? (
+            <p className="mt-0.5 text-[11.5px] whitespace-nowrap text-faint">
+              {item.reference_type}
+            </p>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      header: t("finance.income.source"),
+      cell: (item) => (
+        <StatusBadge tone={sourceTones[item.source] ?? "neutral"}>
+          {t(`finance.income.source.${item.source}`)}
+        </StatusBadge>
+      ),
+    },
+    {
+      header: t("finance.payments.amount"),
+      align: "right",
+      cell: (item) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-positive tabular-nums">
+          {formatCurrency(item.amount, locale)}
+        </span>
+      ),
+    },
+    {
+      header: t("common.method"),
+      cell: (item) => <MethodCell method={item.payment_method_code} />,
+    },
+    {
+      header: t("common.date"),
+      cell: (item) => (
+        <span className="text-[12.5px] whitespace-nowrap text-faint">
+          {formatDate(item.income_date, locale)}
+        </span>
+      ),
+    },
+  ];
+
+  const sumBy = (predicate: (item: IncomeEntry) => boolean) =>
+    rows.filter(predicate).reduce((sum, item) => sum + Number(item.amount), 0);
+
+  const totalIncome = sumBy(() => true);
+  const salesIncome = sumBy((item) => item.source === "sales");
+  const servicesIncome = sumBy((item) => item.source === "services");
+  // "Other" is Refunds + Other (F-67) — the same roll-up the report uses.
   const otherIncome = sumBy(
-    (item) => item.source === "Refunds" || item.source === "Other"
+    (item) => item.source === "refunds" || item.source === "other",
   );
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Income"
-        description={`Track all revenue and income sources (${income.length} entries)`}
+        title={t("finance.income.title")}
+        description={t("finance.income.subtitle")}
         actions={
           <ActionButton variant="outline">
             <Download className="size-4" strokeWidth={1.9} />
-            Export
+            {t("reports.export")}
           </ActionButton>
         }
       />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <FinanceStatCard
-          label="Total Income"
-          value={formatCurrency(totalIncome)}
+          label={t("finance.income.total")}
+          value={formatCurrency(totalIncome, locale)}
           icon={DollarSign}
           tone="green"
           valueClassName="text-positive"
         />
         <FinanceStatCard
-          label="Sales"
-          value={formatCurrency(salesIncome)}
+          label={t("finance.income.source.sales")}
+          value={formatCurrency(salesIncome, locale)}
           icon={FileText}
           tone="blue"
         />
         <FinanceStatCard
-          label="Services"
-          value={formatCurrency(servicesIncome)}
+          label={t("finance.income.source.services")}
+          value={formatCurrency(servicesIncome, locale)}
           icon={Briefcase}
           tone="brand"
         />
         <FinanceStatCard
-          label="Other"
-          value={formatCurrency(otherIncome)}
+          label={t("finance.income.source.other")}
+          value={formatCurrency(otherIncome, locale)}
           icon={TrendingUp}
           tone="amber"
         />
@@ -260,15 +197,16 @@ export default function IncomePage() {
       <Toolbar className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <SearchField
           className="flex-1"
-          placeholder="Search income..."
+          placeholder={t("finance.income.searchPlaceholder")}
           value={query}
           onChange={(value) => {
             setQuery(value);
             setPage(1);
           }}
+          ariaLabel={t("common.search")}
         />
         <Select
-          ariaLabel="Filter income by source"
+          ariaLabel={t("finance.income.source")}
           options={sourceOptions}
           value={source}
           onChange={(value) => {
@@ -279,21 +217,30 @@ export default function IncomePage() {
         />
       </Toolbar>
 
-      <DataTable
-        columns={columns}
-        rows={rows}
-        getRowKey={(item) => item.reference}
-        minWidth="min-w-[1000px]"
-        emptyMessage="No income records match your search."
-        footer={
-          <Pagination
-            summary={`Showing ${from} to ${to} of ${filtered.length}`}
-            page={currentPage}
-            totalPages={totalPages}
-            onPageChange={setPage}
-          />
-        }
-      />
+      <ResourceState
+        loading={income.loading}
+        error={income.error}
+        empty={rows.length === 0}
+        hasRows={rows.length > 0}
+        emptyMessage={t("finance.income.empty")}
+        onRetry={income.reload}
+      >
+        <DataTable
+          columns={columns}
+          rows={rows}
+          getRowKey={(item) => item.id}
+          minWidth="min-w-[1000px]"
+          emptyMessage={t("finance.income.empty")}
+          footer={
+            <Pagination
+              summary={`${page} / ${totalPages} · ${total}`}
+              page={page}
+              totalPages={totalPages}
+              onPageChange={setPage}
+            />
+          }
+        />
+      </ResourceState>
     </div>
   );
 }

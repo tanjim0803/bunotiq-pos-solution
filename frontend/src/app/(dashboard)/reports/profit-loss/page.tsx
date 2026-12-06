@@ -1,213 +1,128 @@
-import type { Metadata } from "next";
+"use client";
+
+/**
+ * The profit & loss report.
+ *
+ * Every figure comes from `GET /reports/profit-loss`.
+ *
+ * **The cost of goods is the snapshot.** `cogs` is the cost the stock
+ * had at the time of the sale, never today's purchase price — a batch
+ * repriced yesterday does not rewrite yesterday's profit. The server
+ * reads it from the sale's own lines.
+ */
+
+import { useState } from "react";
 import { ChartColumnBig, DollarSign, Package, Percent } from "lucide-react";
 import { ReportHeader } from "@/components/reports/report-header";
 import { ReportFilters } from "@/components/reports/report-filters";
 import { ReportStat } from "@/components/reports/report-stat";
-import { ReportBreakdown } from "@/components/reports/report-breakdown";
-import {
-  ReportTableCard,
-  type ReportColumn,
-} from "@/components/reports/report-table";
-import { formatCurrency } from "@/lib/format";
-
-export const metadata: Metadata = {
-  title: "Profit & Loss",
-};
-
-type MonthRow = {
-  month: string;
-  revenue: number;
-  cogs: number;
-  grossProfit: number;
-  expenses: number;
-  netProfit: number;
-};
-
-const rows: MonthRow[] = [
-  {
-    month: "Jul",
-    revenue: 26700,
-    cogs: 15600,
-    grossProfit: 11100,
-    expenses: 8200,
-    netProfit: 2900,
-  },
-  {
-    month: "Aug",
-    revenue: 31200,
-    cogs: 18200,
-    grossProfit: 13000,
-    expenses: 8800,
-    netProfit: 4200,
-  },
-  {
-    month: "Sep",
-    revenue: 29800,
-    cogs: 17400,
-    grossProfit: 12400,
-    expenses: 8500,
-    netProfit: 3900,
-  },
-  {
-    month: "Oct",
-    revenue: 33500,
-    cogs: 19500,
-    grossProfit: 14000,
-    expenses: 9100,
-    netProfit: 4900,
-  },
-  {
-    month: "Nov",
-    revenue: 35200,
-    cogs: 20400,
-    grossProfit: 14800,
-    expenses: 9400,
-    netProfit: 5400,
-  },
-  {
-    month: "Dec",
-    revenue: 38100,
-    cogs: 22100,
-    grossProfit: 16000,
-    expenses: 9800,
-    netProfit: 6200,
-  },
-];
-
-const totals: MonthRow = {
-  month: "Total",
-  revenue: 194500,
-  cogs: 113200,
-  grossProfit: 81300,
-  expenses: 53800,
-  netProfit: 27500,
-};
-
-const columns: ReportColumn<MonthRow>[] = [
-  {
-    header: "Month",
-    cell: (row) => (
-      <span className="text-[13px] font-medium whitespace-nowrap text-strong">
-        {row.month}
-      </span>
-    ),
-  },
-  {
-    header: "Revenue",
-    align: "right",
-    cell: (row) => (
-      <span className="text-[13px] font-medium whitespace-nowrap text-positive tabular-nums">
-        {formatCurrency(row.revenue)}
-      </span>
-    ),
-  },
-  {
-    header: "COGS",
-    align: "right",
-    cell: (row) => (
-      <span className="whitespace-nowrap text-body tabular-nums">
-        {formatCurrency(row.cogs)}
-      </span>
-    ),
-  },
-  {
-    header: "Gross Profit",
-    align: "right",
-    cell: (row) => (
-      <span className="whitespace-nowrap text-body tabular-nums">
-        {formatCurrency(row.grossProfit)}
-      </span>
-    ),
-  },
-  {
-    header: "Expenses",
-    align: "right",
-    cell: (row) => (
-      <span className="whitespace-nowrap text-negative tabular-nums">
-        {formatCurrency(row.expenses)}
-      </span>
-    ),
-  },
-  {
-    header: "Net Profit",
-    align: "right",
-    cell: (row) => (
-      <span className="text-[13px] font-semibold whitespace-nowrap text-positive tabular-nums">
-        {formatCurrency(row.netProfit)}
-      </span>
-    ),
-  },
-];
-
-const expenseBreakdown = [
-  { label: "Rent", amount: formatCurrency(3500), meta: "(35.7%)", bar: 35.7 },
-  {
-    label: "Salaries",
-    amount: formatCurrency(4200),
-    meta: "(42.9%)",
-    bar: 42.9,
-  },
-  { label: "Utilities", amount: formatCurrency(570), meta: "(5.8%)", bar: 5.8 },
-  {
-    label: "Insurance",
-    amount: formatCurrency(1200),
-    meta: "(12.2%)",
-    bar: 12.2,
-  },
-  { label: "Supplies", amount: formatCurrency(150), meta: "(1.5%)", bar: 1.5 },
-  { label: "Marketing", amount: formatCurrency(180), meta: "(1.8%)", bar: 1.8 },
-];
+import { ResourceState } from "@/components/ui/resource-state";
+import { useMessages } from "@/components/offline/message-provider";
+import { useResource } from "@/hooks/use-resource";
+import { getReport } from "@/lib/api/reports";
+import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
 
 export default function ProfitLossReportPage() {
+  const { t, locale } = useMessages();
+
+  const [window, setWindow] = useState({ from: "", to: "" });
+
+  const report = useResource(
+    () =>
+      getReport("profit-loss", {
+        from: window.from || undefined,
+        to: window.to || undefined,
+      }),
+    [window.from, window.to],
+  );
+
+  const data = report.data?.data;
+
   return (
     <div className="space-y-5">
       <ReportHeader
-        title="Profit & Loss"
-        description="Comprehensive profit and loss statement"
+        title={t("reports.profitLoss.title")}
+        description={t("reports.profitLoss.subtitle")}
       />
 
-      <ReportFilters from="2024-07-01" to="2024-12-31" />
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <ReportStat
-          label="Revenue"
-          value={formatCurrency(194500)}
-          icon={DollarSign}
-          tone="positive"
-          valueTone="positive"
-        />
-        <ReportStat
-          label="COGS"
-          value={formatCurrency(113200)}
-          icon={Package}
-          tone="warning"
-          valueTone="warning"
-        />
-        <ReportStat
-          label="Gross Profit"
-          value={formatCurrency(81300)}
-          icon={ChartColumnBig}
-          tone="positive"
-          valueTone="positive"
-        />
-        <ReportStat
-          label="Net Profit"
-          value={formatCurrency(27500)}
-          icon={Percent}
-          tone="positive"
-          valueTone="positive"
-        />
-      </div>
-
-      <ReportTableCard
-        title="Monthly Trend"
-        columns={columns}
-        rows={[...rows, totals]}
-        getRowKey={(row) => row.month}
-        minWidth="min-w-[820px]"
+      <ReportFilters
+        from={window.from || report.data?.meta.from || ""}
+        to={window.to || report.data?.meta.to || ""}
+        onApply={(next) => setWindow(next)}
+        busy={report.loading}
       />
 
-      <ReportBreakdown title="Expense Breakdown" items={expenseBreakdown} />
+      <ResourceState
+        loading={report.loading}
+        error={report.error}
+        empty={!data}
+        hasRows={Boolean(data)}
+        emptyMessage={t("reports.noData")}
+        onRetry={report.reload}
+      >
+        {data ? (
+          <>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <ReportStat
+                label={t("reports.profitLoss.revenue")}
+                value={formatCurrency(data.revenue, locale)}
+                icon={DollarSign}
+                tone="positive"
+                valueTone="positive"
+              />
+              <ReportStat
+                label={t("reports.profitLoss.cogs")}
+                value={formatCurrency(data.cogs, locale)}
+                icon={Package}
+                tone="warning"
+                valueTone="warning"
+              />
+              <ReportStat
+                label={t("reports.profitLoss.grossProfit")}
+                value={formatCurrency(data.gross_profit, locale)}
+                icon={ChartColumnBig}
+                tone="positive"
+                valueTone="positive"
+              />
+              <ReportStat
+                label={t("reports.profitLoss.netProfit")}
+                value={formatCurrency(data.net_profit, locale)}
+                icon={Percent}
+                tone="positive"
+                valueTone={Number(data.net_profit) >= 0 ? "positive" : "negative"}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <ReportStat
+                label={t("reports.profitLoss.expensesTotal")}
+                value={formatCurrency(data.expenses_total, locale)}
+                icon={Package}
+                tone="negative"
+                valueTone="negative"
+              />
+              <ReportStat
+                label={t("reports.profitLoss.incomeTotal")}
+                value={formatCurrency(data.income_total, locale)}
+                icon={DollarSign}
+                tone="info"
+              />
+              <ReportStat
+                label={t("reports.profitLoss.grossMargin")}
+                value={formatPercent(data.gross_margin_percent, locale)}
+                icon={Percent}
+                tone="brand"
+              />
+              <ReportStat
+                label={t("reports.sales.saleCount")}
+                value={formatNumber(data.sale_count, locale)}
+                icon={ChartColumnBig}
+                tone="neutral"
+              />
+            </div>
+          </>
+        ) : null}
+      </ResourceState>
     </div>
   );
 }

@@ -712,7 +712,21 @@ async def test_a_cash_sale_posts_a_cash_movement(owner_client) -> None:
     from app.models.cash_movements import CashMovement
 
     async with AsyncSessionLocal() as session:
-        movement = (await session.execute(select(CashMovement))).scalars().first()
+        # Scoped to **this** sale's drawer: the API writes commit for
+        # real, so other tests' movements are in the table too.
+        movement = (
+            (
+                await session.execute(
+                    select(CashMovement).where(
+                        CashMovement.cash_register_session_id
+                        == uuid.UUID(body["cash_register_session_id"]),
+                        CashMovement.movement_type == "sale",
+                    )
+                )
+            )
+            .scalars()
+            .first()
+        )
 
         assert movement is not None
         assert movement.movement_type == "sale"

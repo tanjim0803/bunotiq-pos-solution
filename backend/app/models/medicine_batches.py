@@ -77,7 +77,7 @@ class MedicineBatch(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
         Index("ix_medicine_batches_status", "status"),
     )
 
-    medicine_id: Mapped[str] = mapped_column(
+    medicine_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("medicines.id", ondelete="CASCADE"), nullable=False
     )
     # `supplier_id`, `purchase_id` and `goods_receipt_item_id` point at the
@@ -87,7 +87,7 @@ class MedicineBatch(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
     supplier_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("suppliers.id", ondelete="SET NULL"), nullable=True
     )
-    manufacturer_id: Mapped[str | None] = mapped_column(
+    manufacturer_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("manufacturers.id", ondelete="SET NULL"), nullable=True
     )
 
@@ -120,6 +120,6 @@ class MedicineBatch(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default="true"
     )
-    created_by: Mapped[str | None] = mapped_column(
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("staff_members.id", ondelete="SET NULL"), nullable=True
     )

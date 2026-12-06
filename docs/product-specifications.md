@@ -165,10 +165,10 @@ bunotiq-pos-solution/
 > `docs/data-dictionary.md`; the relationships are drawn in
 > `docs/database-erd.html`.
 >
-> **57 of the 70 are built.** Phases 1–6 are migrated; the 13 remaining
-> tables are the Phase 7 Finance, Notification, quotation and
-> stock-counting tables. The live schema at head `0008` carries
-> **57 tables · 785 columns · 137 foreign keys**.
+> **60 of the 70 are built.** Phases 1–7 are migrated; the 10 remaining
+> tables are the Phase 8 Notification, quotation and stock-counting tables.
+> The live schema at head `0010` carries
+> **61 tables · 835 columns · 145 foreign keys**.
 
 | Group | Tables |
 |---|---|
@@ -1086,7 +1086,7 @@ before proving the critical workflow.
 | **4 — Online POS slice** | Search and barcode lookup, FEFO batch selection, cart validation, transactional checkout, payments, stock movements, receipt, idempotency and concurrency tests. | Reliable online checkout: scan to receipt |
 | **5 — Offline POS & sync** | PWA shell and service worker, IndexedDB, device policy, catalogue snapshots, outbox, push/pull, conflict and retry UI, provisional receipts. | Tested offline checkout on registered devices |
 | **6 — Customers, purchases, prescriptions** | ~~Customers and groups, customer ledger, suppliers, POs **with lines**, GRNs creating batches, purchase returns, prescription records with a line editor, dispensing linked to sale.~~ **Done** — see §13.1. | Core workflows beyond POS — **Done** |
-| **7 — Finance & reporting** | Cash register sessions and close/variance, expenses, other income, balances, all seven reports, verified against manual examples. | Owner-facing financial reporting |
+| **7 — Finance & reporting** | ~~Cash register sessions and close/variance, expenses, other income, balances, all seven reports, verified against manual examples.~~ **Done** — see §13.2. | Owner-facing financial reporting — **Done** |
 | **8 — Hardening** | Backup automation and restore drill, device revocation and cache purge, security review, dependency updates, audit-log integrity, performance tests, printer compatibility, upgrade and rollback, installation and staff guides, pilot deployment. | Pilot-ready release |
 
 **Phase 4 is the gate.** No phase completes until its deliverable is proven by
@@ -1137,10 +1137,82 @@ may not read" cannot be confused. The page tests for the **key's presence**.
 **Six defects are closed** — #1 through #6, #10, #11, #13, #15 and #16 for
 the customer surfaces. §16 lists each one with its evidence.
 
-**Deferred to Phase 7**, deliberately: settling a purchase balance *after*
-posting (it needs the Finance ledger), quotations, stock adjustments,
-transfers and counts, the cash-register session picker, and the seven
-reports. The Phase 6 scope is the TODO's scope.
+**Deferred to Phase 8**, deliberately: quotations, stock adjustments,
+transfers and counts, and the notifications group. Settling a purchase balance
+*after* posting has not shipped: the Finance ledger it needed arrived in
+Phase 7, and the endpoint itself is Phase 8 work.
+
+### 13.2 What shipped in Phase 7
+
+Phase 7 completes the **Finance** group and the **Reports** group.
+
+**Schema.** `0009_finance_and_ledger` creates the three missing Finance
+tables — `expenses`, `income_entries` and `financial_transactions` — and
+`0010_cash_movement_ref_uuid` changes `cash_movements.reference_id` from a
+loose reference to a `UUID`, so a movement points at exactly one source
+document. The live schema at head `0010` is **61 tables · 835 columns · 145
+foreign keys · 66 permissions in 15 groups · 18 number sequences · 5 roles · 6
+customer groups**.
+
+**The client never says what the drawer should hold.** A close sends what the
+cashier *counted*; the server computes what the drawer *should* hold from the
+session's own cash movements and reports the difference. A client that could
+assert the expected figure could assert the variance away — so `expected_cash`
+and `variance_amount` are **absent from the close body**, and the close dialog
+has no field for them. A non-zero variance writes a `closing_adjustment` cash
+movement, so the drawer's running balance ends at exactly what was counted: the
+variance is visible in the ledger, not only in a column.
+
+**Money that has been recorded is not rewritten.** A posted expense's amount
+is not editable — a mistake is a **cancellation**, which keeps the row, moves
+it to `cancelled`, and writes a reversing cash movement and a reversing
+ledger row. The correction is visible in the ledger rather than the expense
+simply vanishing.
+
+**The ledger is a register over the source records.** Every row points back at
+the document that carries the money (`source_type` + `source_id`), and the
+**direction is the server's**: a row carries `direction` alongside a signed
+`amount`, so the two never have to be reconciled against each other. `TXN-` is
+the financial ledger's prefix only; the customer ledger uses `CTX-`.
+
+**A cash sale needs an open drawer, and a cash expense needs a drawer too**
+(DEC-15). A cash expense with no `cash_register_session_id` is refused, because
+cash that left the shop but was not recorded against the drawer cannot be
+reconciled by anyone. A cash expense and a cash income entry each write their
+cash movement **in the same transaction**, so the drawer and the ledger can
+never disagree.
+
+**The category and source vocabularies are closed.** `category` and `source`
+are `Literal`s in the API *and* `CHECK` constraints in the database, so an
+unknown value is a `422` at the edge rather than a mystery in the ledger.
+
+**All seven reports read the server's own figures.** Historical COGS is
+`Σ sale_items.unit_cost_snapshot × quantity` — never today's purchase price,
+because a batch repriced yesterday does not rewrite yesterday's profit. The tax
+report reads the **documents' own tax snapshots**, not what the rule says
+today: a rule changed last week does not rewrite last month's return. Revenue
+and outstanding balance are **separate figures** in the customer report, because
+money received and money owed are not the same thing and a report that added
+them together would report a number that means nothing.
+
+**The report kind is a closed set.** An unknown kind is `404
+report.not_found`, not a default report: a typo in the path segment must not
+silently return the wrong numbers, because the wrong numbers look exactly like
+the right ones. The CSV is the **same figures** in a different rendering, at
+the column's own scale — a CSV that re-renders `48250.00` as `48250` has lost
+the two decimals, and a spreadsheet will read it as a different number.
+
+**Payments have no free-standing document.** The contract puts the endpoint at
+`POST /sales/{id}/payments` (api-contracts §5.4), because a payment is money
+received *against something* — a payment needs a sale it can be attached to.
+The Payments page and its dialog were rewritten around that: the old dialog
+asked for a customer name and an invoice number as free text, which the server
+could not accept.
+
+**The report filters now drive the request.** `ReportFilters` used to call
+`preventDefault()` and nothing else, so the report on screen was never the
+report for the dates the user picked. It now applies a window, and the pages
+refetch.
 
 ### Frontend integration sequence
 
@@ -1257,9 +1329,9 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 11 | ~~No date formatter exists at all~~ — **fixed in Phase 6**: `formatDate` and `formatDateTime` format in `Asia/Dhaka` | `lib/format.ts` |
 | 12 | Reference numbers use 20+ inconsistent schemes; `TXN-` used for two concepts | across pages |
 | 13 | ~~GRN table column `"PO #"` filled with `PUR-` values~~ — **fixed in Phase 6**: `grn_number`, `po_number` and `purchase_number` are three columns reading three fields | `purchases/goods-received` |
-| 14 | Adjustments have 4 types; `restock` is missing; `Expiry` has no tile | `inventory/adjustments` |
+| 14 | Adjustments have 4 types; `restock` is missing; `Expiry` has no tile — **deferred to Phase 8**: the `stock_adjustments` table is still contracted and not built | `inventory/adjustments` |
 | 15 | ~~Sales-return statuses (`Approved`/`Pending`) differ from purchase returns~~ — **fixed in Phase 6**: both pages speak `pending`, `approved`, `rejected`, `completed`, from one set of message keys | `sales/returns`, `purchases/returns` |
-| 16 | `"Senior"` vs `"Senior Citizen"` spellings; five language options with no behaviour — **fixed in Phase 6 for the customer surfaces**: the group name comes from the API. The `reports/customers` page still shows mock rows and is wired in Phase 7 | `customers`, `customers/groups`; `reports/customers` in Phase 7 |
+| 16 | `"Senior"` vs `"Senior Citizen"` spellings; five language options with no behaviour — **fixed in Phase 6 for the customer surfaces**: the group name comes from the API. **The `reports/customers` page is fixed in Phase 7**: it reads `GET /reports/customers` and shows the group's own revenue, not mock rows | `customers`, `customers/groups`, `reports/customers` |
 | 17 | `RowMenu` renders a button with no menu; `ViewButton` has no handler | `inventory/row-menu.tsx`, `sales/view-button.tsx` |
 | 18 | Barcode SVG is decorative (FNV-1a + LCG bars), not scannable | `inventory/barcode.tsx` |
 | 19 | Catch-all renders "Coming soon" instead of 404 | `(dashboard)/[...slug]/page.tsx` |

@@ -13,6 +13,10 @@ Sales group (sales, sale items, payments and returns), the Customers group
 (customers, groups and the customer ledger) and the tenders the till
 accepts. Phase 5 adds the Sync group (`sync_operations`, `sync_cursors`
 and `device_data_scopes`) — the server's record of the offline outbox.
+Phase 6 adds the Purchasing and Prescriptions groups. Phase 7 adds the
+Finance group's remaining three tables — `expenses`, `income_entries` and
+`financial_transactions` — the register sessions, movements and the
+financial ledger the reports read.
 """
 
 from app.models.audit_logs import AuditLog
@@ -36,8 +40,11 @@ from app.models.device_data_scopes import DeviceDataScope
 from app.models.devices import Device
 from app.models.dispensing_items import DispensingItem
 from app.models.dispensings import Dispensing
+from app.models.expenses import Expense
+from app.models.financial_transactions import FinancialTransaction
 from app.models.goods_receipt_items import GoodsReceiptItem
 from app.models.goods_receipts import GoodsReceipt
+from app.models.income_entries import IncomeEntry
 from app.models.locations import Location
 from app.models.login_attempts import LoginAttempt
 from app.models.manufacturers import Manufacturer
@@ -97,8 +104,11 @@ __all__ = [
     "DeviceDataScope",
     "Dispensing",
     "DispensingItem",
+    "Expense",
+    "FinancialTransaction",
     "GoodsReceipt",
     "GoodsReceiptItem",
+    "IncomeEntry",
     "Location",
     "LoginAttempt",
     "Manufacturer",

@@ -6,11 +6,11 @@ The **finalised** REST contract for `/api/v1`. Every endpoint, its permission,
 its request and response shape, and the machine-readable error codes it can
 return.
 
-**Status:** implemented for Phases 1–6. **130 endpoints** are live under
+**Status:** implemented for Phases 1–7. **149 endpoints** are live under
 `/api/v1`, covering the Access, Catalogue, Stock, Sales, Customers,
-Purchasing, Prescriptions, Devices, Sync and Audit groups. The Finance,
-Notifications and Reports groups are **specified but not built** — they are
-Phase 7, and their sections below are contract only.
+Purchasing, Prescriptions, Finance, Reports, Devices, Sync and Audit groups.
+The Notifications group is **specified but not built** — it is Phase 8, and
+its section below is contract only.
 
 **Source of truth:** `docs/product-specifications.md` §7 (rules),
 `docs/database-planning.md` (what a response contains),
@@ -262,6 +262,12 @@ renamed; a new code is added instead.
 | `register.session_already_closed` | 409 | |
 | `expense.invalid_category` | 422 | The category is not one of the controlled set |
 | `income.invalid_source` | 422 | The source is not one of the controlled set |
+
+**Reports**
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `report.not_found` | 404 | The report kind is not one of the seven. A typo must not silently return the wrong numbers |
 
 **Device and sync**
 
@@ -1381,8 +1387,10 @@ F-45 demands that "partial payment with goods received" be representable,
 and the two axes are independent.
 
 A **separate** `POST /purchases/{id}/payments` endpoint is **deferred to
-Phase 7** — settling a balance after posting needs the Finance ledger
+Phase 8** — settling a balance after posting needs the Finance ledger
 (`financial_transactions`) and the `finance.record_payments` permission.
+The Finance ledger those two need now exists (Phase 7), so what remains is
+the endpoint itself.
 
 **`payment_status` is never accepted from a client.** It is recomputed from
 `paid_amount` against `total_amount`, exactly as the sale path does. The
@@ -1447,27 +1455,130 @@ entered.
 
 ## 9. Finance
 
+**Implemented in Phase 7.** Every list endpoint in this section answers with
+the **list envelope** (`{data, meta}`), not a bare array — the same shape the
+Catalogue and Stock groups use.
+
+Two rules run through the whole group.
+
+**The client never says what the drawer should hold.** A close sends what the
+cashier *counted*; the server computes what the drawer *should* hold from the
+session's own cash movements and reports the difference. A client that could
+assert the expected figure could assert the variance away.
+
+**Money that has been recorded is not rewritten.** A posted expense's amount
+is not editable — a mistake is a cancellation, which reverses the cash
+movement and writes a reversing ledger row, so the correction is visible
+rather than silent.
+
 ### 9.1 `GET /api/v1/cash-registers` · `POST /api/v1/cash-registers`
 
 **Permission:** `finance.cash_register`
 
+**Query (list):** `page`, `page_size`.
+
+**Response `200` (list)**
+
+```json
+{
+  "data": [
+    {
+      "id": "…",
+      "name": "Front Counter",
+      "location_id": "…",
+      "is_active": true,
+      "current_session_id": "…",
+      "current_session_status": "open",
+      "created_at": "2026-12-05T08:00:00+00:00"
+    }
+  ],
+  "meta": { "page": 1, "page_size": 25, "total": 1, "total_pages": 1 }
+}
+```
+
+`current_session_id` and `current_session_status` are the register's **open**
+session, or `null`. A register carries `current_session_id` rather than a
+`code`, because a register has no number of its own — the session does.
+
+**Body (create)**
+
+```json
+{ "name": "Front Counter", "location_id": null, "is_active": true }
+```
+
+`name` is required; `location_id` is optional; `is_active` defaults to `true`.
+
 ### 9.2 Register sessions
 
-| Method | Path | Permission |
-|---|---|---|
-| `GET` | `/api/v1/cash-register-sessions` | `finance.cash_register` |
-| `POST` | `/api/v1/cash-register-sessions` | `finance.cash_register` |
-| `GET` | `/api/v1/cash-register-sessions/{id}` | `finance.cash_register` |
-| `POST` | `/api/v1/cash-register-sessions/{id}/close` | `finance.cash_register` |
+| Method | Path | Permission | Idempotency |
+|---|---|---|---|
+| `GET` | `/api/v1/cash-register-sessions` | `finance.cash_register` | — |
+| `POST` | `/api/v1/cash-register-sessions` | `finance.cash_register` | — |
+| `GET` | `/api/v1/cash-register-sessions/{register_session_id}` | `finance.cash_register` | — |
+| `POST` | `/api/v1/cash-register-sessions/{register_session_id}/close` | `finance.cash_register` | — |
+| `POST` | `/api/v1/cash-register-sessions/{register_session_id}/review` | `finance.cash_register` | — |
 
-**Open** — `POST` with `cash_register_id` and `opening_float`. **One open
-session per register**; a second open attempt is `409
-register.session_already_open` (DEC-15).
+**Query (list):** `cash_register_id`, `status` (`open` \| `closed` \|
+`reviewed`), `from`, `to`, `page`, `page_size`.
 
-**Close** — `POST` with `closing_counted` and an optional `variance_note`. The
-server computes `expected_cash` from the session's cash movements, sets
-`variance_amount = closing_counted − expected_cash`, and moves the session to
-`closed`. A `reviewed` state follows.
+**Open** — `POST` with `cash_register_id` and `opening_float`.
+
+```json
+{ "cash_register_id": "…", "opening_float": "5000.00", "note": null }
+```
+
+**One open session per register**; a second open attempt is `409
+register.session_already_open` (DEC-15). The opening float is written as an
+`opening_float` cash movement, so the drawer is accounted for from the first
+moment rather than from the first sale.
+
+**Close** — `POST` with `closing_counted` and an optional `variance_note`.
+
+```json
+{ "closing_counted": "4820.00", "variance_note": "two hundred short" }
+```
+
+`expected_cash` and `variance_amount` are **absent from the body by design**:
+the server computes `expected_cash` from the session's cash movements and
+sets `variance_amount = closing_counted − expected_cash`. A **short** is
+negative and a **surplus** is positive. A non-zero variance writes a
+`closing_adjustment` cash movement, so the drawer's running balance ends at
+exactly what was counted — the variance is visible in the ledger, not only in
+a column.
+
+**Review** — `POST` with an optional `note`. A `reviewed` state follows
+`closed`: a supervisor has looked at the variance and accepted it. A session
+that is still open cannot be reviewed — there is no variance to review yet.
+
+**Response `200` (a session)**
+
+```json
+{
+  "data": {
+    "id": "…",
+    "cash_register_id": "…",
+    "register_name": "Front Counter",
+    "status": "closed",
+    "opened_by": "…",
+    "opened_at": "2026-12-05T08:00:00+00:00",
+    "closed_by": "…",
+    "closed_at": "2026-12-05T18:00:00+00:00",
+    "reviewed_by": null,
+    "reviewed_at": null,
+    "opening_float": "5000.00",
+    "closing_counted": "4820.00",
+    "expected_cash": "5020.00",
+    "variance_amount": "-200.00",
+    "variance_note": "two hundred short",
+    "total_sales_amount": "12450.00",
+    "total_cash_in": "5000.00",
+    "total_cash_out": "4430.00"
+  }
+}
+```
+
+`expected_cash` and `variance_amount` are **never null** — they are `0.00`
+before the drawer has moved, not absent.
 
 A **cash sale with no open session is rejected** with
 `sale.register_session_required`.
@@ -1476,28 +1587,167 @@ A **cash sale with no open session is rejected** with
 
 **Permission:** `finance.cash_register`
 
-Every cash movement, with `movement_type`, `amount`, `direction`,
-`description`, `balance_after`, `reference_type`, `reference_id`.
+**Query:** `cash_register_session_id`, `movement_type`, `from`, `to`,
+`page`, `page_size`.
+
+**Response `200`**
+
+```json
+{
+  "data": [
+    {
+      "id": "…",
+      "cash_register_session_id": "…",
+      "movement_type": "expense",
+      "direction": "out",
+      "amount": "1200.00",
+      "balance_after": "3820.00",
+      "description": "Electricity bill",
+      "reference_type": "expense",
+      "reference_id": "…",
+      "occurred_at": "2026-12-05T13:20:00+00:00",
+      "created_by": "…"
+    }
+  ],
+  "meta": { "page": 1, "page_size": 25, "total": 1, "total_pages": 1 }
+}
+```
 
 `movement_type` distinguishes `expense` from `withdrawal` — a withdrawal is
-money taken out by the owner; an expense is money spent (F-66).
+money taken out by the owner; an expense is money spent (F-66). They are
+different acts and the drawer reconciles them separately.
 
-### 9.4 `GET /api/v1/expenses` · `POST /api/v1/expenses` · `PATCH /api/v1/expenses/{id}`
+### 9.4 Expenses
 
-**Permission:** `finance.manage_expenses` / `finance.manage_expenses` ·
-**`Idempotency-Key` required on create**
+| Method | Path | Permission | Idempotency |
+|---|---|---|---|
+| `GET` | `/api/v1/expenses` | `finance.manage_expenses` | — |
+| `POST` | `/api/v1/expenses` | `finance.manage_expenses` | **required** |
+| `GET` | `/api/v1/expenses/{expense_id}` | `finance.manage_expenses` | — |
+| `PATCH` | `/api/v1/expenses/{expense_id}` | `finance.manage_expenses` | — |
+| `POST` | `/api/v1/expenses/{expense_id}/cancel` | `finance.manage_expenses` | — |
+
+**Query (list):** `category`, `status` (`draft` \| `posted` \| `cancelled`),
+`from`, `to`, `search`, `page`, `page_size`.
+
+**Body (create)**
+
+```json
+{
+  "expense_date": "2026-12-05",
+  "category": "utilities",
+  "description": "Electricity bill — December",
+  "payment_method_id": "…",
+  "amount": "1200.00",
+  "tax_amount": "0.00",
+  "vendor_name": "DPDC",
+  "receipt_number": "INV-8821",
+  "cash_register_session_id": "…",
+  "notes": null
+}
+```
 
 `category` ∈ `rent` \| `utilities` \| `salary` \| `transport` \|
-`maintenance` \| `supplies` \| `other`. A cash expense also writes a
-`cash_movements` row of type `expense`.
+`maintenance` \| `supplies` \| `other` — a **closed** vocabulary, so an
+unknown value is a `422` at the edge rather than a mystery in the ledger.
 
-### 9.5 `GET /api/v1/income` · `POST /api/v1/income`
+`expense_number` is **absent from the body**: the server mints it
+(`EXP-{YYYY}-{NNNN}`).
 
-**Permission:** `finance.view_transactions` / `finance.view_transactions` ·
-**`Idempotency-Key` required on create**
+`cash_register_session_id` is **required for a cash expense** — the server
+refuses a cash expense that is not in a drawer, because cash that left the
+shop but was not recorded against the drawer cannot be reconciled by anyone.
+A **cash** expense also writes a `cash_movements` row of type `expense`, in
+the same transaction.
 
-`source` ∈ `sales` \| `services` \| `refunds` \| `other`. The Income page's
+**Body (update)** — every field is optional. A **posted** expense's `amount`
+and `tax_amount` cannot be edited; the server refuses the edit, because money
+that has been recorded is corrected by cancelling, not by rewriting.
+
+**Body (cancel)**
+
+```json
+{ "reason": "Recorded twice" }
+```
+
+`reason` is required. The row **stays** — it moves to `cancelled`, and a
+reversing cash movement and a reversing ledger row are written. The
+correction is visible in the ledger rather than the expense simply vanishing.
+
+**Response `200`**
+
+```json
+{
+  "data": {
+    "id": "…",
+    "expense_number": "EXP-2026-0001",
+    "expense_date": "2026-12-05",
+    "category": "utilities",
+    "description": "Electricity bill — December",
+    "payment_method_id": "…",
+    "payment_method_code": "cash",
+    "amount": "1200.00",
+    "tax_amount": "0.00",
+    "vendor_name": "DPDC",
+    "receipt_number": "INV-8821",
+    "cash_register_session_id": "…",
+    "status": "posted",
+    "notes": null,
+    "created_by": "…",
+    "created_at": "2026-12-05T13:20:00+00:00",
+    "updated_at": "2026-12-05T13:20:00+00:00"
+  }
+}
+```
+
+`payment_method_code` is the **catalogue code** (`cash`, `card`,
+`mobile_banking`, `bank_transfer`, `store_credit`) so a list can label the
+tender without a second round-trip. `created_by` is never null — an expense
+has an author.
+
+### 9.5 Income
+
+| Method | Path | Permission | Idempotency |
+|---|---|---|---|
+| `GET` | `/api/v1/income` | `finance.view_transactions` | — |
+| `POST` | `/api/v1/income` | `finance.view_transactions` | **required** |
+| `GET` | `/api/v1/income/{income_id}` | `finance.view_transactions` | — |
+| `POST` | `/api/v1/income/{income_id}/cancel` | `finance.view_transactions` | — |
+
+**Query (list):** `source`, `status`, `from`, `to`, `search`, `page`,
+`page_size`.
+
+**Body (create)**
+
+```json
+{
+  "income_date": "2026-12-05",
+  "source": "other",
+  "description": "Return of an unused carton",
+  "amount": "450.00",
+  "payment_method_id": "…",
+  "reference_type": "customer",
+  "reference_id": "…",
+  "cash_register_session_id": "…",
+  "notes": null
+}
+```
+
+`source` ∈ `sales` \| `services` \| `refunds` \| `other` — a closed
+vocabulary, for the same reason the expense category is. The Income page's
 `"Other"` aggregate is **documented as** `Refunds + Other` (F-67).
+
+`income_number` is **absent from the body**: the server mints it
+(`INC-{YYYY}-{NNNN}`).
+
+A **cash** income entry also writes a `deposit` cash movement, so the money
+that arrived is in the drawer and in the ledger.
+
+**Body (cancel)** — `{ "reason": "…" }`, required. The row stays and moves to
+`cancelled`, with a reversing cash movement and a reversing ledger row.
+
+**Response `200`** — as the expense row, with `income_number` in place of
+`expense_number` and the `source` vocabulary in place of `category`.
 
 ### 9.6 `GET /api/v1/transactions`
 
@@ -1508,12 +1758,50 @@ not a replacement for them. `transaction_code` is `TXN-{YYYY}-{NNNN}` and is
 the cross-module join key. `TXN-` is the **financial** ledger only; the
 customer ledger uses `CTX-`.
 
-**Query:** `transaction_type`, `direction`, `source_type`, `party_type`,
-`party_id`, `from` / `to`, `search` (transaction code).
+**Query:** `transaction_type`, `direction` (`in` \| `out`), `source_type`,
+`party_type`, `party_id`, `from` / `to`, `search` (transaction code),
+`page`, `page_size`.
+
+**Response `200`**
+
+```json
+{
+  "data": [
+    {
+      "id": "…",
+      "transaction_code": "TXN-2026-0001",
+      "transaction_type": "expense",
+      "direction": "out",
+      "transaction_date": "2026-12-05",
+      "amount": "1200.00",
+      "currency_code": "BDT",
+      "source_type": "expense",
+      "source_id": "…",
+      "source_number": "EXP-2026-0001",
+      "party_type": null,
+      "party_id": null,
+      "payment_method_id": "…",
+      "cash_register_session_id": "…",
+      "description": "Electricity bill — December",
+      "created_at": "2026-12-05T13:20:00+00:00"
+    }
+  ],
+  "meta": { "page": 1, "page_size": 25, "total": 1, "total_pages": 1 }
+}
+```
+
+**The direction is the server's.** A row carries `direction` alongside a
+signed `amount`, so the two never have to be reconciled against each other:
+the client reads the sign the server wrote. `source_type` ∈ `sale` \|
+`expense` \| `income` \| `purchase` \| `customer` \| `manual`, and
+`source_id` is the row's origin — so every ledger row points back at the
+document that carries the money.
 
 ---
 
 ## 10. Reports
+
+**Implemented in Phase 7.**
 
 `GET /api/v1/reports/{kind}` where `kind` ∈ `sales`, `purchases`,
 `inventory`, `expiry`, `profit-loss`, `tax`, `customers`.
@@ -1524,6 +1812,10 @@ customer ledger uses `CTX-`.
 
 **Shared query parameters:** `from`, `to` (business dates, `Asia/Dhaka`),
 `location_id`, `format` (`json` | `csv`).
+
+**The kind is a closed set.** An unknown kind is `404 report.not_found`, not
+a default report: a typo in the path segment must not silently return the
+wrong numbers, because the wrong numbers look exactly like the right ones.
 
 **Response `200`**
 
@@ -1539,6 +1831,12 @@ customer ledger uses `CTX-`.
 }
 ```
 
+With `format=csv` the response is the **CSV rendering of the same figures** —
+a different rendering, not a different calculation. The numbers are written
+at the column's own scale (`48250.00`, never `48250`), because a CSV that
+re-renders `48250.00` as `48250` has lost the two decimals and a spreadsheet
+will read it as a different number.
+
 Each kind returns its own `data` shape:
 
 | Kind | `data` contains |
@@ -1552,7 +1850,13 @@ Each kind returns its own `data` shape:
 | `customers` | Revenue by group, top customers, new customers per month; **volume separated from outstanding balance** |
 
 Historical COGS is **never** derived from a current purchase price — the
-profit-and-loss report reads `sale_items.unit_cost_snapshot`.
+profit-and-loss report reads `sale_items.unit_cost_snapshot`. A tax rule
+changed last week does not rewrite last month's return: the tax report reads
+the documents' own tax snapshots.
+
+**Revenue and outstanding balance are separate figures.** Money received and
+money owed are not the same thing, and a report that added them together
+would report a number that means nothing.
 
 ---
 

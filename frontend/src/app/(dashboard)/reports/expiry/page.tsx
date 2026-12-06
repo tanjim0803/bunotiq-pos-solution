@@ -1,4 +1,16 @@
-import type { Metadata } from "next";
+"use client";
+
+/**
+ * The expiry report.
+ *
+ * Every figure comes from `GET /reports/expiry`.
+ *
+ * **Expired and expiring-soon are two figures.** A batch that has
+ * already expired is a loss; a batch that is about to expire is a
+ * warning. The report keeps them apart, and so does this page.
+ */
+
+import { useState } from "react";
 import { Ban, Info, TriangleAlert } from "lucide-react";
 import { ReportHeader } from "@/components/reports/report-header";
 import { ReportFilters } from "@/components/reports/report-filters";
@@ -7,207 +19,151 @@ import {
   ReportTableCard,
   type ReportColumn,
 } from "@/components/reports/report-table";
-import { formatCurrency } from "@/lib/format";
-
-export const metadata: Metadata = {
-  title: "Expiry Reports",
-};
-
-type ExpiringMedicine = {
-  name: string;
-  category: string;
-  batch: string;
-  expiry: string;
-  qty: number;
-  value: number;
-};
-
-const medicines: ExpiringMedicine[] = [
-  {
-    name: "Amoxicillin 250mg",
-    category: "Antibiotics",
-    batch: "BAT-2024-006",
-    expiry: "Dec 22, 2024",
-    qty: 45,
-    value: 405,
-  },
-  {
-    name: "Paracetamol Syrup",
-    category: "Analgesics",
-    batch: "BAT-2023-020",
-    expiry: "Dec 28, 2024",
-    qty: 30,
-    value: 180,
-  },
-  {
-    name: "Ibuprofen 400mg",
-    category: "Analgesics",
-    batch: "BAT-2023-015",
-    expiry: "Jun 10, 2024",
-    qty: 0,
-    value: 0,
-  },
-  {
-    name: "Cough Syrup DX",
-    category: "Respiratory",
-    batch: "BAT-2024-009",
-    expiry: "Jan 12, 2025",
-    qty: 23,
-    value: 345,
-  },
-  {
-    name: "Vitamin B Complex",
-    category: "Vitamins",
-    batch: "BAT-2024-010",
-    expiry: "Jan 18, 2025",
-    qty: 89,
-    value: 623,
-  },
-  {
-    name: "Omeprazole 10mg",
-    category: "Gastrointestinal",
-    batch: "BAT-2024-011",
-    expiry: "Feb 5, 2025",
-    qty: 67,
-    value: 1005,
-  },
-  {
-    name: "Cetirizine 10mg",
-    category: "Antihistamines",
-    batch: "BAT-2024-012",
-    expiry: "Mar 15, 2025",
-    qty: 120,
-    value: 720,
-  },
-  {
-    name: "Metformin 250mg",
-    category: "Diabetes",
-    batch: "BAT-2024-013",
-    expiry: "Apr 20, 2025",
-    qty: 55,
-    value: 550,
-  },
-  {
-    name: "Atorvastatin 10mg",
-    category: "Cardiovascular",
-    batch: "BAT-2024-014",
-    expiry: "May 10, 2025",
-    qty: 40,
-    value: 800,
-  },
-  {
-    name: "Losartan 25mg",
-    category: "Cardiovascular",
-    batch: "BAT-2024-016",
-    expiry: "Jun 30, 2025",
-    qty: 35,
-    value: 612,
-  },
-];
-
-const columns: ReportColumn<ExpiringMedicine>[] = [
-  {
-    header: "Medicine",
-    cell: (medicine) => (
-      <div className="min-w-0">
-        <p className="text-[13px] font-medium whitespace-nowrap text-strong">
-          {medicine.name}
-        </p>
-        <p className="mt-0.5 text-[11.5px] whitespace-nowrap text-faint">
-          {medicine.category}
-        </p>
-      </div>
-    ),
-  },
-  {
-    header: "Batch",
-    cell: (medicine) => (
-      <span className="text-[13px] whitespace-nowrap text-body">
-        {medicine.batch}
-      </span>
-    ),
-  },
-  {
-    header: "Expiry Date",
-    cell: (medicine) => (
-      <span className="text-[13px] whitespace-nowrap text-body">
-        {medicine.expiry}
-      </span>
-    ),
-  },
-  {
-    header: "Qty",
-    align: "right",
-    cell: (medicine) => (
-      <span className="text-[13px] whitespace-nowrap text-body tabular-nums">
-        {medicine.qty}
-      </span>
-    ),
-  },
-  {
-    header: "Value",
-    align: "right",
-    cell: (medicine) => (
-      <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
-        {formatCurrency(medicine.value)}
-      </span>
-    ),
-  },
-  {
-    header: "Status",
-    align: "right",
-    cell: () => (
-      <span className="text-[12.5px] font-medium whitespace-nowrap text-negative">
-        Expired
-      </span>
-    ),
-  },
-];
+import { ResourceState } from "@/components/ui/resource-state";
+import { useMessages } from "@/components/offline/message-provider";
+import { useResource } from "@/hooks/use-resource";
+import { getReport, type ExpiryItemRow } from "@/lib/api/reports";
+import { formatCurrency, formatNumber } from "@/lib/format";
 
 export default function ExpiryReportsPage() {
+  const { t, locale } = useMessages();
+
+  const [window, setWindow] = useState({ from: "", to: "" });
+
+  const report = useResource(
+    () =>
+      getReport("expiry", {
+        from: window.from || undefined,
+        to: window.to || undefined,
+      }),
+    [window.from, window.to],
+  );
+
+  const data = report.data?.data;
+
+  const columns: ReportColumn<ExpiryItemRow>[] = [
+    {
+      header: t("reports.sales.topMedicines"),
+      cell: (row) => (
+        <div className="min-w-0">
+          <p className="text-[13px] font-medium whitespace-nowrap text-strong">
+            {row.name}
+          </p>
+          <p className="mt-0.5 text-[11.5px] whitespace-nowrap text-faint">
+            {row.batch_number}
+          </p>
+        </div>
+      ),
+    },
+    {
+      header: t("reports.expiry.expiryDate"),
+      cell: (row) => (
+        <span className="text-[13px] whitespace-nowrap text-body">
+          {row.expiry_date}
+        </span>
+      ),
+    },
+    {
+      header: t("reports.expiry.daysRemaining"),
+      align: "right",
+      cell: (row) => (
+        <span
+          className={
+            row.days_remaining < 0
+              ? "text-[13px] font-medium whitespace-nowrap text-negative tabular-nums"
+              : "text-[13px] whitespace-nowrap text-body tabular-nums"
+          }
+        >
+          {formatNumber(row.days_remaining, locale)}
+        </span>
+      ),
+    },
+    {
+      header: t("common.quantity"),
+      align: "right",
+      cell: (row) => (
+        <span className="text-[13px] whitespace-nowrap text-body tabular-nums">
+          {formatNumber(row.quantity, locale)}
+        </span>
+      ),
+    },
+    {
+      header: t("reports.inventory.value"),
+      align: "right",
+      cell: (row) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
+          {formatCurrency(row.value, locale)}
+        </span>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-5">
       <ReportHeader
-        title="Expiry Reports"
-        description="Monitor medicine expiry dates and minimize losses"
+        title={t("reports.expiry.title")}
+        description={t("reports.expiry.subtitle")}
       />
 
-      <ReportFilters from="2024-07-01" to="2025-06-30" />
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <ReportStat
-          label="Expired"
-          value="10"
-          icon={Ban}
-          tone="negative"
-        />
-        <ReportStat
-          label="Expiring in 7 days"
-          value="0"
-          icon={TriangleAlert}
-          tone="warning"
-        />
-        <ReportStat
-          label="Expiring in 30 days"
-          value="0"
-          icon={TriangleAlert}
-          tone="warning"
-        />
-        <ReportStat
-          label="Total at Risk"
-          value="10"
-          icon={Info}
-          tone="info"
-        />
-      </div>
-
-      <ReportTableCard
-        title="Expiring Medicines Detail"
-        columns={columns}
-        rows={medicines}
-        getRowKey={(medicine) => medicine.batch}
-        minWidth="min-w-[900px]"
+      <ReportFilters
+        from={window.from || report.data?.meta.from || ""}
+        to={window.to || report.data?.meta.to || ""}
+        onApply={(next) => setWindow(next)}
+        busy={report.loading}
       />
+
+      <ResourceState
+        loading={report.loading}
+        error={report.error}
+        empty={!data}
+        hasRows={Boolean(data)}
+        emptyMessage={t("reports.noData")}
+        onRetry={report.reload}
+      >
+        {data ? (
+          <>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <ReportStat
+                label={t("reports.expiry.expired")}
+                value={formatNumber(data.expired_count, locale)}
+                icon={Ban}
+                tone="negative"
+                valueTone="negative"
+              />
+              <ReportStat
+                label={t("reports.expiry.expiringSoon")}
+                value={formatNumber(data.expiring_soon_count, locale)}
+                icon={TriangleAlert}
+                tone="warning"
+                valueTone="warning"
+              />
+              <ReportStat
+                label={t("reports.expiry.expiringSoonDays", {
+                  days: data.expiring_soon_days,
+                })}
+                value={formatNumber(data.expiring_soon_count, locale)}
+                icon={TriangleAlert}
+                tone="warning"
+              />
+              <ReportStat
+                label={t("reports.expiry.valueAtRisk")}
+                value={formatCurrency(data.value_at_risk, locale)}
+                icon={Info}
+                tone="info"
+              />
+            </div>
+
+            <ReportTableCard
+              title={t("reports.expiry.detail")}
+              columns={columns}
+              rows={[...data.expiring_soon, ...data.expired]}
+              getRowKey={(row) => `${row.batch_number}-${row.expiry_date}`}
+              minWidth="min-w-[900px]"
+              emptyMessage={t("reports.noData")}
+            />
+          </>
+        ) : null}
+      </ResourceState>
     </div>
   );
 }

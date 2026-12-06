@@ -1,15 +1,41 @@
 "use client";
 
+/**
+ * The report's trend chart.
+ *
+ * **The values arrive as the server's money strings.** A report row is
+ * `NUMERIC(14,2)` and the server sends it as `"1240.50"`; the old chart
+ * took `number[]`, so every report had to be re-parsed into floats
+ * before it could be drawn — and a float cannot hold `0.01 + 0.02`, so
+ * the chart was quietly rounding the figures it was meant to display.
+ *
+ * The values are now parsed exactly where they are needed — for the
+ * geometry, which must be a number — and the **labels are formatted
+ * from the original string**, so the number the reader sees is the
+ * number the server sent.
+ */
+
 import { useEffect, useId, useRef, useState } from "react";
 import { SectionCard } from "@/components/dashboard/section-card";
 import { smoothPath, type ChartPoint } from "@/lib/chart";
-import { formatCurrency, formatNumber } from "@/lib/format";
+import {
+  formatCurrency,
+  formatNumber,
+  parseAmount,
+} from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type ReportTrendChartProps = {
   title: string;
   labels: string[];
-  values: number[];
+  /**
+   * The series' values, as the server sent them.
+   *
+   * A string is a decimal from the server — `"1240.50"` — and is
+   * formatted from that string, so nothing is lost to a float. A
+   * number is accepted for a series the client computed itself.
+   */
+  values: (string | number)[];
   format?: "currency" | "number";
   color?: string;
   height?: number;
@@ -25,7 +51,6 @@ export function ReportTrendChart({
   height = 260,
   className,
 }: ReportTrendChartProps) {
-  const formatValue = format === "currency" ? formatCurrency : formatNumber;
   const [width, setWidth] = useState(760);
   const containerRef = useRef<HTMLDivElement>(null);
   const gradientId = `trend-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -43,11 +68,14 @@ export function ReportTrendChart({
     return () => observer.disconnect();
   }, []);
 
+  // The geometry needs numbers; the labels keep the original strings.
+  const numbers = values.map((value) => parseAmount(value) ?? 0);
+
   const chartWidth = Math.max(width, 320);
   const pad = { top: 36, right: 18, bottom: 30, left: 18 };
   const plotWidth = chartWidth - pad.left - pad.right;
   const plotHeight = height - pad.top - pad.bottom;
-  const peak = Math.max(...values, 1);
+  const peak = Math.max(...numbers, 1);
   const scaleMax = peak * 1.18;
 
   const pointX = (index: number) =>
@@ -57,7 +85,7 @@ export function ReportTrendChart({
   const pointY = (value: number) =>
     pad.top + plotHeight - (value / scaleMax) * plotHeight;
 
-  const points: ChartPoint[] = values.map((value, index) => ({
+  const points: ChartPoint[] = numbers.map((value, index) => ({
     x: pointX(index),
     y: pointY(value),
   }));
@@ -126,7 +154,9 @@ export function ReportTrendChart({
                 fontWeight={600}
                 fontFamily="inherit"
               >
-                {formatValue(values[index])}
+                {format === "currency"
+                  ? formatCurrency(values[index])
+                  : formatNumber(values[index])}
               </text>
             </g>
           ))}

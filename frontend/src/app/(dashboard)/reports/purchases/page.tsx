@@ -1,5 +1,17 @@
-import type { Metadata } from "next";
-import { ChartColumnBig, DollarSign, Package, TrendingDown } from "lucide-react";
+"use client";
+
+/**
+ * The purchases report.
+ *
+ * Every figure comes from `GET /reports/purchases`.
+ *
+ * **Ordered and received are two figures.** An order the supplier has
+ * not yet delivered is not stock; the report keeps them apart, and so
+ * does this page.
+ */
+
+import { useState } from "react";
+import { ChartColumnBig, DollarSign, Package } from "lucide-react";
 import { ReportHeader } from "@/components/reports/report-header";
 import { ReportFilters } from "@/components/reports/report-filters";
 import { ReportStat } from "@/components/reports/report-stat";
@@ -9,139 +21,162 @@ import {
   ReportTableCard,
   type ReportColumn,
 } from "@/components/reports/report-table";
-import { formatCurrency } from "@/lib/format";
-
-export const metadata: Metadata = {
-  title: "Purchase Reports",
-};
-
-const monthlyPurchases = {
-  labels: ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
-  values: [18200, 21400, 19800, 22800, 24100, 26300],
-};
-
-type Supplier = { rank: number; name: string; orders: number; amount: number };
-
-const suppliers: Supplier[] = [
-  { rank: 1, name: "PharmaCorp Distribution", orders: 8, amount: 42500 },
-  { rank: 2, name: "GlobalMed Supply", orders: 5, amount: 23200.5 },
-  { rank: 3, name: "HealthFirst Pharmacy", orders: 4, amount: 18900 },
-  { rank: 4, name: "MediCare Distributors", orders: 3, amount: 12400 },
-  { rank: 5, name: "NutriPharm Supplies", orders: 2, amount: 8500 },
-];
-
-const supplierColumns: ReportColumn<Supplier>[] = [
-  {
-    header: "#",
-    headerClassName: "w-[56px]",
-    cell: (supplier) => (
-      <span className="text-[12px] text-faint tabular-nums">
-        {supplier.rank}
-      </span>
-    ),
-  },
-  {
-    header: "Supplier",
-    cell: (supplier) => (
-      <span className="text-[13px] font-medium whitespace-nowrap text-strong">
-        {supplier.name}
-      </span>
-    ),
-  },
-  {
-    header: "Orders",
-    align: "right",
-    cell: (supplier) => (
-      <span className="text-[13px] whitespace-nowrap text-body tabular-nums">
-        {supplier.orders}
-      </span>
-    ),
-  },
-  {
-    header: "Amount",
-    align: "right",
-    cell: (supplier) => (
-      <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
-        {formatCurrency(supplier.amount)}
-      </span>
-    ),
-  },
-];
-
-const categoryBreakdown = [
-  { label: "Antibiotics", amount: formatCurrency(28500), meta: "(24%)", bar: 24 },
-  {
-    label: "Cardiovascular",
-    amount: formatCurrency(22100),
-    meta: "(19%)",
-    bar: 19,
-  },
-  { label: "Analgesics", amount: formatCurrency(18700), meta: "(16%)", bar: 16 },
-  { label: "Diabetes", amount: formatCurrency(15400), meta: "(13%)", bar: 13 },
-  {
-    label: "Gastrointestinal",
-    amount: formatCurrency(12800),
-    meta: "(11%)",
-    bar: 11,
-  },
-  { label: "Others", amount: formatCurrency(19600), meta: "(17%)", bar: 17 },
-];
+import { ResourceState } from "@/components/ui/resource-state";
+import { useMessages } from "@/components/offline/message-provider";
+import { useResource } from "@/hooks/use-resource";
+import {
+  getReport,
+  type PurchaseCategoryRow,
+  type TopSupplierRow,
+} from "@/lib/api/reports";
+import { formatCurrency, formatNumber } from "@/lib/format";
+import type { Locale } from "@/lib/i18n";
 
 export default function PurchaseReportsPage() {
+  const { t, locale } = useMessages();
+
+  const [window, setWindow] = useState({ from: "", to: "" });
+
+  const report = useResource(
+    () =>
+      getReport("purchases", {
+        from: window.from || undefined,
+        to: window.to || undefined,
+      }),
+    [window.from, window.to],
+  );
+
+  const data = report.data?.data;
+
+  const supplierColumns: ReportColumn<TopSupplierRow>[] = [
+    {
+      header: t("reports.purchases.supplier"),
+      cell: (supplier) => (
+        <span className="text-[13px] font-medium whitespace-nowrap text-strong">
+          {supplier.name}
+        </span>
+      ),
+    },
+    {
+      header: t("reports.purchases.orders"),
+      align: "right",
+      cell: (supplier) => (
+        <span className="text-[13px] whitespace-nowrap text-body tabular-nums">
+          {formatNumber(supplier.purchase_count, locale)}
+        </span>
+      ),
+    },
+    {
+      header: t("reports.purchases.amount"),
+      align: "right",
+      cell: (supplier) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
+          {formatCurrency(supplier.amount, locale)}
+        </span>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-5">
       <ReportHeader
-        title="Purchase Reports"
-        description="Analyze your purchase patterns and supplier performance"
+        title={t("reports.purchases.title")}
+        description={t("reports.purchases.subtitle")}
       />
 
-      <ReportFilters from="2024-07-01" to="2024-12-31" />
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <ReportStat
-          label="Total Purchases"
-          value={formatCurrency(132600)}
-          icon={DollarSign}
-          tone="info"
-        />
-        <ReportStat
-          label="Total Orders"
-          value="63"
-          icon={Package}
-          tone="warning"
-        />
-        <ReportStat
-          label="Avg. Order"
-          value={formatCurrency(2104.76)}
-          icon={ChartColumnBig}
-          tone="positive"
-        />
-        <ReportStat
-          label="vs Last Period"
-          value="+5.3%"
-          icon={TrendingDown}
-          tone="negative"
-          valueTone="positive"
-        />
-      </div>
-
-      <ReportTrendChart
-        title="Monthly Purchase Trend"
-        labels={monthlyPurchases.labels}
-        values={monthlyPurchases.values}
-        format="currency"
+      <ReportFilters
+        from={window.from || report.data?.meta.from || ""}
+        to={window.to || report.data?.meta.to || ""}
+        onApply={(next) => setWindow(next)}
+        busy={report.loading}
       />
 
-      <div className="grid gap-5 xl:grid-cols-2">
-        <ReportTableCard
-          title="Top Suppliers"
-          columns={supplierColumns}
-          rows={suppliers}
-          getRowKey={(supplier) => supplier.name}
-          minWidth="min-w-[520px]"
-        />
-        <ReportBreakdown title="Purchases by Category" items={categoryBreakdown} />
-      </div>
+      <ResourceState
+        loading={report.loading}
+        error={report.error}
+        empty={!data}
+        hasRows={Boolean(data)}
+        emptyMessage={t("reports.noData")}
+        onRetry={report.reload}
+      >
+        {data ? (
+          <>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <ReportStat
+                label={t("reports.purchases.orderedTotal")}
+                value={formatCurrency(data.ordered_total, locale)}
+                icon={DollarSign}
+                tone="info"
+              />
+              <ReportStat
+                label={t("reports.purchases.receivedTotal")}
+                value={formatCurrency(data.received_total, locale)}
+                icon={Package}
+                tone="positive"
+                valueTone="positive"
+              />
+              <ReportStat
+                label={t("reports.purchases.paidTotal")}
+                value={formatCurrency(data.paid_total, locale)}
+                icon={DollarSign}
+                tone="brand"
+              />
+              <ReportStat
+                label={t("reports.purchases.outstandingTotal")}
+                value={formatCurrency(data.outstanding_total, locale)}
+                icon={ChartColumnBig}
+                tone="warning"
+                valueTone="warning"
+              />
+            </div>
+
+            <ReportTrendChart
+              title={t("reports.purchases.trend")}
+              labels={data.trend.labels}
+              values={data.trend.values}
+              format="currency"
+            />
+
+            <div className="grid gap-5 xl:grid-cols-2">
+              <ReportTableCard
+                title={t("reports.purchases.topSuppliers")}
+                columns={supplierColumns}
+                rows={data.top_suppliers}
+                getRowKey={(supplier) => supplier.supplier_id}
+                minWidth="min-w-[520px]"
+                emptyMessage={t("reports.noData")}
+              />
+              <ReportBreakdown
+                title={t("reports.purchases.byCategory")}
+                items={breakdownItems(data.by_category, locale)}
+              />
+            </div>
+          </>
+        ) : null}
+      </ResourceState>
     </div>
   );
+}
+
+/**
+ * The category breakdown.
+ *
+ * The bars are scaled against the largest category, so the largest one
+ * fills its bar — the reader is comparing categories, not reading
+ * percentages.
+ */
+function breakdownItems(
+  rows: PurchaseCategoryRow[],
+  locale: Locale,
+): { label: string; amount: string; bar: number }[] {
+  const largest = Math.max(
+    ...rows.map((row) => Math.abs(Number(row.amount))),
+    0,
+  );
+
+  return rows.map((row) => ({
+    label: row.category,
+    amount: formatCurrency(row.amount, locale),
+    bar: largest > 0 ? (Math.abs(Number(row.amount)) / largest) * 100 : 0,
+  }));
 }

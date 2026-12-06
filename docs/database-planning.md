@@ -58,11 +58,14 @@ Three tiers, enforced at the database level:
 | Tier | Tables | Enforcement |
 |---|---|---|
 | **Append-only** | `stock_movements`, `audit_logs`, `security_events`, `sync_operations` | `REVOKE UPDATE, DELETE` from the app role; insert-only grants |
-| **Immutable after posting** | `sales`, `sale_items`, `sale_payments`, `customer_transactions`, `cash_movements`, `stock_adjustments`, `purchases` | Application rule; a `status` change to `voided`/`cancelled` is a new row in the reversal ledger, never an edit |
+| **Immutable after posting** | `sales`, `sale_items`, `sale_payments`, `customer_transactions`, `cash_movements`, `stock_adjustments`, `purchases`, `expenses`, `income_entries`, `financial_transactions` | Application rule; a `status` change to `voided`/`cancelled` is a new row in the reversal ledger, never an edit |
 | **Mutable** | `medicines`, `customers`, `staff_members`, `roles`, settings | Ordinary `UPDATE`, audited |
 
 > Corrections are **reversals or new transactions**, never edits. A mistake in a
-> posted sale is a `sale_return`, not an `UPDATE sales SET subtotal = ...`.
+> posted sale is a `sale_return`, not an `UPDATE sales SET subtotal = ...`. A
+> mistake in a posted expense is a cancellation that writes a reversing cash
+> movement and a reversing ledger row — the row stays, so the correction is
+> visible rather than silent.
 
 ### Indexing strategy
 
@@ -129,13 +132,12 @@ second record.
 require. Every table is listed here; §3 details each one. The additions are
 marked ▲ and each is justified in its own section.
 
-**Built so far:** 57 of the 70. The 13 that are specified but not yet in
-the database are the Phase 7 tables — `stock_adjustments`,
+**Built so far:** 60 of the 70. The 10 that are specified but not yet in
+the database are the Phase 8 tables — `stock_adjustments`,
 `stock_adjustment_items`, `stock_transfers`, `stock_transfer_items`,
 `stock_counts`, `stock_count_items`, `quotations`, `quotation_items`,
-`expenses`, `income_entries`, `financial_transactions`, `notifications`
-and `notification_recipients`. The live figures at head `0008` are
-**57 tables · 785 columns · 137 foreign keys**.
+`notifications` and `notification_recipients`. The live figures at head
+`0010` are **61 tables · 835 columns · 145 foreign keys**.
 
 | # | Group | Table | Purpose | Key relationships |
 |---|---|---|---|---|
@@ -1867,17 +1869,18 @@ Register definitions.
 | Column | Type | Attributes | Purpose |
 |---|---|---|---|
 | `id` | `UUID` | PK | Row identity |
-| `register_code` | `VARCHAR(20)` | NN, UQ | Short code, e.g. `TILL-01` |
+| `code` | `VARCHAR(30)` | NN, UQ | Short code, e.g. `TILL-01` |
 | `name` | `VARCHAR(120)` | NN | Display name |
 | `location_id` | `UUID` | NN, FK → `locations.id` | Where the register sits |
-| `is_default` | `BOOLEAN` | NN, DEFAULT `false` | The default register for the location |
 | `is_active` | `BOOLEAN` | NN, DEFAULT `true` | Soft enable/disable |
 | `created_at` | `TIMESTAMPTZ` | NN | Insert time |
 | `updated_at` | `TIMESTAMPTZ` | NN | Last update |
 
-**Indexes:** `UQ (register_code)`; `IDX (location_id)`.
+**Indexes:** `UQ (code)`; `IDX (location_id)`.
 **Notes:** One register, session-scoped (DEC-15). The schema permits more for
-future multi-terminal use.
+future multi-terminal use. There is no `is_default` — the register list carries
+the *open session* instead, because a register's own status is a property of
+its session.
 
 #### 3.9.2 `cash_register_sessions`
 
@@ -1907,11 +1910,13 @@ An open or closed register session.
 
 **Constraints:** `CHECK (status IN ('open','closed','reviewed'))`;
 `CHECK (opening_float >= 0)`.
-**Indexes:** `IDX (cash_register_id, opened_at DESC)`; `IDX (status)`; `IDX (opened_by)`.
+**Indexes:** `IDX (cash_register_id)`; `IDX (status)`; `IDX (opened_at)`.
 **Notes:** The close endpoint computes expected vs counted cash and records the
-variance (F-65). The frontend's "Close Register" button currently has no model
-behind it. Only one session per register may be `open` at a time — enforced by
-a partial unique index.
+variance (F-65). **One open session per register** is enforced in the service
+layer, not by a partial unique index: a second open attempt on the same
+register is `409 register.session_already_open` (DEC-15). `expected_cash` and
+`variance_amount` are never null — they are `0.00` before the drawer has
+moved.
 
 #### 3.9.3 `cash_movements`
 
@@ -1922,11 +1927,11 @@ Every cash movement in and out of a register session.
 | `id` | `UUID` | PK | Row identity |
 | `cash_register_session_id` | `UUID` | NN, FK → `cash_register_sessions.id` | The session |
 | `movement_type` | `VARCHAR(30)` | NN, IDX | `sale` \| `sale_refund` \| `expense` \| `withdrawal` \| `deposit` \| `opening_float` \| `closing_adjustment` |
-| `amount` | `NUMERIC(14,2)` | NN | Signed amount. Positive is into the drawer |
+| `amount` | `NUMERIC(14,2)` | NN | The amount. Always positive — the sign is the direction |
 | `direction` | `VARCHAR(10)` | NN | `in` \| `out`. Derived from the sign, stored for clarity |
 | `description` | `VARCHAR(250)` | NN | e.g. `"Sale - PH2601-0001"` |
-| `reference_type` | `VARCHAR(30)` | NULL | `sale` \| `sale_return` \| `expense` \| `manual` |
-| `reference_id` | `UUID` | NULL, IDX | The source document row |
+| `reference_type` | `VARCHAR(30)` | NULL | `sale` \| `sale_return` \| `expense` \| `income` \| `manual` |
+| `reference_id` | `UUID` | NULL | The source document row |
 | `reference_number` | `VARCHAR(30)` | NULL | The source document's number |
 | `occurred_at` | `TIMESTAMPTZ` | NN, IDX | When it happened |
 | `balance_after` | `NUMERIC(14,2)` | NN | Running drawer balance |
@@ -1935,12 +1940,14 @@ Every cash movement in and out of a register session.
 
 **Constraints:** `CHECK (movement_type IN ('sale','sale_refund','expense','withdrawal','deposit','opening_float','closing_adjustment'))`;
 `CHECK (direction IN ('in','out'))`; `CHECK (amount <> 0)`.
-**Indexes:** `IDX (cash_register_session_id, occurred_at DESC)`; `IDX (reference_type, reference_id)`;
-`IDX (movement_type)`.
+**Indexes:** `IDX (cash_register_session_id)`; `IDX (movement_type)`;
+`IDX (occurred_at)`; `IDX (reference_type, reference_id)`.
 **Notes:** **Every cash sale posts one movement, written inside the checkout
 transaction**, with description `"Sale - {invoice_number}"` (F-64).
 **`Expense` and `Withdrawal` are distinct movement types** — a withdrawal is
-money taken out by the owner, an expense is money spent (F-66).
+money taken out by the owner, an expense is money spent (F-66). The `amount` is
+always positive and the direction carries the sign, so no row can hold a
+negative amount and a mismatched direction.
 
 #### 3.9.4 `expenses`
 
@@ -1949,9 +1956,9 @@ Expense entries.
 | Column | Type | Attributes | Purpose |
 |---|---|---|---|
 | `id` | `UUID` | PK | Row identity |
-| `expense_number` | `VARCHAR(30)` | NN, UQ, IDX | `EXP-{YYYY}-{NNNN}`. Server-minted |
+| `expense_number` | `VARCHAR(30)` | NN, UQ | `EXP-{YYYY}-{NNNN}`. Server-minted |
 | `expense_date` | `DATE` | NN, IDX | Business date |
-| `category` | `VARCHAR(60)` | NN, IDX | `rent` \| `utilities` \| `salary` \| `transport` \| `maintenance` \| `supplies` \| `other` |
+| `category` | `VARCHAR(60)` | NN | `rent` \| `utilities` \| `salary` \| `transport` \| `maintenance` \| `supplies` \| `other` |
 | `description` | `VARCHAR(250)` | NN | What the expense was for |
 | `payment_method_id` | `UUID` | NN, FK → `payment_methods.id` | How it was paid |
 | `amount` | `NUMERIC(14,2)` | NN | The amount |
@@ -1959,15 +1966,24 @@ Expense entries.
 | `vendor_name` | `VARCHAR(200)` | NULL | Who was paid |
 | `receipt_number` | `VARCHAR(60)` | NULL | Receipt or voucher reference |
 | `cash_register_session_id` | `UUID` | NULL, FK → `cash_register_sessions.id` | The session it affected, if cash |
-| `status` | `VARCHAR(20)` | NN, DEFAULT `'posted'`, IDX | `draft` \| `posted` \| `cancelled` |
+| `status` | `VARCHAR(20)` | NN, DEFAULT `'posted'` | `draft` \| `posted` \| `cancelled` |
 | `idempotency_key` | `VARCHAR(128)` | NULL, UQ | Duplicate protection |
+| `notes` | `TEXT` | NULL | Free-text note |
 | `created_by` | `UUID` | NN, FK → `staff_members.id` | Who recorded it |
 | `created_at` | `TIMESTAMPTZ` | NN | Insert time |
 | `updated_at` | `TIMESTAMPTZ` | NN | Last update |
 
-**Constraints:** `CHECK (amount > 0)`; `CHECK (status IN ('draft','posted','cancelled'))`.
-**Indexes:** `UQ (expense_number)`; `IDX (category, expense_date DESC)`; `IDX (expense_date DESC)`.
-**Notes:** A cash expense also writes a `cash_movements` row of type `expense`.
+**Constraints:** `CHECK (amount > 0)`; `CHECK (tax_amount >= 0)`;
+`CHECK (status IN ('draft','posted','cancelled'))`;
+`CHECK (category IN ('rent','utilities','salary','transport','maintenance','supplies','other'))`.
+**Indexes:** `UQ (expense_number)`; `UQ (idempotency_key) WHERE NOT NULL`;
+`IDX (category, expense_date)`; `IDX (expense_date)`.
+**Notes:** A cash expense also writes a `cash_movements` row of type `expense`,
+in the same transaction. The category vocabulary is closed at the database
+level, not only in the API — an unknown category cannot reach the ledger. A
+**posted** expense's amount and tax cannot be edited: the correction is a
+cancellation, which moves the row to `cancelled` and writes reversing cash and
+ledger rows.
 
 #### 3.9.5 `income_entries`
 
@@ -1976,27 +1992,31 @@ Other income.
 | Column | Type | Attributes | Purpose |
 |---|---|---|---|
 | `id` | `UUID` | PK | Row identity |
-| `income_number` | `VARCHAR(30)` | NN, UQ, IDX | `INC-{YYYY}-{NNNN}`. Server-minted |
+| `income_number` | `VARCHAR(30)` | NN, UQ | `INC-{YYYY}-{NNNN}`. Server-minted |
 | `income_date` | `DATE` | NN, IDX | Business date |
-| `source` | `VARCHAR(20)` | NN, IDX | `sales` \| `services` \| `refunds` \| `other` |
+| `source` | `VARCHAR(20)` | NN | `sales` \| `services` \| `refunds` \| `other` |
 | `description` | `VARCHAR(250)` | NN | What the income was for |
 | `amount` | `NUMERIC(14,2)` | NN | The amount |
 | `payment_method_id` | `UUID` | NULL, FK → `payment_methods.id` | How it was received |
 | `reference_type` | `VARCHAR(30)` | NULL | The source document |
-| `reference_id` | `UUID` | NULL, IDX | The source document row |
+| `reference_id` | `UUID` | NULL | The source document row |
 | `cash_register_session_id` | `UUID` | NULL, FK → `cash_register_sessions.id` | The session it affected, if cash |
-| `status` | `VARCHAR(20)` | NN, DEFAULT `'posted'`, IDX | `draft` \| `posted` \| `cancelled` |
+| `status` | `VARCHAR(20)` | NN, DEFAULT `'posted'` | `draft` \| `posted` \| `cancelled` |
 | `idempotency_key` | `VARCHAR(128)` | NULL, UQ | Duplicate protection |
+| `notes` | `TEXT` | NULL | Free-text note |
 | `created_by` | `UUID` | NN, FK → `staff_members.id` | Who recorded it |
 | `created_at` | `TIMESTAMPTZ` | NN | Insert time |
 | `updated_at` | `TIMESTAMPTZ` | NN | Last update |
 
 **Constraints:** `CHECK (source IN ('sales','services','refunds','other'))`;
 `CHECK (amount > 0)`; `CHECK (status IN ('draft','posted','cancelled'))`.
-**Indexes:** `UQ (income_number)`; `IDX (source, income_date DESC)`; `IDX (income_date DESC)`.
+**Indexes:** `UQ (income_number)`; `UQ (idempotency_key) WHERE NOT NULL`;
+`IDX (source, income_date)`; `IDX (income_date)`.
 **Notes:** The Income page's `"Other"` aggregate is currently `Refunds + Other`
 — that is **documented here as the intended definition**, not left accidental
-(F-67).
+(F-67). A **cash** income entry writes a `deposit` cash movement, so the money
+that arrived is in the drawer and in the ledger. Like an expense, a
+cancellation keeps the row and writes reversing cash and ledger rows.
 
 #### 3.9.6 `financial_transactions`
 
@@ -2006,17 +2026,17 @@ The `code` column is the cross-module join key.
 | Column | Type | Attributes | Purpose |
 |---|---|---|---|
 | `id` | `UUID` | PK | Row identity |
-| `transaction_code` | `VARCHAR(30)` | NN, UQ, IDX | `TXN-{YYYY}-{NNNN}`. The cross-module join key |
-| `transaction_type` | `VARCHAR(30)` | NN, IDX | `sale` \| `sale_return` \| `purchase` \| `purchase_return` \| `expense` \| `income` \| `payment` \| `refund` \| `credit` \| `adjustment` |
-| `direction` | `VARCHAR(10)` | NN, IDX | `in` \| `out`. Money in or money out |
+| `transaction_code` | `VARCHAR(30)` | NN, UQ | `TXN-{YYYY}-{NNNN}`. The cross-module join key |
+| `transaction_type` | `VARCHAR(30)` | NN | `sale` \| `sale_return` \| `purchase` \| `purchase_return` \| `expense` \| `income` \| `payment` \| `refund` \| `credit` \| `adjustment` |
+| `direction` | `VARCHAR(10)` | NN | `in` \| `out`. Money in or money out |
 | `transaction_date` | `DATE` | NN, IDX | Business date |
 | `amount` | `NUMERIC(14,2)` | NN | The amount |
 | `currency_code` | `CHAR(3)` | NN, DEFAULT `'BDT'` | Currency snapshot |
-| `source_type` | `VARCHAR(30)` | NN, IDX | `sale` \| `purchase` \| `expense` \| `income` \| `customer_transaction` \| `cash_movement` |
-| `source_id` | `UUID` | NN, IDX | The source record's id |
+| `source_type` | `VARCHAR(30)` | NN | `sale` \| `purchase` \| `expense` \| `income` \| `customer_transaction` \| `cash_movement` |
+| `source_id` | `UUID` | NN | The source record's id |
 | `source_number` | `VARCHAR(30)` | NULL | The source record's number, for display |
 | `party_type` | `VARCHAR(20)` | NULL | `customer` \| `supplier` \| `cash_register` \| `none` |
-| `party_id` | `UUID` | NULL, IDX | The counterparty |
+| `party_id` | `UUID` | NULL | The counterparty |
 | `payment_method_id` | `UUID` | NULL, FK → `payment_methods.id` | The tender |
 | `cash_register_session_id` | `UUID` | NULL, FK → `cash_register_sessions.id` | The session |
 | `description` | `VARCHAR(250)` | NULL | Summary line |
@@ -2488,22 +2508,22 @@ silently misses it.
 
 ## 9. Index and constraint summary
 
-Measured from the live database at head `0008` — the 57 built tables carry
-**228 indexes, 137 foreign keys, 128 check constraints and 17 unique
-constraints**. The remaining 13 tables will add roughly 40 more indexes and
-25 more check constraints when Phase 7 builds them.
+Measured from a freshly migrated database at head `0010` — the 60 built tables
+carry **244 indexes, 145 foreign keys, 739 check constraints and 17 unique
+constraints**. The remaining 10 tables will add roughly 40 more indexes and
+25 more check constraints when Phase 8 builds them.
 
 The categories are:
 
 | Kind | Count | Purpose |
 |---|---|---|
-| Primary keys | 58 | `id UUID` on every table, plus `alembic_version` |
-| Foreign keys | 137 | Every FK is indexed; unindexed FKs slow joins and cascade checks |
+| Primary keys | 61 | `id UUID` on every table, plus `alembic_version` |
+| Foreign keys | 145 | Every FK is indexed; unindexed FKs slow joins and cascade checks |
 | Unique constraints | 17 | Business codes, idempotency keys, natural keys |
 | Reporting indexes | ~30 | `created_at DESC`, `business_date DESC`, category+date composites |
 | Search indexes | ~8 | GIN trigram on `medicines`, GIN on `search_text`, barcode exact lookup |
 | Partial indexes | ~12 | Active/undeleted rows, open sessions, active batches by expiry |
-| Check constraints | 128 | Enumerations, non-negative amounts, positive quantities, date ordering, `include_phi` |
+| Check constraints | 739 | Enumerations, non-negative amounts, positive quantities, date ordering, `include_phi` |
 
 **Every check constraint that encodes a domain rule is listed in its table's
 notes.** The ones that matter most:
@@ -2584,7 +2604,7 @@ expenses / income_entries ─── financial_transactions (register over source
 | `sale.payment_status` as an editable field | Derived from `SUM(sale_payments.amount)`; stored for query speed, recomputed on write |
 | `customers.current_balance` | Derived from `customer_transactions`; never edited |
 | `medicine_batches.is_expired` | Expiry is computed from `expiry_date`; a nightly job only marks the cached `status` |
-| Report tables and materialised views | Reports read the transaction tables; a view or a cache is a Phase 7 decision |
+| Report tables and materialised views | Reports read the transaction tables directly. No view or cache is needed at pilot scale — Phase 7's seven reports are computed queries |
 | A per-permission-role join | `role_permissions` is the join; a third table adds nothing |
 | Attachment file bytes | Stored on disk outside the web root; only metadata is in PostgreSQL |
 | A queue or event table | The spec forbids adding Redis/Celery for their own sake. Scheduled work lives in `app/workers/` |
