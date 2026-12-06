@@ -170,7 +170,8 @@ class CorsSettings(BaseSettings):
 
     # Headers the browser may send on a cross-origin request. `Idempotency-Key`
     # is required on the mutating endpoints (api-contracts §1.5) and the CSRF
-    # header on cookie-authenticated writes (spec §10).
+    # header on cookie-authenticated writes (spec §10). `X-Device-Key` carries
+    # the registered terminal's credential on the sync routes (spec §8).
     CORS_ALLOW_HEADERS: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
             "Accept",
@@ -179,6 +180,7 @@ class CorsSettings(BaseSettings):
             "Idempotency-Key",
             "X-CSRF-Token",
             "X-Correlation-ID",
+            "X-Device-Key",
         ]
     )
 

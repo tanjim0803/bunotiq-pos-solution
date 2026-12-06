@@ -20,7 +20,50 @@ Other scripts:
 npm run lint
 npm run build
 npm run start
+npm run test            # vitest — the offline and i18n suites
+npm run check:messages  # the two catalogues must carry identical keys
 ```
+
+## Offline support
+
+The app is a **PWA** with a real offline path, not a cached page.
+
+- `public/sw.js` — the service worker. It caches the shell and the static
+  assets and **never** the API: the `/api/` prefix is excluded by an explicit
+  rule, so an authenticated response is never served from a cache. It does
+  **not** call `skipWaiting()` on its own — the app posts a `SKIP_WAITING`
+  message only when no sale is in progress, so an update cannot interrupt a
+  transaction mid-flight.
+- `src/lib/db/` — the Dexie database with **17 stores**. The four offline
+  stores are `pending_operations` (the outbox), `sync_conflicts`,
+  `local_sales` and `app_meta`. No PHI beyond the documented minimum is
+  cached offline, and no store exists that could hold it.
+- `src/lib/offline/` — the outbox, the sync engine, the local sale and the
+  payload hash. The invariants live here: the operation is written to
+  IndexedDB **before** any network attempt, the `idempotency_key` is
+  generated once and reused on every retry, the payload is **immutable**, and
+  an operation is never marked synced until the server confirms it.
+- `src/components/offline/` — the sync indicator, the provisional receipt,
+  the conflict review screen, the update prompt and the sync provider.
+- `src/lib/i18n/` — the message catalogue. Two locales, `en` and `bn`, with
+  **identical key sets**; `npm run check:messages` fails the build when they
+  diverge. The active locale lives in `app_meta`, so an offline device renders
+  in the staff member's language with no network.
+
+A locally created sale shows *"Pending sync — provisional receipt"* and a
+**local** reference — never a server invoice number. After the sync the final
+invoice number is added and **both** references are kept.
+
+## Tests
+
+`npm run test` runs vitest against jsdom with a faked IndexedDB. What is
+faked is the **network**, never the client logic: the outbox, the
+idempotency key, the payload hash and the receipt run exactly as they do in
+a browser.
+
+- `tests/offline-sync.test.ts` — the outbox invariants and the sync engine.
+- `tests/offline-ui.test.tsx` — the provisional receipt and the locale.
+- `tests/i18n.test.ts` — the catalogue's key sets and placeholders.
 
 ## Design notes
 
@@ -51,7 +94,9 @@ or route protection yet. What it does include:
 - No credentials, API keys or secrets in client source.
 - No `dangerouslySetInnerHTML`; the small theme bootstrap lives in
   `public/theme-init.js`.
-- Only the colour theme is stored in `localStorage`.
+- Only the colour theme is stored in `localStorage`. The offline stores live
+  in IndexedDB and hold only the documented minimum.
+- The service worker never caches an `/api/` response.
 - Form fields have length limits, correct `autocomplete` hints and per-field
   password visibility toggles.
 - Security headers (`CSP`, `frame-ancestors`, `nosniff`, referrer and

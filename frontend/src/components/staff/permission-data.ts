@@ -8,6 +8,7 @@ import {
   MonitorSmartphone,
   Package,
   Pill,
+  RefreshCw,
   ScrollText,
   Settings,
   ShoppingCart,
@@ -153,6 +154,17 @@ export const permissionGroups: PermissionGroup[] = [
     ],
   },
   {
+    id: "sync",
+    label: "Sync",
+    icon: RefreshCw,
+    permissions: [
+      { id: "sync.push", label: "Push Sync Operations", description: "Submit locally-recorded offline operations to the server.", isSensitive: false },
+      { id: "sync.pull", label: "Pull Sync Changes", description: "Download catalogue, stock and reference changes for offline use.", isSensitive: false },
+      { id: "sync.view_conflicts", label: "View Sync Conflicts", description: "Review operations that the server refused and need a human decision.", isSensitive: true },
+      { id: "sync.resolve_conflicts", label: "Resolve Sync Conflicts", description: "Decide what happens to a refused or conflicting offline operation.", isSensitive: true },
+    ],
+  },
+  {
     id: "dashboard",
     label: "Dashboard",
     icon: LayoutDashboard,
@@ -279,6 +291,10 @@ export const rolePermissionDefaults: Record<string, string[]> = {
     "stock.count",
     "stock.transfer",
     "stock.view",
+    "sync.pull",
+    "sync.push",
+    "sync.resolve_conflicts",
+    "sync.view_conflicts",
   ],
   "pharmacist": [
     "customers.add_customer",
@@ -318,6 +334,9 @@ export const rolePermissionDefaults: Record<string, string[]> = {
     "stock.count",
     "stock.transfer",
     "stock.view",
+    "sync.pull",
+    "sync.push",
+    "sync.view_conflicts",
   ],
   "cashier": [
     "customers.add_customer",
@@ -331,6 +350,8 @@ export const rolePermissionDefaults: Record<string, string[]> = {
     "sales.process_returns",
     "sales.view",
     "stock.view",
+    "sync.pull",
+    "sync.push",
   ],
   "inventory-clerk": [
     "dashboard.view",
@@ -352,6 +373,7 @@ export const rolePermissionDefaults: Record<string, string[]> = {
     "stock.count",
     "stock.transfer",
     "stock.view",
+    "sync.pull",
   ],
   "manager": [
     "customers.view_customers",
@@ -383,5 +405,9 @@ export const rolePermissionDefaults: Record<string, string[]> = {
     "stock.count",
     "stock.transfer",
     "stock.view",
+    "sync.pull",
+    "sync.push",
+    "sync.resolve_conflicts",
+    "sync.view_conflicts",
   ],
 };

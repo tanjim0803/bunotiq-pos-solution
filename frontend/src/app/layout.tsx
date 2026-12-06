@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { Instrument_Sans, IBM_Plex_Mono, Newsreader } from "next/font/google";
+import { ServiceWorkerRegistrar } from "@/components/offline/service-worker-registrar";
+import { MessageProvider } from "@/components/offline/message-provider";
 import "./globals.css";
 
 const instrumentSans = Instrument_Sans({
@@ -33,7 +35,9 @@ export const metadata: Metadata = {
   applicationName: "BunotiQ",
   icons: {
     icon: "/favicon.svg",
+    apple: "/icons/icon-192.png",
   },
+  manifest: "/manifest.webmanifest",
   referrer: "strict-origin-when-cross-origin",
 };
 
@@ -60,7 +64,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         suppressHydrationWarning
         className="min-h-full bg-background text-foreground font-sans"
       >
-        {children}
+        <MessageProvider>
+          {children}
+          <ServiceWorkerRegistrar />
+        </MessageProvider>
       </body>
     </html>
   );

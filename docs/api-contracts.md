@@ -287,9 +287,12 @@ renamed; a new code is added instead.
 ## 2. Authentication and access
 
 Permission keys are the catalogue in `frontend/src/components/staff/permission-data.ts`,
-seeded into the `permissions` table. The catalogue is **62 permissions in
-14 groups** (41 existing + 6 Prescriptions + 14 added + 1 batch override =
-62), with dotted snake_case keys.
+seeded into the `permissions` table. The catalogue is **66 permissions in
+15 groups** (inventory 9, sales 10, purchases 5, customers 5, finance 5,
+reports 7, settings 5, prescriptions 6, sync 4, dashboard 1, stock 4,
+devices 2, audit_logs 1, notifications 1, help 1 = 66), with dotted
+snake_case keys. The four `sync` permissions came with Phase 5:
+`sync.push`, `sync.pull`, `sync.view_conflicts` and `sync.resolve_conflicts`.
 
 The Python module `backend/app/core/permissions.py` is the **canonical**
 catalogue; the TypeScript file is generated from it by
@@ -1702,6 +1705,39 @@ defaults to `false` and is the enforcement point.
 }
 ```
 
+### 13.8 `GET /api/v1/sync/conflicts`
+
+**Permission:** `sync.view_conflicts` · **Response `200`**
+
+The rejected and conflicted operations — the ones that need a **human**
+decision. A conflict is **never auto-resolved**, so it stays here until
+somebody acts on it.
+
+**Query:** `device_id` (optional) — narrows the list to one terminal.
+
+```json
+{
+  "data": [
+    {
+      "id": "uuid",
+      "device_id": "uuid",
+      "operation_id": "uuid",
+      "operation_type": "sale.create",
+      "result_status": "conflict",
+      "error_code": "sync.payload_hash_mismatch",
+      "error_params": { "expected": "sha256:…", "received": "sha256:…" },
+      "client_created_at": "2026-12-05T09:15:00Z",
+      "processed_at": "2026-12-05T09:15:02Z"
+    }
+  ]
+}
+```
+
+**Why reading and resolving are two permissions.** `sync.view_conflicts` is a
+supervisor's right; `sync.resolve_conflicts` is a stricter one, because
+resolving may **discard** an operation the server has already seen. A
+read-only reviewer must not be able to throw one away.
+
 ---
 
 ## 14. Audit and health
@@ -1805,7 +1841,7 @@ offline path produces something that looks like a final invoice.**
 | The Manager's discount ceiling above the group cap | DEC-6 settles the **authority**; the numeric maximum is a business setting, unset until the pilot sets it | `docs/decisions.md` |
 | Whether a purchase needs a second approver | `purchase_orders.approved_by` is single for now | Phase 6 |
 | Attachment storage | Backend filesystem or object storage. `prescription_attachments.stored_path` is the seam either way | Phase 6 |
-| The final permission catalogue | 62 keys in 14 groups after the Phase 2 corrections and the Phase 4 batch override. The 41 in the current file are the starting point | Phase 2 (F-07) |
+| The final permission catalogue | 66 keys in 15 groups after the Phase 2 corrections, the Phase 4 batch override and the Phase 5 sync permissions | Phase 2 (F-07) |
 
 ---
 

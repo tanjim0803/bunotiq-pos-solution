@@ -7,8 +7,8 @@ button the user should have, or shows one the server will refuse.
 So the catalogue is checked from both ends:
 
 - the Python module is internally consistent, and
-- the frontend's TypeScript file carries **exactly** the same 62 keys, in
-  the same 14 groups, with the same 5 role seed sets.
+- the frontend's TypeScript file carries **exactly** the same 66 keys, in
+  the same 15 groups, with the same 5 role seed sets.
 
 The frontend file is generated from the Python one by
 `app/core/generate_frontend_catalogue.py`. This test is what stops a
@@ -33,8 +33,8 @@ from app.core.permissions import (
 
 # The number the docs state. If the catalogue changes, the docs change
 # with it — this test is where that starts.
-EXPECTED_PERMISSION_COUNT = 62
-EXPECTED_GROUP_COUNT = 14
+EXPECTED_PERMISSION_COUNT = 66
+EXPECTED_GROUP_COUNT = 15
 
 #: The frontend file that mirrors the catalogue.
 FRONTEND_CATALOGUE = (
@@ -47,17 +47,17 @@ FRONTEND_CATALOGUE = (
 )
 
 
-def test_the_catalogue_holds_62_permissions() -> None:
+def test_the_catalogue_holds_66_permissions() -> None:
     """The catalogue has the documented size."""
     assert len(PERMISSION_SPECS) == EXPECTED_PERMISSION_COUNT
     assert len(PERMISSION_KEYS) == EXPECTED_PERMISSION_COUNT
 
 
-def test_the_catalogue_spans_14_groups() -> None:
+def test_the_catalogue_spans_15_groups() -> None:
     """The catalogue has the documented number of groups.
 
     The specification used to say "8 groups", which is arithmetically
-    impossible for these keys — they span 14 first segments.
+    impossible for these keys — they span 15 first segments.
     """
     assert len(PERMISSION_GROUP_KEYS) == EXPECTED_GROUP_COUNT
 
@@ -78,7 +78,7 @@ def test_every_key_belongs_to_its_own_group() -> None:
 def test_every_key_is_dotted_snake_case() -> None:
     """The keys are dotted snake_case, not camelCase.
 
-    A camelCase key would look out of place beside the other 60 and would
+    A camelCase key would look out of place beside the other 64 and would
     not match the documentation.
     """
     for key in PERMISSION_KEYS:
@@ -100,7 +100,7 @@ def test_is_permission_key_recognises_real_keys() -> None:
 
 
 def test_the_group_keys_are_the_ones_the_spec_lists() -> None:
-    """The 14 groups are the documented ones."""
+    """The 15 groups are the documented ones."""
     assert PERMISSION_GROUP_KEYS == (
         "inventory",
         "sales",
@@ -110,6 +110,7 @@ def test_the_group_keys_are_the_ones_the_spec_lists() -> None:
         "reports",
         "settings",
         "prescriptions",
+        "sync",
         "dashboard",
         "stock",
         "devices",
@@ -145,7 +146,7 @@ def test_no_role_seed_repeats_a_permission(role_key: str) -> None:
 def test_the_administrator_holds_every_permission() -> None:
     """The administrator's "All Access" tag is true.
 
-    It was not before — the seed listed 24 of the 62, so the tag was a
+    It was not before — the seed listed 24 of the 66, so the tag was a
     lie (known defect 7).
     """
     assert set(ROLE_SEEDS["administrator"]) == set(PERMISSION_KEYS)
@@ -214,7 +215,7 @@ def frontend_catalogue() -> str:
     return FRONTEND_CATALOGUE.read_text(encoding="utf-8")
 
 
-def test_the_frontend_carries_the_same_62_keys(
+def test_the_frontend_carries_the_same_66_keys(
     frontend_catalogue: str,
 ) -> None:
     """The frontend's permission keys are exactly the catalogue's.

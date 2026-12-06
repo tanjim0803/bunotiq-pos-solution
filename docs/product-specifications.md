@@ -758,6 +758,49 @@ staff** — it never just disappears.
 | Staff and permissions | Last-synced snapshot with a short offline authorisation window |
 | Settings | Cached reads; security changes online-only |
 
+### What shipped in Phase 5
+
+- **The server is still the sole authority on money.** An offline sale's
+  payload carries what the cashier *saw*, and the server **ignores and
+  recomputes** every price, discount, tax and total — exactly as it does
+  online. The client's `local_grand_total` is never trusted; the server's
+  figure comes back in the `server_reference`, and the receipt shows it
+  after the sync.
+- **The outbox writes before it talks.** `enqueue()` returns only after the
+  IndexedDB write completes, so a crash mid-request cannot lose the sale.
+  The `idempotency_key` is generated once and reused on every retry, the
+  payload is immutable, and an operation is never marked synced until the
+  server confirms it.
+- **The retry backoff is exponential, jittered and bounded.** After eight
+  attempts the operation stops retrying and becomes visible to staff. A
+  stuck operation surfaces; it never loops forever and never disappears.
+- **The unique indexes on `sync_operations` are partial.** The append-only
+  rule and the "one row per operation" rule collide, because a conflict is
+  an *event about* an operation and has to be recorded as its own row. The
+  indexes exclude the conflict rows, so an operation may have several
+  conflict rows but exactly one row for the outcome that decided its fate.
+- **Reading a conflict and resolving one are two permissions.**
+  `sync.view_conflicts` and `sync.resolve_conflicts` are separate, because
+  resolving may discard an operation the server has already seen. The
+  catalogue grew from 62 keys in 14 groups to **66 keys in 15 groups**.
+- **The service worker never skips waiting on its own.** The app posts a
+  `SKIP_WAITING` message only when no sale is in progress, so an update
+  cannot interrupt a transaction mid-flight. The `/api/` prefix is excluded
+  from the cache by an explicit rule — an authenticated response is never
+  served from a cache.
+- **Sync runs on open and on foreground return**, not only on Background
+  Sync, whose support varies by browser and OS. Background Sync is an
+  optimisation and never the only path.
+- **A revoked device purges itself.** The push is refused with
+  `device.revoked`, and the client then clears both its IndexedDB stores and
+  the service worker's caches, because its cache holds data the server no
+  longer trusts it with.
+- **The message catalogue is checked, not trusted.** `en.json` and `bn.json`
+  carry 103 identical keys, and `npm run check:messages` fails the build when
+  the key sets or the placeholders diverge. The active locale lives in
+  `app_meta`, so an offline device renders in the staff member's language
+  with no network and no server round-trip.
+
 ---
 
 ## 9. Internationalisation

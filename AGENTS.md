@@ -27,11 +27,19 @@ Three invariants govern every decision:
 ## Current state
 
 - `frontend/` — **complete UI prototype**. 58 pages, real design system,
-  hardcoded data. This is the contract.
-- `backend/` — **skeleton**. FastAPI app, async SQLAlchemy, Alembic, empty
-  modules. `requirements.txt` is populated; `backend/docker/` runs the API
-  against PostgreSQL 16 via Docker Compose.
-- No auth, no tests, no i18n, no offline support anywhere.
+  hardcoded data. This is the contract. Phase 5 added the offline stack
+  on top: the PWA shell and service worker, the Dexie database, the
+  outbox and sync engine, the conflict and retry UI, the provisional
+  receipts, the message catalogue (`en`/`bn`) and the vitest suite.
+- `backend/` — **Phase 5 complete**. FastAPI app, async SQLAlchemy, Alembic,
+  PostgreSQL 18. 43 tables migrated, 66 permissions in 15 groups, opaque
+  server-side sessions, server-enforced RBAC, and the online POS slice.
+  `backend/docker/` runs the API against PostgreSQL via Docker Compose.
+- The **offline sync protocol** is live end to end: the push, the pull, the
+  status and the conflicts endpoints, the device trust and revocation, and
+  the server-authoritative repricing of an offline sale.
+- **Tests** — 532 backend integration tests against real PostgreSQL, and 32
+  frontend tests. Both suites must pass before a change is done.
 
 Do not assume a feature exists because a screen for it exists.
 
@@ -44,14 +52,21 @@ frontend/src/app/(auth)|(dashboard)|   routes
 frontend/src/components/ui/            shadcn primitives
 frontend/src/components/inventory/     data-table, modal, toolbar, status-badge
 frontend/src/components/layout/        app-shell, sidebar, topbar, nav-data
+frontend/src/components/offline/       sync indicator, provisional receipt,
+                                       conflict list, update prompt, providers
 frontend/src/components/staff/permission-data.ts   RBAC source of truth
 frontend/src/lib/                      format.ts, validators.ts, utils.ts
+frontend/src/lib/db/                   Dexie schema, meta helpers
+frontend/src/lib/i18n/                 en.json, bn.json, the catalogue
+frontend/src/lib/offline/              outbox, sync engine, local sale, hash
+frontend/public/sw.js                  the service worker
+frontend/tests/                        vitest suites
 
 backend/app/main.py        app factory, CORS, /media mount
 backend/app/config.py      pydantic-settings
 backend/app/api/routes.py  exports master_router; per-module routers in api/routers/
-backend/app/api/routers/   one router per module (health.py; more to come)
-backend/app/core/          errors, logging, middleware → permissions, security to come
+backend/app/api/routers/   one router per module (health, auth, sales, sync, …)
+backend/app/core/          errors, logging, middleware, permissions, security
 backend/app/database/      session.py exports SessionDep
 backend/app/models/        ORM models (Phase 1 Config tables)
 backend/app/schemas/       Pydantic DTOs (common.py envelopes)
@@ -254,6 +269,11 @@ gated: **no phase completes until its deliverable is proven by the tests.**
 Phase 4 (online POS vertical slice) is the gate for everything downstream.
 Do not start offline work, reporting work or finance work before online
 checkout is correct and tested.
+
+**Phases 0, 1, 2, 3, 4 and 5 are complete.** Phase 5 shipped the offline
+sync protocol end to end — the PWA shell and service worker, the IndexedDB
+outbox, the push/pull endpoints, the conflict and retry UI and the
+provisional receipts. Phase 6 (customers, purchases, prescriptions) is next.
 
 Resolving an open decision from §12 is Phase 0 work and blocks the phase that
 depends on it. Record the decision in the spec and remove it from the open

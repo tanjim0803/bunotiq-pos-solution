@@ -1,0 +1,150 @@
+/**
+ * The API client.
+ *
+ * Every request carries the session cookie. A **sync** request also
+ * carries the device credential — `X-Device-Key` — because the server
+ * answers a push only for a registered, approved, offline-enabled device.
+ */
+
+import { getDeviceKey } from "@/lib/db/meta";
+
+export const API_BASE = "/api/v1";
+
+/** An error the server returned, in the shape api-contracts §1.7 fixes. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly params: Record<string, unknown>;
+  readonly details: unknown[];
+
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    params: Record<string, unknown> = {},
+    details: unknown[] = [],
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.params = params;
+    this.details = details;
+  }
+
+  /** Whether the device has been revoked and must purge its cache. */
+  get isRevoked(): boolean {
+    return this.code === "device.revoked";
+  }
+
+  /** Whether the request failed because the network is down. */
+  get isOffline(): boolean {
+    return this.code === "network.unreachable";
+  }
+}
+
+/** The error raised when the request never reached the server. */
+export const OFFLINE_ERROR_CODE = "network.unreachable";
+
+/** The headers every request carries. */
+async function baseHeaders(extra?: HeadersInit): Promise<Headers> {
+  const headers = new Headers(extra);
+
+  // The session cookie. `credentials: "include"` on the request carries it.
+  const csrf = readCookie("csrf_token");
+  if (csrf) headers.set("X-CSRF-Token", csrf);
+
+  const deviceKey = await getDeviceKey();
+  if (deviceKey) headers.set("X-Device-Key", deviceKey);
+
+  return headers;
+}
+
+/** A cookie value, or null. */
+export function readCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+
+  const prefix = `${name}=`;
+  for (const part of document.cookie.split(";")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return null;
+}
+
+/** One request. */
+export async function request<T>(
+  path: string,
+  init: RequestInit & { query?: Record<string, string | number | undefined> } = {},
+): Promise<T> {
+  const { query, ...rest } = init;
+
+  let url = `${API_BASE}${path}`;
+  if (query) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined) params.set(key, String(value));
+    }
+    const qs = params.toString();
+    if (qs) url += `?${qs}`;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...rest,
+      headers: await baseHeaders(rest.headers),
+      credentials: "include",
+    });
+  } catch {
+    // The request never reached the server. The caller treats this as
+    // "offline" and keeps the operation in the outbox.
+    throw new ApiError(
+      0,
+      OFFLINE_ERROR_CODE,
+      "The server could not be reached.",
+    );
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  const body = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const error = (body as { error?: Record<string, unknown> } | null)?.error;
+    throw new ApiError(
+      response.status,
+      (error?.code as string) ?? "unknown",
+      (error?.message as string) ?? "The request failed.",
+      (error?.params as Record<string, unknown>) ?? {},
+      (error?.details as unknown[]) ?? [],
+    );
+  }
+
+  return body as T;
+}
+
+/** A GET. */
+export function get<T>(
+  path: string,
+  query?: Record<string, string | number | undefined>,
+): Promise<T> {
+  return request<T>(path, { method: "GET", query });
+}
+
+/** A POST. */
+export function post<T>(
+  path: string,
+  body?: unknown,
+  headers?: HeadersInit,
+): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(headers ?? {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}

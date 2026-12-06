@@ -501,15 +501,21 @@ The canonical permission catalogue. Seeded from
 | `created_at` | `TIMESTAMPTZ` | NN | Insert time |
 
 **Indexes:** `UQ (permission_key)`; `IDX (group_key)`.
-**Notes:** The catalogue is **62 permissions in 14 groups** after the corrections
-in spec §6: 41 existing (inventory 9, sales 7, purchases 5, customers 5,
-finance 5, reports 5, settings 5), plus 6 Prescriptions, plus the 14 missing
-ones, plus the Phase 4 batch override — 41 + 6 + 14 + 1 = 62. The authoritative count is whatever the catalogue
+**Notes:** The catalogue is **66 permissions in 15 groups** after the corrections
+in spec §6 and the Phase 5 sync permissions: inventory 9, sales 10,
+purchases 5, customers 5, finance 5, reports 7, settings 5, prescriptions 6,
+sync 4, dashboard 1, stock 4, devices 2, audit_logs 1, notifications 1 and
+help 1 — 66 in all. The authoritative count is whatever the catalogue
 file contains at seed time; **the Administrator role must be seeded with every
 permission in this table**, not the current 24 of 41. A typo in
 `permission_key` creates a silently unreachable permission, so the seed
 validates every key against the catalogue file and fails the migration on a
 mismatch.
+
+**The four sync permissions.** `sync.push`, `sync.pull`, `sync.view_conflicts`
+and `sync.resolve_conflicts`. Reading a conflict and resolving one are
+separate rights, because resolving may discard an operation the server has
+already seen.
 
 #### 3.2.4 `staff_roles`
 
@@ -2132,12 +2138,23 @@ The server's record of processed outbox operations.
 | `created_at` | `TIMESTAMPTZ` | NN | Insert time |
 
 **Constraints:** `CHECK (result_status IN ('accepted','already_processed','rejected','conflict'))`.
-**Indexes:** `UQ (operation_id)`; `UQ (idempotency_key)`; `IDX (device_id, processed_at DESC)`;
+**Indexes:** `UQ (operation_id) WHERE result_status <> 'conflict'` (partial);
+`UQ (idempotency_key) WHERE result_status <> 'conflict'` (partial);
+`IDX (device_id, processed_at DESC)`;
 `IDX (result_status)`.
 **Notes:** Each operation is processed in **its own transaction** — one failure
 does not block the batch. **A duplicate returns the previous result** instead
 of reprocessing. An operation whose `payload_hash` differs is a **conflict**
 — never auto-resolved, routed to a manager. This table is append-only.
+
+**Why the unique indexes are partial.** The append-only rule and the "exactly
+one row per operation" rule collide: a conflict is an **event about** an
+operation — the client altered a payload after creating it — and it has to be
+*recorded*, so the same operation may need several rows. The unique indexes
+therefore exclude the conflict rows: an operation may have **several** conflict
+rows but exactly **one** row for the outcome that actually decided its fate.
+The lookup that finds an existing operation excludes conflict rows for the same
+reason, so a conflict never masks the operation's real outcome.
 
 #### 3.11.3 `sync_cursors`
 

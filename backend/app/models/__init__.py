@@ -11,7 +11,8 @@ the medicine master, barcodes and unit conversions) and the Stock reads
 (batches, the stock projection and the movement ledger). Phase 4 adds the
 Sales group (sales, sale items, payments and returns), the Customers group
 (customers, groups and the customer ledger) and the tenders the till
-accepts.
+accepts. Phase 5 adds the Sync group (`sync_operations`, `sync_cursors`
+and `device_data_scopes`) — the server's record of the offline outbox.
 """
 
 from app.models.audit_logs import AuditLog
@@ -31,6 +32,7 @@ from app.models.categories import Category
 from app.models.customer_groups import CustomerGroup
 from app.models.customer_transactions import CustomerTransaction
 from app.models.customers import Customer
+from app.models.device_data_scopes import DeviceDataScope
 from app.models.devices import Device
 from app.models.locations import Location
 from app.models.login_attempts import LoginAttempt
@@ -59,6 +61,8 @@ from app.models.staff_roles import StaffRole
 from app.models.staff_sessions import StaffSession
 from app.models.stock_levels import StockLevel
 from app.models.stock_movements import StockMovement
+from app.models.sync_cursors import SyncCursor
+from app.models.sync_operations import SyncOperation
 from app.models.tax_rules import TaxRule
 from app.models.units import Unit
 
@@ -76,6 +80,7 @@ __all__ = [
     "CustomerGroup",
     "CustomerTransaction",
     "Device",
+    "DeviceDataScope",
     "Location",
     "LoginAttempt",
     "Manufacturer",
@@ -103,6 +108,8 @@ __all__ = [
     "StaffTwoFactor",
     "StockLevel",
     "StockMovement",
+    "SyncCursor",
+    "SyncOperation",
     "TaxRule",
     "TimestampAndUpdateMixin",
     "TimestampMixin",

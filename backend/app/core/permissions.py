@@ -9,11 +9,12 @@ against it by a test.
 `prescriptions.clinical_notes.view`, `audit_logs.view`. The group is the first
 dotted segment, so `group_key` is always derivable from `permission_key`.
 
-The catalogue is **62 permissions in 14 groups** (spec §6): 41 that already
-existed, 6 for Prescriptions, 14 that were missing entirely, and
-`sales.batch.override`, added in Phase 4 for DEC-5. The earlier
-"8 groups" figure in the docs was arithmetically impossible — the keys
-span 14 distinct first segments — and has been corrected.
+The catalogue is **66 permissions in 15 groups** (spec §6): 41 that already
+existed, 6 for Prescriptions, 14 that were missing entirely,
+`sales.batch.override`, added in Phase 4 for DEC-5, and the four `sync.*`
+keys added in Phase 5 for the offline group. The earlier "8 groups" figure
+in the docs was arithmetically impossible — the keys span 15 distinct
+first segments — and has been corrected.
 
 Two permissions are deliberately separate:
 
@@ -384,6 +385,38 @@ _PRESCRIPTIONS: tuple[PermissionSpec, ...] = (
     ),
 )
 
+# --- Sync (4) ------------------------------------------------------------------
+#
+# The offline group. `sync.push` and `sync.pull` are what a terminal needs
+# to trade while disconnected; `sync.view_conflicts` and
+# `sync.resolve_conflicts` are what a **manager** needs, because a conflict
+# is never auto-resolved — a human decides (spec §8).
+
+_SYNC: tuple[PermissionSpec, ...] = (
+    _spec(
+        "sync.push",
+        "Push Sync Operations",
+        "Submit locally-recorded offline operations to the server.",
+    ),
+    _spec(
+        "sync.pull",
+        "Pull Sync Changes",
+        "Download catalogue, stock and reference changes for offline use.",
+    ),
+    _spec(
+        "sync.view_conflicts",
+        "View Sync Conflicts",
+        "Review operations that the server refused and need a human decision.",
+        sensitive=True,
+    ),
+    _spec(
+        "sync.resolve_conflicts",
+        "Resolve Sync Conflicts",
+        "Decide what happens to a refused or conflicting offline operation.",
+        sensitive=True,
+    ),
+)
+
 # --- The remaining groups (6) ------------------------------------------------
 
 _MISC: tuple[PermissionSpec, ...] = (
@@ -443,6 +476,7 @@ PERMISSION_SPECS: tuple[PermissionSpec, ...] = (
     *_REPORTS,
     *_SETTINGS,
     *_PRESCRIPTIONS,
+    *_SYNC,
     *_MISC,
 )
 
@@ -522,6 +556,9 @@ PHARMACIST_PERMISSIONS: tuple[str, ...] = _permissions(
     "prescriptions.clinical_notes.view",
     "prescriptions.attach",
     "prescriptions.print",
+    "sync.push",
+    "sync.pull",
+    "sync.view_conflicts",
 )
 
 #: The Cashier rings up sales and takes payment. They may see that a
@@ -539,6 +576,8 @@ CASHIER_PERMISSIONS: tuple[str, ...] = _permissions(
     "finance.record_payments",
     "stock.view",
     "prescriptions.view",
+    "sync.push",
+    "sync.pull",
 )
 
 #: The Inventory Clerk looks after the catalogue and the stock.
@@ -562,6 +601,7 @@ INVENTORY_CLERK_PERMISSIONS: tuple[str, ...] = _permissions(
     "purchases.manage_suppliers",
     "reports.inventory_reports",
     "reports.expiry.view",
+    "sync.pull",
 )
 
 #: The Manager supervises. They approve purchases, void sales and apply
@@ -598,6 +638,10 @@ MANAGER_PERMISSIONS: tuple[str, ...] = _permissions(
     "reports.expiry.view",
     "settings.general_settings",
     "prescriptions.view",
+    "sync.push",
+    "sync.pull",
+    "sync.view_conflicts",
+    "sync.resolve_conflicts",
 )
 
 #: What each system role may do, keyed by role key.
