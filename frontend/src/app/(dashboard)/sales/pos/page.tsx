@@ -1,12 +1,51 @@
 "use client";
 
-import { useMemo, useState } from "react";
+/**
+ * The till.
+ *
+ * This page is rewritten against the API, and the rewrite is what fixes
+ * six defects that the mock could not:
+ *
+ * 1. **The cart line is a real cart line.** `{ medicine_id, batch_id,
+ *    unit_id, quantity }` — not `{ id, qty }`. The old shape could not
+ *    be sent to the server at all.
+ * 2. **The payment step replaces two buttons that both cleared the
+ *    cart.** The old "Receipt" and "Pay" buttons did the same thing:
+ *    they emptied the cart. Neither took a tender.
+ * 3. **The tax is the server's.** The old page hardcoded
+ *    `TAX_RATE = 0.1` and multiplied it out in the browser. The tax
+ *    rules live on the server, where they can be changed by a manager;
+ *    a till that computes its own tax will disagree with the ledger.
+ * 4. **The search is the API's.** `GET /medicines?search=` and
+ *    `GET /barcodes/lookup?barcode=`. The old page filtered a
+ *    hardcoded array, so a barcode scanner found nothing.
+ * 5. **The catalogue is the API's.** The old page sold from sixteen
+ *    hardcoded medicines with invented prices and stock levels.
+ * 6. **The group discount is visible.** The customer dropdown now holds
+ *    a **`customer_id`**, so the server resolves the customer's group and
+ *    applies its discount — and the till shows the discount it applied.
+ *
+ * **The totals are never computed here.** The page calls
+ * `POST /sales/validate` on every cart change and renders what comes
+ * back. That is the whole design: the server is the authority on
+ * price, discount and tax, and the browser's only job is to show the
+ * answer.
+ */
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ChevronDown,
   CreditCard,
   Minus,
   Pill,
   Plus,
+  Printer,
   ReceiptText,
   ShoppingCart,
   UserRound,
@@ -19,411 +58,496 @@ import {
   type MedicineForm,
   type MedicineTone,
 } from "@/components/sales/medicine-art";
-import { formatCurrency } from "@/lib/format";
+import { useMessages } from "@/components/offline/message-provider";
+import { useResource } from "@/hooks/use-resource";
+import { ApiError } from "@/lib/offline/api";
+import {
+  listMedicines,
+  listPaymentMethods,
+  listUnits,
+  lookupBarcode,
+  validateSale,
+  type Medicine,
+  type PaymentMethod,
+  type SaleValidateResponse,
+  type ValidatedLine,
+} from "@/lib/api/sales";
+import { listCustomers, type Customer } from "@/lib/api/customers";
+import { formatCurrency, formatQuantity } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type PosProduct = {
-  id: string;
-  name: string;
-  shortName: string;
-  generic: string;
-  dose: string;
-  form: string;
-  kind: MedicineForm;
-  category: string;
-  price: number;
-  stock: number;
-  tone: MedicineTone;
-};
+// --- the cart ------------------------------------------------------------------
 
-const products: PosProduct[] = [
-  {
-    id: "amoxicillin-500",
-    name: "Amoxicillin 500mg",
-    shortName: "Amoxicillin",
-    generic: "Capsules",
-    dose: "500mg",
-    form: "Capsules",
-    kind: "capsule",
-    category: "Antibiotics",
-    price: 12.99,
-    stock: 156,
-    tone: "blue",
-  },
-  {
-    id: "paracetamol-500",
-    name: "Paracetamol 500mg",
-    shortName: "Paracetamol",
-    generic: "Tablets",
-    dose: "500mg",
-    form: "Tablets",
-    kind: "tablet",
-    category: "Analgesics",
-    price: 5.99,
-    stock: 420,
-    tone: "rose",
-  },
-  {
-    id: "omeprazole-20",
-    name: "Omeprazole 20mg",
-    shortName: "Omeprazole",
-    generic: "Capsules",
-    dose: "20mg",
-    form: "Capsules",
-    kind: "capsule",
-    category: "Gastrointestinal",
-    price: 18.5,
-    stock: 89,
-    tone: "green",
-  },
-  {
-    id: "metformin-500",
-    name: "Metformin 500mg",
-    shortName: "Metformin",
-    generic: "Tablets",
-    dose: "500mg",
-    form: "Tablets",
-    kind: "tablet",
-    category: "Diabetes",
-    price: 15.99,
-    stock: 45,
-    tone: "orange",
-  },
-  {
-    id: "amlodipine-5",
-    name: "Amlodipine 5mg",
-    shortName: "Amlodipine",
-    generic: "Tablets",
-    dose: "5mg",
-    form: "Tablets",
-    kind: "tablet",
-    category: "Cardiovascular",
-    price: 19.99,
-    stock: 78,
-    tone: "pink",
-  },
-  {
-    id: "cetirizine-10",
-    name: "Cetirizine 10mg",
-    shortName: "Cetirizine",
-    generic: "Tablets",
-    dose: "10mg",
-    form: "Tablets",
-    kind: "tablet",
-    category: "Antihistamines",
-    price: 7.99,
-    stock: 210,
-    tone: "amber",
-  },
-  {
-    id: "salbutamol-inhaler",
-    name: "Salbutamol Inhaler",
-    shortName: "Salbutamol",
-    generic: "Inhaler",
-    dose: "100mcg",
-    form: "Inhaler",
-    kind: "inhaler",
-    category: "Respiratory",
-    price: 38.99,
-    stock: 34,
-    tone: "cyan",
-  },
-  {
-    id: "vitamin-d3-1000",
-    name: "Vitamin D3 1000IU",
-    shortName: "Vitamin D3",
-    generic: "Softgels",
-    dose: "1000IU",
-    form: "Softgels",
-    kind: "softgel",
-    category: "Vitamins",
-    price: 9.99,
-    stock: 167,
-    tone: "orange",
-  },
-  {
-    id: "ibuprofen-400",
-    name: "Ibuprofen 400mg",
-    shortName: "Ibuprofen",
-    generic: "Tablets",
-    dose: "400mg",
-    form: "Tablets",
-    kind: "tablet",
-    category: "Analgesics",
-    price: 6.99,
-    stock: 67,
-    tone: "orange",
-  },
-  {
-    id: "losartan-50",
-    name: "Losartan 50mg",
-    shortName: "Losartan",
-    generic: "Tablets",
-    dose: "50mg",
-    form: "Tablets",
-    kind: "tablet",
-    category: "Cardiovascular",
-    price: 17.5,
-    stock: 8,
-    tone: "violet",
-  },
-  {
-    id: "pantoprazole-40",
-    name: "Pantoprazole 40mg",
-    shortName: "Pantoprazole",
-    generic: "Capsules",
-    dose: "40mg",
-    form: "Capsules",
-    kind: "capsule",
-    category: "Gastrointestinal",
-    price: 20.99,
-    stock: 92,
-    tone: "green",
-  },
-  {
-    id: "vitamin-c-1000",
-    name: "Vitamin C 1000mg",
-    shortName: "Vitamin C",
-    generic: "Tablets",
-    dose: "1000mg",
-    form: "Tablets",
-    kind: "tablet",
-    category: "Vitamins",
-    price: 8.99,
-    stock: 280,
-    tone: "orange",
-  },
-  {
-    id: "azithromycin-250",
-    name: "Azithromycin 250mg",
-    shortName: "Azithromycin",
-    generic: "Tablets",
-    dose: "250mg",
-    form: "Tablets",
-    kind: "tablet",
-    category: "Antibiotics",
-    price: 11.99,
-    stock: 3,
-    tone: "green",
-  },
-  {
-    id: "montelukast-10",
-    name: "Montelukast 10mg",
-    shortName: "Montelukast",
-    generic: "Tablets",
-    dose: "10mg",
-    form: "Tablets",
-    kind: "tablet",
-    category: "Respiratory",
-    price: 21.5,
-    stock: 55,
-    tone: "cyan",
-  },
-  {
-    id: "atorvastatin-20",
-    name: "Atorvastatin 20mg",
-    shortName: "Atorvastatin",
-    generic: "Tablets",
-    dose: "20mg",
-    form: "Tablets",
-    kind: "tablet",
-    category: "Cardiovascular",
-    price: 23.99,
-    stock: 95,
-    tone: "pink",
-  },
-  {
-    id: "loratadine-10",
-    name: "Loratadine 10mg",
-    shortName: "Loratadine",
-    generic: "Tablets",
-    dose: "10mg",
-    form: "Tablets",
-    kind: "tablet",
-    category: "Antihistamines",
-    price: 8.5,
-    stock: 135,
-    tone: "violet",
-  },
-];
-
-const categories = [
-  "All",
-  ...Array.from(new Set(products.map((product) => product.category))),
-];
-
-const customers = [
-  "Walking Customer",
-  "John Smith",
-  "Emily Davis",
-  "Robert Wilson",
-  "Maria Garcia",
-  "David Brown",
-];
-
+/**
+ * One line of the cart.
+ *
+ * The **batch** is part of the line because FEFO may split a quantity
+ * across two batches: the server says which batch to use, and the till
+ * shows it. `quantity` is a string because a quantity is a
+ * `NUMERIC(14,3)` — `20.500` is twenty and a half.
+ */
 type CartLine = {
-  id: string;
-  qty: number;
+  medicine_id: string;
+  batch_id: string | null;
+  unit_id: string;
+  quantity: string;
+  /** The cashier's line discount, as a percentage number. */
+  discount_percent: string;
 };
 
-const TAX_RATE = 0.1;
+/** The identity of a line in the cart. */
+function lineKey(line: CartLine): string {
+  return `${line.medicine_id}:${line.batch_id ?? "-"}`;
+}
+
+/** One quantity up or down, keeping the string scale. */
+function stepQuantity(quantity: string, delta: number): string {
+  const value = Number(quantity) + delta;
+  if (value <= 0) return "0.000";
+  return value.toFixed(3);
+}
+
+// --- the catalogue tile --------------------------------------------------------
+
+/**
+ * The medicine's form, mapped to the artwork's vocabulary.
+ *
+ * The API's `form.code` is the catalogue's own code; the artwork knows
+ * a handful of shapes. An unknown form gets a neutral shape rather than
+ * a wrong one.
+ */
+function artFor(medicine: Medicine): {
+  kind: MedicineForm;
+  tone: MedicineTone;
+} {
+  const code = (medicine.form?.code ?? "").toLowerCase();
+
+  const kind: MedicineForm = code.includes("capsul")
+    ? "capsule"
+    : code.includes("tablet")
+      ? "tablet"
+      : code.includes("inhal")
+        ? "inhaler"
+        : code.includes("softgel")
+          ? "softgel"
+          : "tablet";
+
+  const tones: MedicineTone[] = [
+    "blue",
+    "rose",
+    "green",
+    "orange",
+    "pink",
+    "amber",
+    "cyan",
+    "violet",
+  ];
+  const seed = medicine.name.charCodeAt(0) + medicine.name.length;
+
+  return { kind, tone: tones[seed % tones.length] };
+}
+
+/** The dose line under the name. */
+function doseFor(medicine: Medicine): string {
+  if (medicine.strength) return medicine.strength;
+  return medicine.generic_name ?? medicine.form?.name ?? "";
+}
+
+// --- the page ------------------------------------------------------------------
 
 export default function PointOfSalePage() {
+  const { t } = useMessages();
+
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("All");
-  const [customer, setCustomer] = useState(customers[0]);
+  const [customerId, setCustomerId] = useState<string>("");
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [validated, setValidated] = useState<SaleValidateResponse | null>(null);
+  const [tenderAmount, setTenderAmount] = useState<string>("");
+  /** The barcode the scanner read, and whether it resolved. */
+  const [barcodeError, setBarcodeError] = useState<string | null>(null);
+  const [posting, setPosting] = useState(false);
+  const [sale, setSale] = useState<{ sale_number: string; grand_total: string } | null>(
+    null,
+  );
+  const [saleError, setSaleError] = useState<ApiError | null>(null);
 
-  const filtered = useMemo(() => {
-    const term = query.trim().toLowerCase();
+  // The catalogue. The search is **debounced** — a cashier types fast,
+  // and one request per keystroke floods the server for no benefit.
+  const [searchTerm, setSearchTerm] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearchTerm(query.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
-    return products.filter((product) => {
-      const matchesQuery =
-        term.length === 0 ||
-        product.name.toLowerCase().includes(term) ||
-        product.generic.toLowerCase().includes(term) ||
-        product.category.toLowerCase().includes(term);
-
-      const matchesCategory =
-        category === "All" || product.category === category;
-
-      return matchesQuery && matchesCategory;
-    });
-  }, [query, category]);
-
-  const cartItems = useMemo(
+  const medicines = useResource<Medicine[]>(
     () =>
-      cart.flatMap((line) => {
-        const product = products.find((item) => item.id === line.id);
-        return product ? [{ product, qty: line.qty }] : [];
+      listMedicines({
+        search: searchTerm || undefined,
+        is_active: true,
+        page_size: 60,
       }),
-    [cart]
+    [searchTerm],
   );
 
-  const itemCount = cart.reduce((total, line) => total + line.qty, 0);
-  const subtotal = cartItems.reduce(
-    (total, item) => total + item.product.price * item.qty,
-    0
+  const customers = useResource<Customer[]>(
+    () => listCustomers({ is_active: true, page_size: 100 }),
+    [],
   );
-  const tax = subtotal * TAX_RATE;
-  const total = subtotal + tax;
 
-  function addToCart(product: PosProduct) {
-    if (product.stock <= 0) return;
+  const paymentMethods = useResource<PaymentMethod[]>(
+    () => listPaymentMethods(),
+    [],
+  );
+
+  const units = useResource(
+    () => listUnits(),
+    [],
+  );
+
+  // The sale unit of a medicine: the unit it is sold in.
+  const saleUnitFor = useCallback(
+    (medicine: Medicine): string => {
+      if (medicine.sale_unit?.id) return medicine.sale_unit.id;
+      if (medicine.base_unit?.id) return medicine.base_unit.id;
+      return units.data?.[0]?.id ?? "";
+    },
+    [units.data],
+  );
+
+  /**
+   * The dry run.
+   *
+   * Every cart change re-prices the cart on the server. The response
+   * carries the authoritative totals **and** the per-line problems, so
+   * the till can show all of them at once.
+   */
+  const validateRef = useRef(0);
+
+  useEffect(() => {
+    // The empty cart is not priced — there is nothing to price, and
+    // asking the server about it would be noise.
+    if (cart.length === 0) return;
+
+    let cancelled = false;
+    const ticket = ++validateRef.current;
+
+    // The request is started here and **settled in its callback**, so
+    // the effect subscribes to the answer rather than setting state in
+    // its own body.
+    void validateSale({
+      customer_id: customerId || null,
+      items: cart.map((line) => ({
+        medicine_id: line.medicine_id,
+        batch_id: line.batch_id,
+        quantity: line.quantity,
+        unit_id: line.unit_id,
+        discount_percent: line.discount_percent,
+      })),
+    }).then(
+      (response) => {
+        if (cancelled) return;
+        // A response for a cart that has since changed is stale. It is
+        // discarded rather than rendered — showing old totals against a
+        // new cart is how a cashier takes the wrong money.
+        if (ticket !== validateRef.current) return;
+        setValidated(response.data);
+      },
+      () => {
+        if (cancelled) return;
+        if (ticket !== validateRef.current) return;
+        setValidated(null);
+      },
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cart, customerId]);
+
+  /**
+   * The totals are the server's.
+   *
+   * An empty cart has no totals, and a cart that has never been priced
+   * has none either — the till shows zero, not a locally computed
+   * guess.
+   */
+  const totals = cart.length === 0 ? null : (validated?.totals ?? null);
+  const grandTotal = totals?.grand_total ?? "0.00";
+  const lineDiscountTotal = totals?.line_discount_total ?? "0.00";
+  const taxTotal = totals?.tax_total ?? "0.00";
+
+  const customer = useMemo(
+    () => customers.data?.find((row) => row.id === customerId) ?? null,
+    [customers.data, customerId],
+  );
+
+  // The first cash tender is the default — a pharmacy sells mostly for
+  // cash, and making the cashier pick before every sale is friction.
+  //
+  // It is **derived**, not stored: until the cashier chooses a tender
+  // the cash one is used, and the choice itself is held separately.
+  const [chosenTenderId, setChosenTenderId] = useState<string>("");
+  const defaultTenderId =
+    paymentMethods.data?.find((row) => row.is_cash)?.id ?? "";
+  const tenderMethodId = chosenTenderId || defaultTenderId;
+
+  const tenderMethod = useMemo(
+    () =>
+      paymentMethods.data?.find((row) => row.id === tenderMethodId) ?? null,
+    [paymentMethods.data, tenderMethodId],
+  );
+
+  const tenderValue = Number(tenderAmount || "0");
+  const changeDue =
+    tenderMethod?.is_cash && tenderValue > Number(grandTotal)
+      ? (tenderValue - Number(grandTotal)).toFixed(2)
+      : "0.00";
+
+  function addToCart(medicine: Medicine) {
+    const unitId = saleUnitFor(medicine);
+    if (!unitId) return;
 
     setCart((current) => {
-      const existing = current.find((line) => line.id === product.id);
+      const existing = current.find(
+        (line) =>
+          line.medicine_id === medicine.id && line.batch_id === null,
+      );
+
       if (existing) {
-        if (existing.qty >= product.stock) return current;
         return current.map((line) =>
-          line.id === product.id ? { ...line, qty: line.qty + 1 } : line
+          line === existing
+            ? { ...line, quantity: stepQuantity(line.quantity, 1) }
+            : line,
         );
       }
-      return [...current, { id: product.id, qty: 1 }];
+
+      return [
+        ...current,
+        {
+          medicine_id: medicine.id,
+          batch_id: null,
+          unit_id: unitId,
+          quantity: "1.000",
+          discount_percent: "0.0000",
+        },
+      ];
     });
   }
 
-  function changeQty(id: string, delta: number) {
+  /**
+   * The scanner's path.
+   *
+   * A barcode scanner types the code into the search field and presses
+   * Enter. The till then asks the server what that code is — the old
+   * page filtered a hardcoded array, so a scanned pack found nothing.
+   * The medicine goes into the cart and the field is cleared, ready
+   * for the next scan.
+   */
+  async function scan(code: string) {
+    const barcode = code.trim();
+    if (!barcode) return;
+
+    setBarcodeError(null);
+
+    try {
+      const found = await lookupBarcode(barcode);
+
+      // The barcode resolved. Now find the medicine in the catalogue so
+      // the cart line carries its sale unit.
+      const catalogue = await listMedicines({
+        search: found.medicine_code,
+        is_active: true,
+        page_size: 20,
+      });
+      const medicine = catalogue.find((row) => row.id === found.medicine_id);
+
+      if (!medicine) {
+        setBarcodeError(t("pos.barcodeNotFound"));
+        return;
+      }
+
+      addToCart(medicine);
+      setQuery("");
+    } catch {
+      setBarcodeError(t("pos.barcodeNotFound"));
+    }
+  }
+
+  function changeQuantity(key: string, delta: number) {
     setCart((current) =>
       current.flatMap((line) => {
-        if (line.id !== id) return [line];
+        if (lineKey(line) !== key) return [line];
 
-        const product = products.find((item) => item.id === id);
-        const nextQty = Math.min(
-          line.qty + delta,
-          product?.stock ?? line.qty + delta
-        );
-
-        return nextQty <= 0 ? [] : [{ ...line, qty: nextQty }];
-      })
+        const next = stepQuantity(line.quantity, delta);
+        return next === "0.000" ? [] : [{ ...line, quantity: next }];
+      }),
     );
   }
 
+  /** The server's answer for one line, if it has one. */
+  function lineFor(index: number): ValidatedLine | null {
+    if (cart.length === 0) return null;
+    return validated?.items[index] ?? null;
+  }
+
+  /** The problems the server found on one line. */
+  function problemsFor(index: number): string[] {
+    const line = lineFor(index);
+    if (!line) return [];
+    return line.problems.map(
+      (problem) => t(`pos.problems.${problem.code}`) || problem.code,
+    );
+  }
+
+  async function postSale() {
+    if (cart.length === 0) return;
+
+    setPosting(true);
+    setSaleError(null);
+
+    try {
+      const method = tenderMethod;
+      const amount = method?.is_cash ? tenderAmount || grandTotal : grandTotal;
+
+      const { createSale } = await import("@/lib/api/sales");
+
+      const response = await createSale({
+        customer_id: customerId || null,
+        items: cart.map((line) => ({
+          medicine_id: line.medicine_id,
+          batch_id: line.batch_id,
+          quantity: line.quantity,
+          unit_id: line.unit_id,
+          discount_percent: line.discount_percent,
+        })),
+        payments: method
+          ? [
+              {
+                payment_method_id: method.id,
+                amount,
+                reference_number: null,
+              },
+            ]
+          : [],
+        tender_amount: method?.is_cash ? tenderAmount || null : null,
+      });
+
+      setSale({
+        sale_number: response.data.sale_number,
+        grand_total: response.data.grand_total,
+      });
+      setCart([]);
+      setValidated(null);
+      setTenderAmount("");
+    } catch (caught) {
+      setSaleError(
+        caught instanceof ApiError
+          ? caught
+          : new ApiError(0, "unknown", t("pos.saleFailed")),
+      );
+    } finally {
+      setPosting(false);
+    }
+  }
+
+  const catalogue = medicines.data ?? [];
+
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
       <div className="min-w-0 space-y-4">
         <Toolbar className="p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
             <div className="min-w-0 flex-1">
               <SearchField
-                placeholder="Search medicines or scan a barcode…"
+                placeholder={t("pos.searchPlaceholder")}
                 value={query}
                 onChange={setQuery}
+                onKeyDown={(event) => {
+                  // Enter in the search field is the scanner's signal:
+                  // the code in the field is a barcode, not a word.
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  void scan(query);
+                }}
+                ariaLabel={t("common.search")}
               />
               <p className="mt-1.5 pl-1 text-[11px] text-faint">
-                A USB barcode scanner sends the code straight into this field.
+                {t("pos.scannerHint")}
               </p>
+              {barcodeError ? (
+                <p className="mt-1.5 pl-1 text-[11px] text-negative" role="alert">
+                  {barcodeError}
+                </p>
+              ) : null}
             </div>
-          </div>
-
-          <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line-soft pt-3">
-            {categories.map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setCategory(item)}
-                className={cn(
-                  "h-8 shrink-0 rounded-sm border px-3 text-[12px] font-medium transition-colors",
-                  category === item
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-transparent text-subtle hover:bg-surface-hover hover:text-foreground"
-                )}
-              >
-                {item}
-              </button>
-            ))}
           </div>
         </Toolbar>
 
-        {filtered.length === 0 ? (
+        {medicines.loading && catalogue.length === 0 ? (
           <div className="rounded-lg border border-line bg-panel px-5 py-16 text-center text-[13px] text-faint">
-            No products match your search.
+            {t("common.loading")}
+          </div>
+        ) : medicines.error && catalogue.length === 0 ? (
+          <div className="rounded-lg border border-negative/25 bg-negative/[0.04] px-5 py-16 text-center text-[13px] text-body">
+            {t("common.loadingError")}
+          </div>
+        ) : catalogue.length === 0 ? (
+          <div className="rounded-lg border border-line bg-panel px-5 py-16 text-center text-[13px] text-faint">
+            {t("pos.noProducts")}
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 2xl:grid-cols-4">
-            {filtered.map((product) => {
-              const low = product.stock <= 10;
+            {catalogue.map((medicine) => {
+              const art = artFor(medicine);
+              const available = Number(medicine.total_available ?? "0");
+              const low = available > 0 && available <= 10;
+              const out = available <= 0;
 
               return (
                 <button
-                  key={product.id}
+                  key={medicine.id}
                   type="button"
-                  onClick={() => addToCart(product)}
-                  className="group flex flex-col overflow-hidden rounded-lg border border-line bg-panel text-left transition-[border-color,background-color] duration-200 hover:border-line-strong hover:bg-panel-raised focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+                  onClick={() => addToCart(medicine)}
+                  disabled={out}
+                  className="group flex flex-col overflow-hidden rounded-lg border border-line bg-panel text-left transition-[border-color,background-color] duration-200 hover:border-line-strong hover:bg-panel-raised focus-visible:ring-2 focus-visible:ring-ring/40 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <div className="relative h-[168px] w-full">
-                    {low ? (
+                    {out ? (
+                      <span className="absolute top-2.5 left-2.5 z-10 inline-flex h-[20px] items-center rounded-sm border border-negative/40 bg-negative/15 px-2 text-[10.5px] font-semibold text-negative">
+                        {t("pos.outOfStock")}
+                      </span>
+                    ) : low ? (
                       <span className="absolute top-2.5 left-2.5 z-10 inline-flex h-[20px] items-center rounded-sm border border-warning/40 bg-warning/15 px-2 text-[10.5px] font-semibold text-warning">
-                        Low
+                        {t("pos.lowStock")}
                       </span>
                     ) : null}
                     <MedicineArt
-                      tone={product.tone}
-                      dose={product.dose}
-                      name={product.shortName}
-                      form={product.form}
-                      kind={product.kind}
+                      tone={art.tone}
+                      dose={doseFor(medicine)}
+                      name={medicine.generic_name ?? medicine.name}
+                      form={medicine.form?.name ?? ""}
+                      kind={art.kind}
                     />
                   </div>
 
                   <div className="flex flex-1 flex-col p-3.5">
                     <h2 className="truncate text-[12.5px] font-semibold tracking-tight text-strong">
-                      {product.name}
+                      {medicine.name}
                     </h2>
                     <p className="mt-0.5 truncate text-[10.5px] text-faint">
-                      {product.generic} · {product.category}
+                      {medicine.generic_name ?? medicine.category?.name ?? ""}
                     </p>
                     <div className="mt-auto flex items-end justify-between gap-2 pt-3">
                       <span className="text-[15px] leading-none font-semibold text-brand-strong tabular-nums">
-                        {formatCurrency(product.price)}
+                        {formatCurrency(medicine.default_selling_price)}
                       </span>
                       <span
                         className={cn(
                           "text-[10px] whitespace-nowrap",
-                          low ? "text-warning" : "text-faint"
+                          out ? "text-negative" : low ? "text-warning" : "text-faint"
                         )}
                       >
-                        {product.stock} left
+                        {t("pos.stockLeft", { count: formatQuantity(medicine.total_available ?? "0") })}
                       </span>
                     </div>
                   </div>
@@ -441,96 +565,127 @@ export default function PointOfSalePage() {
           </span>
           <div className="min-w-0">
             <h2 className="text-[13.5px] font-semibold tracking-tight text-[#f3f7ec]">
-              Current order
+              {t("pos.currentOrder")}
             </h2>
             <p className="text-[10.5px] text-[#a9bca6]" aria-live="polite">
-              {itemCount} {itemCount === 1 ? "item" : "items"} in {cart.length}{" "}
-              {cart.length === 1 ? "line" : "lines"}
+              {t("pos.cartSummary", {
+                items: cart.length,
+                lines: cart.length,
+              })}
             </p>
           </div>
         </div>
 
         <div className="border-b border-white/10 px-4 py-3">
           <label className="relative block">
-            <span className="sr-only">Select customer</span>
+            <span className="sr-only">{t("pos.selectCustomer")}</span>
             <UserRound
               className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[#a9bca6]"
               strokeWidth={1.9}
             />
             <select
-              value={customer}
-              onChange={(event) => setCustomer(event.target.value)}
+              value={customerId}
+              onChange={(event) => setCustomerId(event.target.value)}
+              aria-label={t("pos.selectCustomer")}
               className="h-10 w-full appearance-none rounded-md border border-white/15 bg-white/5 pr-8 pl-9 text-[12.5px] text-[#eef3e6] transition-colors hover:border-white/30 focus:border-signal/60 focus:ring-2 focus:ring-signal/15 focus:outline-none"
             >
-              {customers.map((name) => (
-                <option key={name} value={name} className="text-foreground">
-                  {name}
-                </option>
-              ))}
+              <option value="" className="text-foreground">
+                {t("pos.walkingCustomer")}
+              </option>
+            {customers.data?.map((row) => (
+              <option key={row.id} value={row.id} className="text-foreground">
+                {row.name}
+              </option>
+            ))}
             </select>
             <ChevronDown
               className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-[#a9bca6]"
               strokeWidth={2}
             />
           </label>
+
+          {customer ? (
+            <p className="mt-1.5 px-1 text-[10.5px] text-[#a9bca6]">
+              {customer.customer_code}
+            </p>
+          ) : null}
         </div>
 
         <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4">
-          {cartItems.length === 0 ? (
+          {cart.length === 0 ? (
             <div className="flex h-full min-h-[220px] flex-col items-center justify-center px-4 text-center">
               <span className="grid size-11 place-items-center rounded-md bg-white/[0.06] text-[#a9bca6]">
                 <ShoppingCart className="size-6" strokeWidth={1.6} />
               </span>
               <p className="mt-4 text-[13px] font-medium text-[#e7ece4]">
-                No items yet
+                {t("pos.emptyCart")}
               </p>
               <p className="mt-1 max-w-[190px] text-[11.5px] leading-relaxed text-[#a9bca6]">
-                Add a medicine from the shelf to start an order.
+                {t("pos.emptyCartHint")}
               </p>
             </div>
           ) : (
             <ul>
-              {cartItems.map(({ product, qty }) => (
-                <li
-                  key={product.id}
-                  className="flex items-center gap-2.5 border-b border-white/10 py-2.5 last:border-b-0"
-                >
-                  <IconTile icon={Pill} tone={product.tone} size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12px] font-medium text-[#f3f7ec]">
-                      {product.name}
-                    </p>
-                    <p className="text-[10.5px] text-[#a9bca6] tabular-nums">
-                      {formatCurrency(product.price)} each
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center rounded-md border border-white/15 bg-white/5">
-                    <button
-                      type="button"
-                      onClick={() => changeQty(product.id, -1)}
-                      className="grid size-7 place-items-center rounded-l-sm text-[#c6d4c3] transition-colors hover:bg-white/10 hover:text-white"
-                      aria-label={`Decrease ${product.name} quantity`}
-                    >
-                      <Minus className="size-3" strokeWidth={2.2} />
-                    </button>
-                    <span className="w-5 text-center text-[11px] font-medium text-[#eef3e6] tabular-nums">
-                      {qty}
+              {cart.map((line, index) => {
+                const priced = lineFor(index);
+                const key = lineKey(line);
+                const medicine = catalogue.find(
+                  (row) => row.id === line.medicine_id,
+                );
+                const problems = problemsFor(index);
+
+                return (
+                  <li
+                    key={key}
+                    className="flex items-center gap-2.5 border-b border-white/10 py-2.5 last:border-b-0"
+                  >
+                    <IconTile icon={Pill} tone={artFor(medicine ?? fallbackMedicine).tone} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[12px] font-medium text-[#f3f7ec]">
+                        {medicine?.name ?? priced?.medicine_id ?? ""}
+                      </p>
+                      <p className="text-[10.5px] text-[#a9bca6] tabular-nums">
+                        {priced
+                          ? t("pos.each", { price: formatCurrency(priced.unit_price) })
+                          : ""}
+                      </p>
+                      {problems.length > 0 ? (
+                        <p className="mt-1 text-[10.5px] text-[#ffb4a8]">
+                          {problems.join(" · ")}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="flex shrink-0 items-center rounded-md border border-white/15 bg-white/5">
+                      <button
+                        type="button"
+                        onClick={() => changeQuantity(key, -1)}
+                        className="grid size-7 place-items-center rounded-l-sm text-[#c6d4c3] transition-colors hover:bg-white/10 hover:text-white"
+                        aria-label={t("pos.decreaseQuantity", {
+                          name: medicine?.name ?? "",
+                        })}
+                      >
+                        <Minus className="size-3" strokeWidth={2.2} />
+                      </button>
+                      <span className="w-11 text-center text-[11px] font-medium text-[#eef3e6] tabular-nums">
+                        {formatQuantity(line.quantity)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => changeQuantity(key, 1)}
+                        className="grid size-7 place-items-center rounded-r-sm text-[#c6d4c3] transition-colors hover:bg-white/10 hover:text-white"
+                        aria-label={t("pos.increaseQuantity", {
+                          name: medicine?.name ?? "",
+                        })}
+                      >
+                        <Plus className="size-3" strokeWidth={2.2} />
+                      </button>
+                    </div>
+                    <span className="w-[64px] shrink-0 text-right text-[11.5px] font-semibold text-[#f3f7ec] tabular-nums">
+                      {priced ? formatCurrency(priced.line_total) : "—"}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => changeQty(product.id, 1)}
-                      disabled={qty >= product.stock}
-                      className="grid size-7 place-items-center rounded-r-sm text-[#c6d4c3] transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-                      aria-label={`Increase ${product.name} quantity`}
-                    >
-                      <Plus className="size-3" strokeWidth={2.2} />
-                    </button>
-                  </div>
-                  <span className="w-[52px] shrink-0 text-right text-[11.5px] font-semibold text-[#f3f7ec] tabular-nums">
-                    {formatCurrency(product.price * qty)}
-                  </span>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
@@ -538,51 +693,184 @@ export default function PointOfSalePage() {
         <div className="mt-auto border-t border-white/10 p-4">
           <dl className="space-y-1.5">
             <div className="flex items-center justify-between text-[12px]">
-              <dt className="text-[#a9bca6]">Subtotal</dt>
+              <dt className="text-[#a9bca6]">{t("common.subtotal")}</dt>
               <dd className="font-medium text-[#e7ece4] tabular-nums">
-                {formatCurrency(subtotal)}
+                {formatCurrency(totals?.subtotal ?? "0.00")}
               </dd>
             </div>
+
+            {/* The group discount is **shown**, because it is the visible
+                proof that the customer was resolved and the server
+                applied their group's rate. */}
+            {Number(lineDiscountTotal) > 0 ? (
+              <div className="flex items-center justify-between text-[12px]">
+                <dt className="text-[#a9bca6]">{t("pos.groupDiscount")}</dt>
+                <dd className="font-medium text-[#9fd8b4] tabular-nums">
+                  −{formatCurrency(lineDiscountTotal)}
+                </dd>
+              </div>
+            ) : null}
+
             <div className="flex items-center justify-between text-[12px]">
-              <dt className="text-[#a9bca6]">Tax (10%)</dt>
+              <dt className="text-[#a9bca6]">{t("pos.taxLine")}</dt>
               <dd className="font-medium text-[#e7ece4] tabular-nums">
-                {formatCurrency(tax)}
+                {formatCurrency(taxTotal)}
               </dd>
             </div>
+
             <div className="mt-2.5 flex items-center justify-between border-t border-white/10 pt-2.5">
               <dt className="text-[14.5px] font-semibold text-[#f3f7ec]">
-                Total
+                {t("common.total")}
               </dt>
               <dd className="text-[18px] leading-none font-semibold text-signal tabular-nums">
-                {formatCurrency(total)}
+                {formatCurrency(grandTotal)}
               </dd>
             </div>
           </dl>
 
-          <div className="mt-3.5 grid grid-cols-2 gap-2">
+          {/* The tender. The old page had two buttons that both cleared
+              the cart; this one takes the money. */}
+          <div className="mt-3.5 space-y-2">
+            <label className="relative block">
+              <span className="sr-only">{t("pos.tender")}</span>
+              <select
+                value={tenderMethodId}
+                onChange={(event) => setChosenTenderId(event.target.value)}
+                aria-label={t("pos.tender")}
+                className="h-9 w-full appearance-none rounded-md border border-white/15 bg-white/5 pr-8 pl-3 text-[12px] text-[#eef3e6] transition-colors hover:border-white/30 focus:border-signal/60 focus:outline-none"
+              >
+                {paymentMethods.data?.map((method) => (
+                  <option key={method.id} value={method.id} className="text-foreground">
+                    {method.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-[#a9bca6]"
+                strokeWidth={2}
+              />
+            </label>
+
+            {tenderMethod?.is_cash ? (
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={tenderAmount}
+                  onChange={(event) => setTenderAmount(event.target.value)}
+                  placeholder={t("pos.cashTendered")}
+                  aria-label={t("pos.cashTendered")}
+                  className="h-9 min-w-0 flex-1 rounded-md border border-white/15 bg-white/5 px-3 text-[12px] text-[#eef3e6] placeholder:text-[#7e9079] focus:border-signal/60 focus:outline-none"
+                />
+                {Number(changeDue) > 0 ? (
+                  <span className="shrink-0 text-[11px] text-[#9fd8b4] tabular-nums">
+                    {t("pos.changeDue")} {formatCurrency(changeDue)}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
+          {saleError ? (
+            <p className="mt-2.5 text-[11.5px] text-[#ffb4a8]" role="alert">
+              {t("pos.saleFailed")}
+            </p>
+          ) : null}
+
+          <div className="mt-3 grid grid-cols-2 gap-2">
             <ActionButton
               variant="secondary"
               className="border-white/15 bg-white/5 text-[#eef3e6] hover:border-white/25 hover:bg-white/10 hover:text-white"
               onClick={() => {
-                if (cart.length > 0) setCart([]);
+                setCart([]);
+                setValidated(null);
+                setSaleError(null);
               }}
+              disabled={cart.length === 0 || posting}
             >
               <ReceiptText className="size-4" strokeWidth={1.9} />
-              Receipt
+              {t("pos.newSale")}
             </ActionButton>
             <ActionButton
               variant="primary"
               className="border-signal bg-signal text-[#173b2a] hover:bg-signal/90"
-              onClick={() => {
-                if (cart.length > 0) setCart([]);
-              }}
+              onClick={() => void postSale()}
+              disabled={cart.length === 0 || posting || !tenderMethod}
             >
               <CreditCard className="size-4" strokeWidth={1.9} />
-              Pay {formatCurrency(total)}
+              {posting ? t("pos.posting") : t("pos.pay", { amount: formatCurrency(grandTotal) })}
             </ActionButton>
           </div>
         </div>
       </aside>
+
+      {sale ? <SaleComplete sale={sale} onClose={() => setSale(null)} /> : null}
+    </div>
+  );
+}
+
+/** A stand-in used to pick the artwork's tone for a line whose medicine
+ * is no longer in the catalogue. */
+const fallbackMedicine: Medicine = {
+  id: "",
+  medicine_code: "",
+  name: "",
+  generic_name: null,
+  strength: null,
+  form: null,
+  brand: null,
+  category: null,
+  base_unit: null,
+  sale_unit: null,
+  pack_size: "1",
+  requires_prescription: false,
+  is_controlled: false,
+  is_narcotic: false,
+  default_selling_price: "0.00",
+  default_mrp: "0.00",
+  reorder_level: "0",
+  is_active: true,
+  total_available: null,
+};
+
+/** The panel shown once the sale is posted. */
+function SaleComplete({
+  sale,
+  onClose,
+}: {
+  sale: { sale_number: string; grand_total: string };
+  onClose: () => void;
+}) {
+  const { t } = useMessages();
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+      <div className="w-full max-w-sm rounded-lg border border-line bg-panel p-5 shadow-xl">
+        <h2 className="font-display text-[19px] font-medium text-foreground">
+          {t("pos.saleComplete")}
+        </h2>
+        <dl className="mt-3 space-y-1.5">
+          <div className="flex items-center justify-between text-[12.5px]">
+            <dt className="text-muted-foreground">{t("pos.receiptNumber")}</dt>
+            <dd className="font-semibold text-strong">{sale.sale_number}</dd>
+          </div>
+          <div className="flex items-center justify-between text-[12.5px]">
+            <dt className="text-muted-foreground">{t("common.grandTotal")}</dt>
+            <dd className="font-semibold text-strong tabular-nums">
+              {formatCurrency(sale.grand_total)}
+            </dd>
+          </div>
+        </dl>
+        <div className="mt-4 flex gap-2">
+          <ActionButton variant="outline" onClick={onClose} className="flex-1">
+            <Printer className="size-4" strokeWidth={1.9} />
+            {t("pos.printReceipt")}
+          </ActionButton>
+          <ActionButton variant="primary" onClick={onClose} className="flex-1">
+            {t("common.confirm")}
+          </ActionButton>
+        </div>
+      </div>
     </div>
   );
 }

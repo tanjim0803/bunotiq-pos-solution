@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +26,14 @@ type SearchFieldProps = {
   placeholder: string;
   value?: string;
   onChange?: (value: string) => void;
+  /**
+   * The field's key presses.
+   *
+   * The till's search field is also the **scanner's** input: a scanner
+   * types a barcode and presses Enter, so the field must be able to
+   * tell the caller that Enter was pressed.
+   */
+  onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
   className?: string;
   ariaLabel?: string;
 };
@@ -34,6 +42,7 @@ export function SearchField({
   placeholder,
   value,
   onChange,
+  onKeyDown,
   className,
   ariaLabel,
 }: SearchFieldProps) {
@@ -48,6 +57,7 @@ export function SearchField({
         type="search"
         value={value}
         onChange={(event) => onChange?.(event.target.value)}
+        onKeyDown={onKeyDown}
         placeholder={placeholder}
         className="h-11 w-full rounded-md border border-line bg-surface-input pr-3 pl-10 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-brand-strong/50 focus:ring-2 focus:ring-brand/12 focus:outline-none"
       />

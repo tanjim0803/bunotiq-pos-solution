@@ -10,6 +10,16 @@ import { getDeviceKey } from "@/lib/db/meta";
 
 export const API_BASE = "/api/v1";
 
+/**
+ * The name of the CSRF cookie the server sets.
+ *
+ * This **must** match `CSRF_COOKIE_NAME` in the backend's config
+ * (`bunotiq_csrf`). Reading the wrong name is not a subtle failure:
+ * every authenticated write is refused with `403 auth.csrf_failed`, and
+ * the symptom reads like a permissions problem rather than a typo.
+ */
+export const CSRF_COOKIE_NAME = "bunotiq_csrf";
+
 /** An error the server returned, in the shape api-contracts §1.7 fixes. */
 export class ApiError extends Error {
   readonly status: number;
@@ -51,7 +61,7 @@ async function baseHeaders(extra?: HeadersInit): Promise<Headers> {
   const headers = new Headers(extra);
 
   // The session cookie. `credentials: "include"` on the request carries it.
-  const csrf = readCookie("csrf_token");
+  const csrf = readCookie(CSRF_COOKIE_NAME);
   if (csrf) headers.set("X-CSRF-Token", csrf);
 
   const deviceKey = await getDeviceKey();
@@ -77,7 +87,9 @@ export function readCookie(name: string): string | null {
 /** One request. */
 export async function request<T>(
   path: string,
-  init: RequestInit & { query?: Record<string, string | number | undefined> } = {},
+  init: RequestInit & {
+    query?: Record<string, string | number | boolean | undefined>;
+  } = {},
 ): Promise<T> {
   const { query, ...rest } = init;
 
@@ -131,7 +143,7 @@ export async function request<T>(
 /** A GET. */
 export function get<T>(
   path: string,
-  query?: Record<string, string | number | undefined>,
+  query?: Record<string, string | number | boolean | undefined>,
 ): Promise<T> {
   return request<T>(path, { method: "GET", query });
 }
@@ -147,4 +159,59 @@ export function post<T>(
     headers: { "Content-Type": "application/json", ...(headers ?? {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+}
+
+/** A PUT. */
+export function put<T>(
+  path: string,
+  body?: unknown,
+  headers?: HeadersInit,
+): Promise<T> {
+  return request<T>(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...(headers ?? {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+/**
+ * A PATCH.
+ *
+ * The body holds **only** the fields that changed. The server treats an
+ * omitted field as "leave it alone", so a PATCH never clears a field by
+ * accident.
+ */
+export function patch<T>(
+  path: string,
+  body?: unknown,
+  headers?: HeadersInit,
+): Promise<T> {
+  return request<T>(path, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...(headers ?? {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+/** A DELETE. */
+export function del<T>(
+  path: string,
+  headers?: HeadersInit,
+): Promise<T> {
+  return request<T>(path, { method: "DELETE", headers });
+}
+
+/**
+ * A multipart upload.
+ *
+ * The `Content-Type` is **not** set: the browser must add it, with the
+ * multipart boundary. Setting it by hand produces a body the server
+ * cannot parse.
+ */
+export function upload<T>(
+  path: string,
+  form: FormData,
+  headers?: HeadersInit,
+): Promise<T> {
+  return request<T>(path, { method: "POST", body: form, headers });
 }

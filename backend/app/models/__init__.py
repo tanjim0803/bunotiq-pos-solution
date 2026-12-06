@@ -34,6 +34,10 @@ from app.models.customer_transactions import CustomerTransaction
 from app.models.customers import Customer
 from app.models.device_data_scopes import DeviceDataScope
 from app.models.devices import Device
+from app.models.dispensing_items import DispensingItem
+from app.models.dispensings import Dispensing
+from app.models.goods_receipt_items import GoodsReceiptItem
+from app.models.goods_receipts import GoodsReceipt
 from app.models.locations import Location
 from app.models.login_attempts import LoginAttempt
 from app.models.manufacturers import Manufacturer
@@ -46,6 +50,15 @@ from app.models.number_sequences import NumberSequence
 from app.models.payment_methods import PaymentMethod
 from app.models.permissions import Permission
 from app.models.pharmacy_profile import PharmacyProfile
+from app.models.prescription_attachments import PrescriptionAttachment
+from app.models.prescription_items import PrescriptionItem
+from app.models.prescriptions import Prescription
+from app.models.purchase_items import PurchaseItem
+from app.models.purchase_order_items import PurchaseOrderItem
+from app.models.purchase_orders import PurchaseOrder
+from app.models.purchase_return_items import PurchaseReturnItem
+from app.models.purchase_returns import PurchaseReturn
+from app.models.purchases import Purchase
 from app.models.role_permissions import RolePermission
 from app.models.roles import Role
 from app.models.sale_items import SaleItem
@@ -61,6 +74,7 @@ from app.models.staff_roles import StaffRole
 from app.models.staff_sessions import StaffSession
 from app.models.stock_levels import StockLevel
 from app.models.stock_movements import StockMovement
+from app.models.suppliers import Supplier
 from app.models.sync_cursors import SyncCursor
 from app.models.sync_operations import SyncOperation
 from app.models.tax_rules import TaxRule
@@ -81,6 +95,10 @@ __all__ = [
     "CustomerTransaction",
     "Device",
     "DeviceDataScope",
+    "Dispensing",
+    "DispensingItem",
+    "GoodsReceipt",
+    "GoodsReceiptItem",
     "Location",
     "LoginAttempt",
     "Manufacturer",
@@ -93,6 +111,15 @@ __all__ = [
     "PaymentMethod",
     "Permission",
     "PharmacyProfile",
+    "Prescription",
+    "PrescriptionAttachment",
+    "PrescriptionItem",
+    "Purchase",
+    "PurchaseItem",
+    "PurchaseOrder",
+    "PurchaseOrderItem",
+    "PurchaseReturn",
+    "PurchaseReturnItem",
     "Role",
     "RolePermission",
     "Sale",
@@ -108,6 +135,7 @@ __all__ = [
     "StaffTwoFactor",
     "StockLevel",
     "StockMovement",
+    "Supplier",
     "SyncCursor",
     "SyncOperation",
     "TaxRule",

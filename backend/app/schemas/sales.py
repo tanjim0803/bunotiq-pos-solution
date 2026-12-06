@@ -78,7 +78,12 @@ class SaleCreateRequest(BaseModel):
     customer_note: str | None = None
     invoice_discount_amount: str = "0.00"
     items: list[SaleItemInput] = Field(..., min_length=1)
-    payments: list[SalePaymentInput] = Field(..., min_length=1)
+    #: The tenders. **A sale at the till must be tendered**, so the router
+    #: refuses an empty list — but the *model* does not, because a sale
+    #: raised by the dispensing path may legitimately be posted unpaid (a
+    #: prescription on account). The rule belongs to the till, not to the
+    #: document.
+    payments: list[SalePaymentInput] = Field(default_factory=list)
     #: The cash the customer handed over. Change is computed server-side.
     tender_amount: str | None = None
 

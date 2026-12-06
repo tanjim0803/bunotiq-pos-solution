@@ -4,6 +4,12 @@
 backend/docker/.env
 backend/docker/backups/
 
+# Uploaded prescription attachments. These are patient files — protected
+# health information — and they are written to the filesystem at runtime
+# (`ATTACHMENT_ROOT`, `./media/attachments` under the backend). They must
+# never be committed: the bytes belong in the store, not in the history.
+backend/media/
+
 # Secrets and local configuration, anywhere in the tree. `.env.example` files
 # are the committed templates and stay tracked.
 .env

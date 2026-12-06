@@ -34,7 +34,14 @@ type ModalProps = {
   /** Optional icon shown before the title (e.g. a pill for dispense). */
   titleIcon?: ReactNode;
   children: ReactNode;
-  onSubmit?: () => void;
+  /**
+   * What the dialog's primary action does.
+   *
+   * Return **`false`** to keep the dialog open. A save that failed
+   * must leave its error visible — closing on failure would show the
+   * user nothing at all.
+   */
+  onSubmit?: () => void | boolean;
   submitLabel?: string;
   /** Optional icon rendered inside the primary action. */
   submitIcon?: ReactNode;
@@ -194,8 +201,10 @@ export function Modal({
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              onSubmit?.();
-              onClose();
+              const result = onSubmit?.();
+              // `false` means the action failed and the dialog must
+              // stay open so its error is visible.
+              if (result !== false) onClose();
             }}
             className="px-5 pt-4 pb-5 sm:px-6"
           >

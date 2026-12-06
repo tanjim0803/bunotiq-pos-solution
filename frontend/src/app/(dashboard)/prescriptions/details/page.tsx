@@ -1,259 +1,400 @@
-import Link from "next/link";
+"use client";
+
+/**
+ * One prescription, in full.
+ *
+ * **The PHI rule (DEC-9) drives what this page renders.** The four
+ * protected fields — `patient_age`, `patient_gender`,
+ * `clinical_notes` and `diagnosed_condition` — are **absent** from the
+ * response when the reader lacks `prescriptions.clinical_notes.view`.
+ * Absent, not null. So the page tests for the **key's presence**:
+ *
+ * ```typescript
+ * const canSeeClinical = "clinical_notes" in prescription;
+ * ```
+ *
+ * When the key is absent, the page renders **nothing** for those
+ * fields — not a dash, not "hidden", not a locked icon. A dash would
+ * tell the reader "there is no note" when the truth is "there is a
+ * note and you may not read it". The page says nothing at all.
+ *
+ * When the key is present, it may still be `null` — the reader may see
+ * the notes and there are none. Both cases render.
+ */
+
+import { Suspense, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
-  CalendarDays,
   CheckCircle2,
   Clock,
   Pill,
   Stethoscope,
   UserRound,
 } from "lucide-react";
-import {
-  StatusBadge,
-  type StatusTone,
-} from "@/components/inventory/status-badge";
+import Link from "next/link";
+import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton } from "@/components/ui/action-button";
+import { StatusBadge, type StatusTone } from "@/components/inventory/status-badge";
 import {
   DetailCard,
   InfoField,
   SummaryRow,
 } from "@/components/prescriptions/detail-card";
-import { PrescriptionActions } from "@/components/prescriptions/prescription-actions";
-import { formatCurrency } from "@/lib/format";
+import { DispensePrescriptionModal } from "@/components/prescriptions/dispense-prescription-modal";
+import { PrintPreviewModal } from "@/components/prescriptions/print-preview-modal";
+import { ResourceState } from "@/components/ui/resource-state";
+import { useMessages } from "@/components/offline/message-provider";
+import { useDetail } from "@/hooks/use-resource";
+import {
+  getPrescription,
+  printPrescription,
+  type PrescriptionDetail,
+  type PrescriptionPrintPayload,
+} from "@/lib/api/prescriptions";
+import { formatDate, formatQuantity } from "@/lib/format";
 
-type MedicineStatus = "Dispensed" | "Pending";
+/** The tone a prescription status wears. */
+function toneForStatus(status: string): StatusTone {
+  switch (status) {
+    case "received":
+      return "info";
+    case "partially_dispensed":
+      return "warning";
+    case "dispensed":
+      return "positive";
+    case "cancelled":
+      return "negative";
+    default:
+      return "neutral";
+  }
+}
 
-type Medicine = {
-  name: string;
-  dosage: string;
-  frequency: string;
-  qty: number;
-  price: number;
-  status: MedicineStatus;
-};
+/** The tone a line's status wears. */
+function toneForLineStatus(status: string): StatusTone {
+  switch (status) {
+    case "dispensed":
+      return "positive";
+    case "partially_dispensed":
+      return "warning";
+    case "cancelled":
+      return "negative";
+    default:
+      return "info";
+  }
+}
 
-const medicines: Medicine[] = [
-  {
-    name: "Amoxicillin 500mg",
-    dosage: "500mg",
-    frequency: "3 times daily",
-    qty: 21,
-    price: 272.79,
-    status: "Dispensed",
-  },
-  {
-    name: "Omeprazole 20mg",
-    dosage: "20mg",
-    frequency: "Once daily (morning)",
-    qty: 14,
-    price: 259.0,
-    status: "Dispensed",
-  },
-  {
-    name: "Paracetamol 500mg",
-    dosage: "500mg",
-    frequency: "As needed",
-    qty: 10,
-    price: 59.9,
-    status: "Pending",
-  },
-];
-
-const statusTones: Record<MedicineStatus, StatusTone> = {
-  Dispensed: "positive",
-  Pending: "warning",
-};
-
-const totalMedicines = medicines.length;
-const dispensedCount = medicines.filter(
-  (item) => item.status === "Dispensed"
-).length;
-const pendingCount = medicines.filter((item) => item.status === "Pending").length;
-const totalAmount = medicines.reduce((sum, item) => sum + item.price, 0);
-const pendingMedicines = medicines
-  .filter((item) => item.status === "Pending")
-  .map((item) => ({ name: item.name, qty: item.qty }));
-
-function MedicineStatusBadge({ status }: { status: MedicineStatus }) {
-  const Icon = status === "Dispensed" ? CheckCircle2 : Clock;
+/**
+ * The page.
+ *
+ * The prescription's id travels in the query string (`?id=…`), so the
+ * body reads it with `useSearchParams`. Next.js cannot prerender a page
+ * that reads the query string without a **suspense boundary** — the
+ * server does not know the query at build time — so the body is
+ * suspended here and the shell renders around it.
+ */
+export default function PrescriptionDetailsPage() {
   return (
-    <StatusBadge tone={statusTones[status]}>
-      <Icon className="size-3" strokeWidth={2.2} />
-      {status}
-    </StatusBadge>
+    <Suspense fallback={<ResourceState loading />}>
+      <PrescriptionDetails />
+    </Suspense>
   );
 }
 
-export default function PrescriptionDetailsPage() {
+/** The page's body — the part that knows which prescription to show. */
+function PrescriptionDetails() {
+  const { t } = useMessages();
+  const params = useSearchParams();
+  const id = params.get("id") ?? "";
+
+  const [dispenseOpen, setDispenseOpen] = useState(false);
+  const [printPayload, setPrintPayload] = useState<PrescriptionPrintPayload | null>(
+    null,
+  );
+  const [printError, setPrintError] = useState<string | null>(null);
+
+  const prescription = useDetail<PrescriptionDetail>(
+    () =>
+      id
+        ? getPrescription(id)
+        : Promise.reject(new Error("no prescription id")),
+    [id],
+  );
+
+  const data = prescription.data;
+
+  /**
+   * Whether the reader may see the clinical fields.
+   *
+   * The key's **presence** is the test — not its value. A `null` means
+   * "permitted, and there is no note"; an absent key means "not
+   * permitted".
+   */
+  const canSeeClinical = useMemo(
+    () => (data ? "clinical_notes" in data : false),
+    [data],
+  );
+
+  const dispensedCount =
+    data?.items.filter((item) => item.status === "dispensed").length ?? 0;
+  const pendingItems =
+    data?.items.filter(
+      (item) => item.status !== "dispensed" && item.status !== "cancelled",
+    ) ?? [];
+
+  async function print() {
+    if (!id) return;
+    try {
+      const result = await printPrescription(id);
+      setPrintPayload(result.data);
+      setPrintError(null);
+    } catch (error) {
+      setPrintError(
+        error instanceof Error ? error.message : t("common.error"),
+      );
+    }
+  }
+
+  if (!id) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("prescriptions.title")}
+          description={t("prescriptions.subtitle")}
+        />
+        <ResourceState empty emptyMessage={t("prescriptions.empty")} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/prescriptions"
-            aria-label="Back to all prescriptions"
-            className="grid size-9 shrink-0 place-items-center rounded-md border border-line bg-panel text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
-          >
-            <ArrowLeft className="size-4" strokeWidth={2} />
-          </Link>
-          <div className="min-w-0">
-            <h1 className="text-[22px] leading-tight font-semibold tracking-tight text-foreground">
-              Prescription RX-2024-001
-            </h1>
-            <p className="mt-0.5 text-[13px] text-muted-foreground">
-              Prescription details and dispensed medicines
-            </p>
-          </div>
-        </div>
+      <PageHeader
+        title={data?.prescription_number ?? t("prescriptions.title")}
+        description={t("prescriptions.subtitle")}
+        actions={
+          <>
+            <Link href="/prescriptions">
+              <ActionButton variant="outline">
+                <ArrowLeft className="size-4" strokeWidth={1.9} />
+                {t("common.back")}
+              </ActionButton>
+            </Link>
+            <ActionButton variant="secondary" onClick={() => void print()}>
+              {t("prescriptions.print")}
+            </ActionButton>
+            <ActionButton
+              variant="primary"
+              disabled={!data || data.status === "dispensed"}
+              onClick={() => setDispenseOpen(true)}
+            >
+              <Pill className="size-4" strokeWidth={2} />
+              {t("prescriptions.dispense")}
+            </ActionButton>
+          </>
+        }
+      />
 
-        <PrescriptionActions
-          rx="RX-2024-001"
-          medicines={pendingMedicines}
-        />
-      </header>
+      {printError ? (
+        <p className="text-[12px] text-negative" role="alert">
+          {printError}
+        </p>
+      ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
-        <div className="space-y-4">
-          <DetailCard icon={UserRound} title="Patient Information">
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
-              <InfoField label="Name" value="John Smith" />
-              <InfoField label="Patient ID" value="CUS-001" />
-              <InfoField label="Phone" value="+1-555-1001" />
-              <InfoField label="Age / Gender" value="45 / Male" />
-            </dl>
-          </DetailCard>
+      <ResourceState
+        loading={prescription.loading}
+        error={prescription.error}
+        empty={!prescription.loading && !prescription.error && !data}
+        hasRows={Boolean(data)}
+        emptyMessage={t("prescriptions.empty")}
+        onRetry={prescription.reload}
+      >
+        {data ? (
+          <>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              <DetailCard
+                title={t("prescriptions.patient")}
+                icon={UserRound}
+                className="lg:col-span-2"
+              >
+                <dl className="grid grid-cols-2 gap-5 sm:grid-cols-3">
+                  <InfoField
+                    label={t("prescriptions.modal.patientName")}
+                    value={data.patient_name}
+                  />
+                  {/* These two render only when the reader may see
+                      them. An absent key means the whole field is
+                      omitted — no dash, no "hidden". */}
+                  {canSeeClinical ? (
+                    <InfoField
+                      label={t("prescriptions.patientAge")}
+                      value={data.patient_age ?? "—"}
+                    />
+                  ) : null}
+                  {canSeeClinical ? (
+                    <InfoField
+                      label={t("prescriptions.patientGender")}
+                      value={data.patient_gender ?? "—"}
+                    />
+                  ) : null}
+                  <InfoField
+                    label={t("prescriptions.patientContact")}
+                    value={data.patient_contact ?? "—"}
+                  />
+                  <InfoField
+                    label={t("prescriptions.issueDate")}
+                    value={formatDate(data.issue_date)}
+                  />
+                  <InfoField
+                    label={t("prescriptions.validUntil")}
+                    value={formatDate(data.valid_until)}
+                  />
+                </dl>
+              </DetailCard>
 
-          <DetailCard icon={Stethoscope} title="Doctor Information">
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
-              <InfoField label="Doctor" value="Dr. Sarah Chen" />
-              <InfoField label="Specialty" value="General Physician" />
-              <InfoField
-                label="Hospital"
-                value="City General Hospital"
-                className="sm:col-span-2"
-              />
-            </dl>
-          </DetailCard>
+              <DetailCard title={t("prescriptions.status")} icon={Stethoscope}>
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge tone={toneForStatus(data.status)}>
+                      {t(`prescriptions.status.${data.status}`) || data.status}
+                    </StatusBadge>
+                    <StatusBadge
+                      tone={
+                        data.priority === "critical"
+                          ? "negative"
+                          : data.priority === "urgent"
+                            ? "warning"
+                            : "neutral"
+                      }
+                    >
+                      {t(`prescriptions.priority.${data.priority}`) ||
+                        data.priority}
+                    </StatusBadge>
+                  </div>
 
-          <DetailCard
-            icon={Pill}
-            title="Prescribed Medicines"
-            contentClassName="p-0"
-          >
-            <div className="scrollbar-thin overflow-x-auto">
-              <table className="w-full min-w-[660px] border-collapse">
-                <thead>
-                  <tr className="border-b border-line bg-surface-soft">
-                    <th
-                      scope="col"
-                      className="px-5 py-3 text-left text-[11.5px] font-medium whitespace-nowrap text-subtle"
-                    >
-                      Medicine
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-5 py-3 text-left text-[11.5px] font-medium whitespace-nowrap text-subtle"
-                    >
-                      Dosage
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-5 py-3 text-left text-[11.5px] font-medium whitespace-nowrap text-subtle"
-                    >
-                      Frequency
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-5 py-3 text-center text-[11.5px] font-medium whitespace-nowrap text-subtle"
-                    >
-                      Qty
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-5 py-3 text-right text-[11.5px] font-medium whitespace-nowrap text-subtle"
-                    >
-                      Price
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-5 py-3 text-center text-[11.5px] font-medium whitespace-nowrap text-subtle"
-                    >
-                      Status
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {medicines.map((medicine) => (
-                    <tr
-                      key={medicine.name}
-                      className="border-b border-line-soft transition-colors last:border-b-0 hover:bg-surface-hover"
-                    >
-                      <td className="px-5 py-3.5 text-[13px] font-semibold whitespace-nowrap text-strong">
-                        {medicine.name}
-                      </td>
-                      <td className="px-5 py-3.5 text-[13px] whitespace-nowrap text-body">
-                        {medicine.dosage}
-                      </td>
-                      <td className="px-5 py-3.5 text-[13px] whitespace-nowrap text-body">
-                        {medicine.frequency}
-                      </td>
-                      <td className="px-5 py-3.5 text-center text-[13px] text-body tabular-nums">
-                        {medicine.qty}
-                      </td>
-                      <td className="px-5 py-3.5 text-right text-[13px] whitespace-nowrap text-strong tabular-nums">
-                        {formatCurrency(medicine.price)}
-                      </td>
-                      <td className="px-5 py-3.5 text-center">
-                        <MedicineStatusBadge status={medicine.status} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                  <dl className="space-y-2.5">
+                    <SummaryRow
+                      label={t("prescriptions.itemCount")}
+                      value={`${dispensedCount} / ${data.item_count}`}
+                    />
+                    {pendingItems.length > 0 ? (
+                      <SummaryRow
+                        label={t("prescriptions.pendingItems")}
+                        value={pendingItems.length}
+                      />
+                    ) : null}
+                    <SummaryRow
+                      label={t("prescriptions.validityDays")}
+                      value={data.validity_days}
+                    />
+                    {data.doctor_name ? (
+                      <SummaryRow
+                        label={t("prescriptions.doctor")}
+                        value={data.doctor_name}
+                      />
+                    ) : null}
+                    {data.hospital_or_clinic ? (
+                      <SummaryRow
+                        label={t("prescriptions.modal.hospital")}
+                        value={data.hospital_or_clinic}
+                      />
+                    ) : null}
+                  </dl>
+                </div>
+              </DetailCard>
             </div>
-          </DetailCard>
-        </div>
 
-        <div className="space-y-4">
-          <DetailCard icon={CalendarDays} title="Dates">
-            <dl className="space-y-3.5">
-              <InfoField label="Issue Date" value="Dec 15, 2024" />
-              <InfoField label="Valid Until" value="Jan 14, 2025" />
-              <InfoField
-                label="Status"
-                value={<StatusBadge tone="positive">Active</StatusBadge>}
-              />
-            </dl>
-          </DetailCard>
+            {/* The clinical notes exist only for a reader who may see
+                them. The card itself is absent otherwise — a card
+                titled "Clinical notes" with an empty body would tell
+                the reader the notes exist. */}
+            {canSeeClinical ? (
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <DetailCard title={t("prescriptions.clinicalNotes")}>
+                  <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-body">
+                    {data.clinical_notes ?? "—"}
+                  </p>
+                </DetailCard>
+                <DetailCard title={t("prescriptions.diagnosedCondition")}>
+                  <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-body">
+                    {data.diagnosed_condition ?? "—"}
+                  </p>
+                </DetailCard>
+              </div>
+            ) : null}
 
-          <DetailCard title="Clinical Notes">
-            <p className="text-[13px] leading-relaxed text-body">
-              Take medicines after food. Avoid dairy products with antibiotics.
-              Follow up in 2 weeks.
-            </p>
-          </DetailCard>
+            <DetailCard title={t("prescriptions.title")} icon={Pill}>
+              <ul className="divide-y divide-line-soft">
+                {data.items.map((item) => {
+                  const dispensed = Number(item.dispensed_quantity);
+                  const ordered = Number(item.quantity);
+                  const complete = dispensed >= ordered;
 
-          <DetailCard title="Summary">
-            <dl className="space-y-3">
-              <SummaryRow label="Total Medicines" value={totalMedicines} />
-              <SummaryRow
-                label="Dispensed"
-                value={dispensedCount}
-                valueTone="positive"
-              />
-              <SummaryRow
-                label="Pending"
-                value={pendingCount}
-                valueTone="warning"
-              />
-              <SummaryRow
-                label="Total Amount"
-                value={formatCurrency(totalAmount)}
-                emphasis
-              />
-            </dl>
-          </DetailCard>
-        </div>
-      </div>
+                  return (
+                    <li
+                      key={item.id}
+                      className="flex flex-wrap items-start justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[13.5px] font-semibold text-strong">
+                          {item.medicine_name}
+                        </p>
+                        <p className="mt-1 text-[12.5px] text-faint">
+                          {[item.dosage, item.frequency, item.duration]
+                            .filter(Boolean)
+                            .join(" · ") || "—"}
+                        </p>
+                        {item.instructions ? (
+                          <p className="mt-1 text-[12.5px] text-muted-foreground">
+                            {item.instructions}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      <div className="flex items-center gap-5">
+                        <div className="text-right">
+                          <p className="text-[11.5px] text-faint">
+                            {t("prescriptions.dispensedQuantity")}
+                          </p>
+                          <p className="text-[13px] font-semibold text-strong tabular-nums">
+                            {formatQuantity(item.dispensed_quantity)}
+                            <span className="text-faint">
+                              {" / "}
+                              {formatQuantity(item.quantity)}
+                            </span>
+                          </p>
+                        </div>
+                        <StatusBadge tone={toneForLineStatus(item.status)}>
+                          {complete ? (
+                            <CheckCircle2 className="size-3" strokeWidth={2.2} />
+                          ) : (
+                            <Clock className="size-3" strokeWidth={2.2} />
+                          )}
+                          {t(`prescriptions.status.${item.status}`) ||
+                            item.status}
+                        </StatusBadge>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </DetailCard>
+
+            <DispensePrescriptionModal
+              open={dispenseOpen}
+              onClose={() => setDispenseOpen(false)}
+              prescription={data}
+              onDispensed={prescription.reload}
+            />
+
+            <PrintPreviewModal
+              open={printPayload !== null}
+              onClose={() => setPrintPayload(null)}
+              payload={printPayload}
+            />
+          </>
+        ) : null}
+      </ResourceState>
     </div>
   );
 }

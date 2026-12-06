@@ -159,11 +159,16 @@ bunotiq-pos-solution/
 
 ~58 tables in 11 groups.
 
-> **The finalised schema is 69 tables.** Eleven tables the features require
+> **The finalised schema is 70 tables.** Twelve tables the features require
 > were added beyond the list below — each is justified in
 > `docs/database-planning.md` §2. The column-level detail is in
 > `docs/data-dictionary.md`; the relationships are drawn in
 > `docs/database-erd.html`.
+>
+> **57 of the 70 are built.** Phases 1–6 are migrated; the 13 remaining
+> tables are the Phase 7 Finance, Notification, quotation and
+> stock-counting tables. The live schema at head `0008` carries
+> **57 tables · 785 columns · 137 foreign keys**.
 
 | Group | Tables |
 |---|---|
@@ -432,10 +437,10 @@ A tampered client price **must not** change the returned total.
 Five roles, from `frontend/src/components/staff/permission-data.ts`:
 `administrator`, `pharmacist`, `cashier`, `inventory-clerk`, `manager`.
 
-**62 permissions in 14 groups** — inventory (9), sales (10), purchases (5),
+**66 permissions in 15 groups** — inventory (9), sales (10), purchases (5),
 customers (5), finance (5), reports (7), settings (5), prescriptions (6),
 dashboard (1), stock (4), devices (2), audit_logs (1), notifications (1),
-help (1).
+help (1), sync (4).
 
 The catalogue is **canonical in Python** — `backend/app/core/permissions.py`
 — and the TypeScript file is **generated** from it by
@@ -1080,12 +1085,62 @@ before proving the critical workflow.
 | **3 — Catalogue & inventory reads** | Categories, brands, units, forms, manufacturers, medicines, barcodes, batches, expiry, stock levels, ledger, seed reference data. | Inventory pages backed by real data |
 | **4 — Online POS slice** | Search and barcode lookup, FEFO batch selection, cart validation, transactional checkout, payments, stock movements, receipt, idempotency and concurrency tests. | Reliable online checkout: scan to receipt |
 | **5 — Offline POS & sync** | PWA shell and service worker, IndexedDB, device policy, catalogue snapshots, outbox, push/pull, conflict and retry UI, provisional receipts. | Tested offline checkout on registered devices |
-| **6 — Customers, purchases, prescriptions** | Customers and groups, customer ledger, suppliers, POs **with lines**, GRNs creating batches, purchase returns, prescription records with a line editor, dispensing linked to sale. | Core workflows beyond POS |
+| **6 — Customers, purchases, prescriptions** | ~~Customers and groups, customer ledger, suppliers, POs **with lines**, GRNs creating batches, purchase returns, prescription records with a line editor, dispensing linked to sale.~~ **Done** — see §13.1. | Core workflows beyond POS — **Done** |
 | **7 — Finance & reporting** | Cash register sessions and close/variance, expenses, other income, balances, all seven reports, verified against manual examples. | Owner-facing financial reporting |
 | **8 — Hardening** | Backup automation and restore drill, device revocation and cache purge, security review, dependency updates, audit-log integrity, performance tests, printer compatibility, upgrade and rollback, installation and staff guides, pilot deployment. | Pilot-ready release |
 
 **Phase 4 is the gate.** No phase completes until its deliverable is proven by
 the tests in §11.
+
+### 13.1 What shipped in Phase 6
+
+Phase 6 is the first phase to add **tables** and the first to rewrite an
+existing screen against the API rather than to add one.
+
+**Schema.** `0008_purchasing_prescriptions` adds **14 tables** — suppliers,
+purchase orders and their lines, purchases and their lines, goods receipts
+and their lines, purchase returns and their lines, prescriptions and their
+lines, dispensings and their lines, and prescription attachments. It also
+closes the **Phase 3 → Phase 6 boundary** by adding the three foreign keys
+`medicine_batches` was missing (`supplier_id`, `purchase_id`,
+`goods_receipt_item_id`), the mutual link
+`goods_receipt_items.manufactured_batch_id`, and `sales.prescription_id`.
+The live schema at head `0008` is **57 tables · 785 columns · 137 foreign
+keys · 66 permissions in 15 groups · 18 number sequences · 6 customer
+groups**.
+
+**The ledgers are append-only.** `customer_transactions` — which had no
+guard at all — now carries the `bunotiq_append_only()` trigger, and so do
+`dispensings` and `dispensing_items`.
+
+**Two bugs in the POS backend are fixed.** The `sale.prescription_required`
+check fired for **every** line whose medicine requires a prescription,
+regardless of an attached prescription, so such a medicine could never be
+sold; it now fires only when the attached prescription does not cover the
+medicine. And the CSRF cookie was read under the wrong name
+(`csrf_token` instead of `bunotiq_csrf`), which rejected **every**
+authenticated write from the frontend with `403 auth.csrf_failed`.
+
+**Dispensing is one transaction.** `POST /prescriptions/{id}/dispensings`
+calls `sale_service.post_sale()` rather than duplicating it, so the sale,
+the sale items, the payments, the stock movements, the stock levels, the
+customer ledger row, the cash movement, the dispensing, the dispensing items
+and the prescription status updates are written together or not at all. A
+partial dispense is first-class, and a line split across two batches
+produces two `sale_items` and two `dispensing_items`.
+
+**PHI is absent, not null (DEC-9).** The four protected fields are missing
+from the response entirely when the reader lacks
+`prescriptions.clinical_notes.view`, so a genuine "no note" and a "note you
+may not read" cannot be confused. The page tests for the **key's presence**.
+
+**Six defects are closed** — #1 through #6, #10, #11, #13, #15 and #16 for
+the customer surfaces. §16 lists each one with its evidence.
+
+**Deferred to Phase 7**, deliberately: settling a purchase balance *after*
+posting (it needs the Finance ledger), quotations, stock adjustments,
+transfers and counts, the cash-register session picker, and the seven
+reports. The Phase 6 scope is the TODO's scope.
 
 ### Frontend integration sequence
 
@@ -1185,25 +1240,26 @@ interface stays.
 ## 16. Known gaps in the current code
 
 Fix in the order listed. Each is a real defect, not a stylistic preference.
+**Fixed** means the gap is closed and the fix is proven by a test.
 
 | # | Gap | Where |
 |---|---|---|
-| 1 | Cart line is `{id, qty}` against an aggregate `stock` — no batch, no expiry, no FEFO | `sales/pos/page.tsx` |
-| 2 | Both footer buttons clear the cart; no payment step | `sales/pos/page.tsx` |
-| 3 | `TAX_RATE = 0.1` hardcoded; Tax Settings page ignored | `sales/pos/page.tsx` |
-| 4 | Search does not match barcode, despite the scanner hint | `sales/pos/page.tsx` |
-| 5 | `generic` means dosage form on POS, INN name on inventory | POS + inventory pages |
-| 6 | Customer-group discount defined but never applied at the till | POS + customers/groups |
-| 7 | Administrator has 24 of 41 permissions; `"All Access"` tag is hardcoded — **fixed in Phase 2**: the Administrator holds all 61, and the tag is computed | `staff/permission-data.ts`, `staff/roles/page.tsx` |
+| 1 | ~~Cart line is `{id, qty}` against an aggregate `stock` — no batch, no expiry, no FEFO~~ — **fixed in Phase 6**: the cart line is `{ medicine_id, batch_id, unit_id, quantity }` and the server picks the batch by FEFO | `sales/pos/page.tsx` |
+| 2 | ~~Both footer buttons clear the cart; no payment step~~ — **fixed in Phase 6**: one "post sale" action takes the tender, posts the sale and renders the receipt | `sales/pos/page.tsx` |
+| 3 | ~~`TAX_RATE = 0.1` hardcoded; Tax Settings page ignored~~ — **fixed in Phase 6**: the constant is deleted and the tax comes from the server's dry run | `sales/pos/page.tsx` |
+| 4 | ~~Search does not match barcode, despite the scanner hint~~ — **fixed in Phase 6**: Enter in the search field resolves the barcode through `GET /barcodes/lookup` | `sales/pos/page.tsx` |
+| 5 | ~~`generic` means dosage form on POS, INN name on inventory~~ — **fixed in Phase 6**: the POS reads `generic_name` for the INN name and `form.name` for the dosage form, separately | `sales/pos/page.tsx` |
+| 6 | ~~Customer-group discount defined but never applied at the till~~ — **fixed in Phase 6**: the till sends the `customer_id`, the server resolves the group and applies the rate, and the group discount is **displayed** | `sales/pos/page.tsx`, `customers/groups` |
+| 7 | Administrator has 24 of 41 permissions; `"All Access"` tag is hardcoded — **fixed in Phase 2**: the Administrator holds all 66, and the tag is computed | `staff/permission-data.ts`, `staff/roles/page.tsx` |
 | 8 | No Prescriptions permission group; clinical notes visible to all — **fixed in Phase 2**: the group exists and `prescriptions.clinical_notes.view` is enforced server-side | `staff/permission-data.ts`, `prescriptions/details` |
 | 9 | `nav-data.ts` has no `permission` field; every item renders for everyone | `components/layout/nav-data.ts` |
-| 10 | `formatCurrency` hardcodes USD | `lib/format.ts` |
-| 11 | No date formatter exists at all | `lib/format.ts` |
+| 10 | ~~`formatCurrency` hardcodes USD~~ — **fixed in Phase 6**: the currency is BDT, with South Asian grouping and Latin digits in both locales | `lib/format.ts` |
+| 11 | ~~No date formatter exists at all~~ — **fixed in Phase 6**: `formatDate` and `formatDateTime` format in `Asia/Dhaka` | `lib/format.ts` |
 | 12 | Reference numbers use 20+ inconsistent schemes; `TXN-` used for two concepts | across pages |
-| 13 | GRN table column `"PO #"` filled with `PUR-` values | `purchases/goods-received` |
+| 13 | ~~GRN table column `"PO #"` filled with `PUR-` values~~ — **fixed in Phase 6**: `grn_number`, `po_number` and `purchase_number` are three columns reading three fields | `purchases/goods-received` |
 | 14 | Adjustments have 4 types; `restock` is missing; `Expiry` has no tile | `inventory/adjustments` |
-| 15 | Sales-return statuses (`Approved`/`Pending`) differ from purchase returns | `sales/returns` |
-| 16 | `"Senior"` vs `"Senior Citizen"` spellings; five language options with no behaviour | `customers`, `reports`, `settings/general` |
+| 15 | ~~Sales-return statuses (`Approved`/`Pending`) differ from purchase returns~~ — **fixed in Phase 6**: both pages speak `pending`, `approved`, `rejected`, `completed`, from one set of message keys | `sales/returns`, `purchases/returns` |
+| 16 | `"Senior"` vs `"Senior Citizen"` spellings; five language options with no behaviour — **fixed in Phase 6 for the customer surfaces**: the group name comes from the API. The `reports/customers` page still shows mock rows and is wired in Phase 7 | `customers`, `customers/groups`; `reports/customers` in Phase 7 |
 | 17 | `RowMenu` renders a button with no menu; `ViewButton` has no handler | `inventory/row-menu.tsx`, `sales/view-button.tsx` |
 | 18 | Barcode SVG is decorative (FNV-1a + LCG bars), not scannable | `inventory/barcode.tsx` |
 | 19 | Catch-all renders "Coming soon" instead of 404 | `(dashboard)/[...slug]/page.tsx` |
@@ -1214,6 +1270,7 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 24 | ~~`AGENTS.md` is empty~~ — **fixed** | repo root |
 | 25 | ~~`backend/app/api/routes.py` was empty~~ — **fixed**; `master_router` now exists, so `app.main` imports and the API boots | `backend/app/api/routes.py` |
 | 26 | ~~Interactive API docs exposed in production~~ — **fixed**; `/docs`, `/redoc` and `/openapi.json` are disabled when `APP_ENV=production` | `backend/app/main.py` |
+| 27 | ~~`stock_movements` is specified append-only but has no trigger~~ — **known gap**: the rows are protected by an application convention, not a guarantee. The trigger belongs in the next migration that touches the table | `alembic/versions/` |
 
 ---
 

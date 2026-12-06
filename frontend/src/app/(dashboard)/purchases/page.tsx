@@ -1,7 +1,22 @@
 "use client";
 
+/**
+ * The purchases page.
+ *
+ * **Two independent axes, shown in two columns (F-45).** A purchase has
+ * a *payment* status and a *goods-receipt* status, and they are not
+ * the same axis: a purchase can be fully paid and half received, or
+ * unpaid and fully received. Collapsing them into one "status" column
+ * — which the old mock did, with one `status` and one `payment` — is
+ * exactly the confusion F-45 exists to prevent. Here they are two
+ * separate columns, each reading its own field.
+ *
+ * **No total is ever computed here.** The server recomputes the totals
+ * at post time from the lines, and a client-sent total is ignored.
+ */
+
 import { useMemo, useState } from "react";
-import { Download } from "lucide-react";
+import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
@@ -9,298 +24,241 @@ import {
   DataTable,
   type TableColumn,
 } from "@/components/inventory/data-table";
-import { StatusBadge, type StatusTone } from "@/components/inventory/status-badge";
-import { RowMenu } from "@/components/inventory/row-menu";
-import { SummaryCard } from "@/components/inventory/summary-card";
-import { Pagination } from "@/components/inventory/pagination";
-import { formatCurrency } from "@/lib/format";
+import { StatusBadge } from "@/components/inventory/status-badge";
+import { CustomerStat } from "@/components/customers/customer-stat";
+import {
+  goodsReceiptStatusTones,
+  paymentStatusTones,
+  purchaseTones,
+} from "@/components/purchases/status-tone";
+import { ResourceState } from "@/components/ui/resource-state";
+import { useMessages } from "@/components/offline/message-provider";
+import { useResource } from "@/hooks/use-resource";
+import { listPurchases, type Purchase } from "@/lib/api/purchasing";
+import { formatCurrency, formatDate } from "@/lib/format";
 
-type PaymentStatus = "Paid" | "Partial" | "Unpaid";
-type ReceiveStatus = "Received" | "Partial" | "Pending";
+export default function PurchasesPage() {
+  const { t } = useMessages();
 
-type Purchase = {
-  reference: string;
-  supplier: string;
-  invoice: string;
-  date: string;
-  items: number;
-  total: number;
-  payment: PaymentStatus;
-  receive: ReceiveStatus;
-};
-
-const purchases: Purchase[] = [
-  {
-    reference: "PUR-2024-001",
-    supplier: "PharmaCorp Distribution",
-    invoice: "INV-PC-2024-001",
-    date: "Dec 15, 2024",
-    items: 12,
-    total: 8500,
-    payment: "Paid",
-    receive: "Received",
-  },
-  {
-    reference: "PUR-2024-002",
-    supplier: "GlobalMed Supply",
-    invoice: "INV-GM-2024-002",
-    date: "Dec 14, 2024",
-    items: 8,
-    total: 5200.5,
-    payment: "Partial",
-    receive: "Partial",
-  },
-  {
-    reference: "PUR-2024-003",
-    supplier: "HealthFirst Pharmacy",
-    invoice: "INV-HF-2024-003",
-    date: "Dec 13, 2024",
-    items: 15,
-    total: 12300,
-    payment: "Unpaid",
-    receive: "Pending",
-  },
-  {
-    reference: "PUR-2024-004",
-    supplier: "MediCare Distributors",
-    invoice: "INV-MC-2024-004",
-    date: "Dec 12, 2024",
-    items: 6,
-    total: 3400,
-    payment: "Unpaid",
-    receive: "Pending",
-  },
-  {
-    reference: "PUR-2024-005",
-    supplier: "PharmaCorp Distribution",
-    invoice: "INV-PC-2024-005",
-    date: "Dec 11, 2024",
-    items: 10,
-    total: 7800,
-    payment: "Paid",
-    receive: "Received",
-  },
-  {
-    reference: "PUR-2024-006",
-    supplier: "GlobalMed Supply",
-    invoice: "INV-GM-2024-006",
-    date: "Dec 10, 2024",
-    items: 5,
-    total: 2500,
-    payment: "Paid",
-    receive: "Received",
-  },
-  {
-    reference: "PUR-2024-007",
-    supplier: "NutriPharm Supplies",
-    invoice: "INV-NP-2024-007",
-    date: "Dec 9, 2024",
-    items: 8,
-    total: 4500,
-    payment: "Partial",
-    receive: "Received",
-  },
-];
-
-const paymentTones: Record<PaymentStatus, StatusTone> = {
-  Paid: "positive",
-  Partial: "warning",
-  Unpaid: "negative",
-};
-
-const receiveTones: Record<ReceiveStatus, StatusTone> = {
-  Received: "positive",
-  Partial: "warning",
-  Pending: "info",
-};
-
-const statusOptions = [
-  { value: "all", label: "All Status" },
-  { value: "Paid", label: "Paid" },
-  { value: "Partial", label: "Partial" },
-  { value: "Unpaid", label: "Unpaid" },
-];
-
-const columns: TableColumn<Purchase>[] = [
-  {
-    header: "Purchase #",
-    cell: (purchase) => (
-      <span className="text-[13px] font-semibold whitespace-nowrap text-strong">
-        {purchase.reference}
-      </span>
-    ),
-  },
-  {
-    header: "Supplier",
-    cell: (purchase) => (
-      <span className="text-[13px] whitespace-nowrap text-body">
-        {purchase.supplier}
-      </span>
-    ),
-  },
-  {
-    header: "Invoice",
-    cell: (purchase) => (
-      <span className="text-[12.5px] whitespace-nowrap text-subtle">
-        {purchase.invoice}
-      </span>
-    ),
-  },
-  {
-    header: "Date",
-    cell: (purchase) => (
-      <span className="text-[12.5px] whitespace-nowrap text-faint">
-        {purchase.date}
-      </span>
-    ),
-  },
-  {
-    header: "Items",
-    align: "center",
-    cell: (purchase) => (
-      <span className="text-[13px] text-body tabular-nums">
-        {purchase.items}
-      </span>
-    ),
-  },
-  {
-    header: "Total",
-    align: "right",
-    cell: (purchase) => (
-      <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
-        {formatCurrency(purchase.total)}
-      </span>
-    ),
-  },
-  {
-    header: "Payment",
-    align: "center",
-    cell: (purchase) => (
-      <StatusBadge tone={paymentTones[purchase.payment]}>
-        {purchase.payment}
-      </StatusBadge>
-    ),
-  },
-  {
-    header: "Receive",
-    align: "center",
-    cell: (purchase) => (
-      <StatusBadge tone={receiveTones[purchase.receive]}>
-        {purchase.receive}
-      </StatusBadge>
-    ),
-  },
-  {
-    header: "Actions",
-    align: "right",
-    cell: (purchase) => <RowMenu label={purchase.reference} />,
-  },
-];
-
-const pageSize = 10;
-
-export default function AllPurchasesPage() {
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("all");
-  const [page, setPage] = useState(1);
+  const [paymentStatus, setPaymentStatus] = useState("all");
+  const [goodsReceiptStatus, setGoodsReceiptStatus] = useState("all");
 
-  const filtered = useMemo(() => {
+  const purchases = useResource<Purchase[]>(
+    () => listPurchases({ page_size: 100 }),
+    [],
+  );
+
+  const all = useMemo(() => purchases.data ?? [], [purchases.data]);
+
+  const rows = useMemo(() => {
     const term = query.trim().toLowerCase();
 
-    return purchases.filter((purchase) => {
-      const matchesQuery =
-        term.length === 0 ||
-        purchase.reference.toLowerCase().includes(term) ||
-        purchase.supplier.toLowerCase().includes(term) ||
-        purchase.invoice.toLowerCase().includes(term);
+    return all.filter((purchase) => {
+      const matchesPayment =
+        paymentStatus === "all" || purchase.payment_status === paymentStatus;
+      const matchesGoods =
+        goodsReceiptStatus === "all" ||
+        purchase.goods_receipt_status === goodsReceiptStatus;
 
-      const matchesStatus = status === "all" || purchase.payment === status;
+      if (!matchesPayment || !matchesGoods) return false;
+      if (!term) return true;
 
-      return matchesQuery && matchesStatus;
+      return (
+        purchase.purchase_number.toLowerCase().includes(term) ||
+        purchase.supplier_name.toLowerCase().includes(term)
+      );
     });
-  }, [query, status]);
+  }, [all, query, paymentStatus, goodsReceiptStatus]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const rows = filtered.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize
+  const totalValue = all.reduce(
+    (sum, purchase) => sum + Number(purchase.total_amount),
+    0,
   );
-  const from = filtered.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
-  const to = Math.min(currentPage * pageSize, filtered.length);
-
-  const totalValue = purchases.reduce((sum, item) => sum + item.total, 0);
-  const paidCount = purchases.filter((item) => item.payment === "Paid").length;
-  const unpaidCount = purchases.filter(
-    (item) => item.payment === "Unpaid"
+  const totalDue = all.reduce(
+    (sum, purchase) => sum + Number(purchase.balance_due),
+    0,
+  );
+  const awaitingGoods = all.filter(
+    (purchase) => purchase.goods_receipt_status !== "received",
   ).length;
+
+  const columns: TableColumn<Purchase>[] = [
+    {
+      header: t("purchases.number"),
+      cell: (purchase) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-strong">
+          {purchase.purchase_number}
+        </span>
+      ),
+    },
+    {
+      header: t("purchases.supplier"),
+      cell: (purchase) => (
+        <span className="text-[13px] whitespace-nowrap text-body">
+          {purchase.supplier_name}
+        </span>
+      ),
+    },
+    {
+      header: t("purchases.purchaseDate"),
+      cell: (purchase) => (
+        <span className="text-[12.5px] whitespace-nowrap text-faint">
+          {formatDate(purchase.purchase_date)}
+        </span>
+      ),
+    },
+    {
+      header: t("purchases.itemCount"),
+      align: "center",
+      cell: (purchase) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
+          {purchase.item_count}
+        </span>
+      ),
+    },
+    {
+      header: t("purchases.total"),
+      align: "right",
+      cell: (purchase) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
+          {formatCurrency(purchase.total_amount)}
+        </span>
+      ),
+    },
+    {
+      // The **money** axis.
+      header: t("purchases.paymentStatus"),
+      align: "center",
+      cell: (purchase) => (
+        <StatusBadge
+          tone={paymentStatusTones[purchase.payment_status] ?? "neutral"}
+        >
+          {t(`purchases.paymentStatus.${purchase.payment_status}`) ||
+            purchase.payment_status}
+        </StatusBadge>
+      ),
+    },
+    {
+      // The **goods** axis. Independent of the column to its left.
+      header: t("purchases.goodsReceiptStatus"),
+      align: "center",
+      cell: (purchase) => (
+        <StatusBadge
+          tone={
+            goodsReceiptStatusTones[purchase.goods_receipt_status] ?? "neutral"
+          }
+        >
+          {t(`purchases.goodsReceiptStatus.${purchase.goods_receipt_status}`) ||
+            purchase.goods_receipt_status}
+        </StatusBadge>
+      ),
+    },
+    {
+      header: t("purchases.balanceDue"),
+      align: "right",
+      cell: (purchase) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
+          {formatCurrency(purchase.balance_due)}
+        </span>
+      ),
+    },
+    {
+      header: t("purchases.status"),
+      align: "center",
+      cell: (purchase) => (
+        <StatusBadge tone={purchaseTones[purchase.status] ?? "neutral"}>
+          {t(`purchases.status.${purchase.status}`) || purchase.status}
+        </StatusBadge>
+      ),
+    },
+  ];
+
+  const paymentOptions = [
+    { value: "all", label: t("common.all") },
+    { value: "unpaid", label: t("purchases.paymentStatus.unpaid") },
+    { value: "partial", label: t("purchases.paymentStatus.partial") },
+    { value: "paid", label: t("purchases.paymentStatus.paid") },
+  ];
+
+  const goodsOptions = [
+    { value: "all", label: t("common.all") },
+    { value: "pending", label: t("purchases.goodsReceiptStatus.pending") },
+    { value: "partial", label: t("purchases.goodsReceiptStatus.partial") },
+    { value: "received", label: t("purchases.goodsReceiptStatus.received") },
+  ];
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="All Purchases"
-        description={`View and manage all purchase records (${purchases.length} purchases)`}
+        title={t("purchases.title")}
+        description={t("purchases.subtitle")}
         actions={
-          <ActionButton variant="outline">
-            <Download className="size-4" strokeWidth={1.9} />
-            Export
+          <ActionButton variant="primary" disabled>
+            <Plus className="size-4" strokeWidth={2.2} />
+            {t("purchases.add")}
           </ActionButton>
         }
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <SummaryCard label="Total Purchases" value={formatCurrency(totalValue)} />
-        <SummaryCard
-          label="Paid"
-          value={paidCount}
-          tone="positive"
-          valueTone="positive"
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <CustomerStat
+          label={t("purchases.total")}
+          value={formatCurrency(totalValue)}
+          tone="brand"
         />
-        <SummaryCard
-          label="Unpaid"
-          value={unpaidCount}
-          tone="negative"
-          valueTone="negative"
+        <CustomerStat
+          label={t("purchases.balanceDue")}
+          value={formatCurrency(totalDue)}
+          tone={totalDue > 0 ? "warning" : "neutral"}
+        />
+        <CustomerStat
+          label={t("purchases.goodsReceiptStatus")}
+          value={awaitingGoods}
+          tone="info"
         />
       </div>
 
-      <Toolbar className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <Toolbar className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <SearchField
           className="flex-1"
-          placeholder="Search by purchase #, supplier, or invoice..."
+          placeholder={t("purchases.searchPlaceholder")}
           value={query}
-          onChange={(value) => {
-            setQuery(value);
-            setPage(1);
-          }}
+          onChange={setQuery}
+          ariaLabel={t("common.search")}
         />
         <Select
-          ariaLabel="Filter purchases by payment status"
-          options={statusOptions}
-          value={status}
-          onChange={(value) => {
-            setStatus(value);
-            setPage(1);
-          }}
-          className="sm:w-[150px]"
+          ariaLabel={t("purchases.paymentStatus")}
+          options={paymentOptions}
+          value={paymentStatus}
+          onChange={setPaymentStatus}
+          className="lg:w-[150px]"
+        />
+        <Select
+          ariaLabel={t("purchases.goodsReceiptStatus")}
+          options={goodsOptions}
+          value={goodsReceiptStatus}
+          onChange={setGoodsReceiptStatus}
+          className="lg:w-[150px]"
         />
       </Toolbar>
 
-      <DataTable
-        columns={columns}
-        rows={rows}
-        getRowKey={(purchase) => purchase.reference}
-        minWidth="min-w-[1080px]"
-        emptyMessage="No purchases match your search."
-        footer={
-          <Pagination
-            summary={`Showing ${from} to ${to} of ${filtered.length}`}
-            page={currentPage}
-            totalPages={totalPages}
-            onPageChange={setPage}
-          />
-        }
-      />
+      <ResourceState
+        loading={purchases.loading}
+        error={purchases.error}
+        empty={rows.length === 0}
+        hasRows={rows.length > 0}
+        emptyMessage={t("purchases.empty")}
+        onRetry={purchases.reload}
+      >
+        <DataTable
+          columns={columns}
+          rows={rows}
+          getRowKey={(purchase) => purchase.id}
+          minWidth="min-w-[1160px]"
+          emptyMessage={t("purchases.empty")}
+        />
+      </ResourceState>
     </div>
   );
 }

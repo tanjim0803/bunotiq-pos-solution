@@ -1,8 +1,14 @@
 """The application factory.
 
 `create_app()` builds the FastAPI application: CORS from an explicit
-allowlist, the correlation-ID and security-header middleware, the exception
-handlers that produce the API error shape, and the `/media` mount.
+allowlist, the correlation-ID and security-header middleware, and the
+exception handlers that produce the API error shape.
+
+**There is no static file mount.** The prescription attachments live on the
+filesystem, but they are served only through
+`GET /api/v1/attachments/{id}/content`, which checks `prescriptions.view`
+and writes an audit row on every access (F-53, DEC-9). A static mount would
+serve every file with no authorisation check and no access log.
 
 The interactive API docs are off in production. `/docs`, `/redoc` and
 `/openapi.json` enumerate every endpoint, parameter and error code — useful
@@ -17,7 +23,6 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.routes import master_router
@@ -82,11 +87,9 @@ def create_app() -> FastAPI:
 
     _register_error_handlers(application)
 
-    # Prescription and document uploads. This directory is deliberately
-    # outside the frontend's public web root (spec §10).
-    media_root = app_settings.MEDIA_ROOT
-    os.makedirs(media_root, exist_ok=True)
-    application.mount("/media", StaticFiles(directory=media_root), name="media")
+    # The attachment directory is created but **never mounted**. The bytes
+    # are reachable only through the authorising endpoint below.
+    os.makedirs(app_settings.ATTACHMENT_ROOT, exist_ok=True)
 
     application.include_router(master_router)
 

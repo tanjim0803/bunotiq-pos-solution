@@ -1,4 +1,4 @@
-"""The mapping from the older contract permission names to the canonical 61.
+"""The mapping from the older contract permission names to the canonical 66.
 
 The api-contracts document was written before the catalogue settled. It
 named permissions in a camelCase style that the catalogue does not use.
@@ -58,6 +58,7 @@ CONTRACT_ALIASES: dict[str, str] = {
     # Purchases.
     "purchases.viewPurchases": "purchases.view_purchases",
     "purchases.createPurchases": "purchases.create_purchase_orders",
+    "purchases.editPurchases": "purchases.create_purchase_orders",
     "purchases.viewPurchaseOrders": "purchases.view_purchases",
     "purchases.createPurchaseOrders": "purchases.create_purchase_orders",
     "purchases.editPurchaseOrders": "purchases.create_purchase_orders",

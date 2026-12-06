@@ -1,118 +1,115 @@
 "use client";
 
+/**
+ * The suppliers page.
+ *
+ * The suppliers come from `GET /suppliers`. The search is done **in the
+ * browser** over the page the server returned, so the page shows what
+ * the API returned rather than what a local filter decided it should.
+ */
+
 import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
-import {
-  SupplierCard,
-  type Supplier,
-} from "@/components/purchases/supplier-card";
+import { CustomerStat } from "@/components/customers/customer-stat";
+import { SupplierCard } from "@/components/purchases/supplier-card";
 import { AddSupplierModal } from "@/components/purchases/add-supplier-modal";
-
-const suppliers: Supplier[] = [
-  {
-    name: "PharmaCorp Distribution",
-    contact: "Ahmad Hassan",
-    phone: "+1-555-0101",
-    email: "ahmad@pharmacorp.com",
-    city: "New York",
-    balance: 2500,
-  },
-  {
-    name: "GlobalMed Supply",
-    contact: "Lisa Chen",
-    phone: "+1-555-0102",
-    email: "lisa@globalmed.com",
-    city: "Los Angeles",
-    balance: 1200.5,
-  },
-  {
-    name: "HealthFirst Pharmacy",
-    contact: "Mark Johnson",
-    phone: "+1-555-0103",
-    email: "mark@healthfirst.com",
-    city: "Chicago",
-    balance: 0,
-  },
-  {
-    name: "MediCare Distributors",
-    contact: "Sarah Williams",
-    phone: "+1-555-0104",
-    email: "sarah@medicare.com",
-    city: "Houston",
-    balance: 3400,
-  },
-  {
-    name: "BioGenix Labs",
-    contact: "David Kim",
-    phone: "+1-555-0105",
-    email: "david@biogenix.com",
-    city: "San Francisco",
-    balance: 800,
-  },
-  {
-    name: "NutriPharm Supplies",
-    contact: "Emma Brown",
-    phone: "+1-555-0106",
-    email: "emma@nutripharm.com",
-    city: "Miami",
-    balance: 150,
-  },
-];
+import { ResourceState } from "@/components/ui/resource-state";
+import { useMessages } from "@/components/offline/message-provider";
+import { useResource } from "@/hooks/use-resource";
+import { listSuppliers, type Supplier } from "@/lib/api/purchasing";
+import { formatCurrency } from "@/lib/format";
 
 export default function SuppliersPage() {
+  const { t } = useMessages();
+
   const [query, setQuery] = useState("");
   const [addOpen, setAddOpen] = useState(false);
 
-  const filtered = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    if (!term) return suppliers;
+  const suppliers = useResource<Supplier[]>(
+    () => listSuppliers({ page_size: 100 }),
+    [],
+  );
 
-    return suppliers.filter(
+  const all = useMemo(() => suppliers.data ?? [], [suppliers.data]);
+
+  const rows = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    if (!term) return all;
+
+    return all.filter(
       (supplier) =>
         supplier.name.toLowerCase().includes(term) ||
-        supplier.contact.toLowerCase().includes(term) ||
-        supplier.email.toLowerCase().includes(term) ||
-        supplier.city.toLowerCase().includes(term)
+        supplier.supplier_code.toLowerCase().includes(term) ||
+        (supplier.contact_person ?? "").toLowerCase().includes(term) ||
+        (supplier.email ?? "").toLowerCase().includes(term),
     );
-  }, [query]);
+  }, [all, query]);
+
+  const active = all.filter((supplier) => supplier.is_active);
+  const totalCreditLimit = active.reduce(
+    (sum, supplier) => sum + Number(supplier.credit_limit),
+    0,
+  );
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Suppliers"
-        description="Who supplies the shelf, and what is still owed."
+        title={t("suppliers.title")}
+        description={t("suppliers.subtitle")}
         actions={
           <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
-            Add supplier
+            {t("suppliers.add")}
           </ActionButton>
         }
       />
 
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <CustomerStat label={t("suppliers.title")} value={all.length} />
+        <CustomerStat
+          label={t("common.active")}
+          value={active.length}
+          tone="positive"
+        />
+        <CustomerStat
+          label={t("suppliers.creditLimit")}
+          value={formatCurrency(totalCreditLimit)}
+          tone="brand"
+        />
+      </div>
+
       <Toolbar>
         <SearchField
-          placeholder="Search suppliers..."
+          placeholder={t("suppliers.searchPlaceholder")}
           value={query}
           onChange={setQuery}
+          ariaLabel={t("common.search")}
         />
       </Toolbar>
 
-      {filtered.length === 0 ? (
-        <div className="rounded-lg border border-line bg-panel px-5 py-12 text-center text-[13px] text-faint">
-          No suppliers match your search.
-        </div>
-      ) : (
+      <ResourceState
+        loading={suppliers.loading}
+        error={suppliers.error}
+        empty={rows.length === 0}
+        hasRows={rows.length > 0}
+        emptyMessage={t("suppliers.empty")}
+        onRetry={suppliers.reload}
+      >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((supplier) => (
-            <SupplierCard key={supplier.name} supplier={supplier} />
+          {rows.map((supplier) => (
+            <SupplierCard key={supplier.id} supplier={supplier} />
           ))}
         </div>
-      )}
+      </ResourceState>
 
-      <AddSupplierModal open={addOpen} onClose={() => setAddOpen(false)} />
+      <AddSupplierModal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        onSaved={suppliers.reload}
+      />
     </div>
   );
 }

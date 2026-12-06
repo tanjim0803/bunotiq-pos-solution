@@ -1,7 +1,21 @@
 "use client";
 
+/**
+ * The prescriptions page.
+ *
+ * **The list carries no PHI (DEC-9).** The server's
+ * `PrescriptionListItem` has no `patient_age`, no `patient_gender`, no
+ * `clinical_notes` and no `diagnosed_condition` attribute at all, so
+ * the list cannot show them — not even as an em dash, because an em
+ * dash would say "there is no note" to a reader who may not know there
+ * is one. The patient **name** is not PHI and is shown.
+ *
+ * The status vocabulary is the server's: `draft`, `received`,
+ * `partially_dispensed`, `dispensed`, `cancelled`, `expired`.
+ */
+
 import { useMemo, useState } from "react";
-import { Download, FileText, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
@@ -10,326 +24,248 @@ import {
   type TableColumn,
 } from "@/components/inventory/data-table";
 import { StatusBadge, type StatusTone } from "@/components/inventory/status-badge";
-import { RowMenu } from "@/components/inventory/row-menu";
-import { SummaryCard } from "@/components/inventory/summary-card";
-import { Pagination } from "@/components/inventory/pagination";
+import { CustomerStat } from "@/components/customers/customer-stat";
 import { AddPrescriptionModal } from "@/components/prescriptions/add-prescription-modal";
+import { ResourceState } from "@/components/ui/resource-state";
+import { useMessages } from "@/components/offline/message-provider";
+import { useResource } from "@/hooks/use-resource";
+import {
+  listPrescriptions,
+  type PrescriptionListItem,
+} from "@/lib/api/prescriptions";
+import { formatDate } from "@/lib/format";
 
-type PrescriptionStatus = "Active" | "Expired";
-
-type Prescription = {
-  rx: string;
-  patient: string;
-  doctor: string;
-  hospital: string;
-  meds: number;
-  issueDate: string;
-  status: PrescriptionStatus;
-  dispensed: boolean;
-};
-
-const prescriptions: Prescription[] = [
-  {
-    rx: "RX-2024-001",
-    patient: "John Smith",
-    doctor: "Dr. Sarah Chen",
-    hospital: "City General Hospital",
-    meds: 3,
-    issueDate: "Dec 15, 2024",
-    status: "Active",
-    dispensed: true,
-  },
-  {
-    rx: "RX-2024-002",
-    patient: "Emily Davis",
-    doctor: "Dr. Michael Park",
-    hospital: "St. Mary Medical Center",
-    meds: 2,
-    issueDate: "Dec 14, 2024",
-    status: "Active",
-    dispensed: false,
-  },
-  {
-    rx: "RX-2024-003",
-    patient: "Robert Wilson",
-    doctor: "Dr. James Lee",
-    hospital: "City General Hospital",
-    meds: 5,
-    issueDate: "Dec 13, 2024",
-    status: "Active",
-    dispensed: true,
-  },
-  {
-    rx: "RX-2024-004",
-    patient: "Maria Garcia",
-    doctor: "Dr. Sarah Chen",
-    hospital: "HealthFirst Clinic",
-    meds: 1,
-    issueDate: "Dec 10, 2024",
-    status: "Expired",
-    dispensed: false,
-  },
-  {
-    rx: "RX-2024-005",
-    patient: "David Brown",
-    doctor: "Dr. Emily Ross",
-    hospital: "Metro Hospital",
-    meds: 4,
-    issueDate: "Dec 12, 2024",
-    status: "Active",
-    dispensed: true,
-  },
-  {
-    rx: "RX-2024-006",
-    patient: "Sarah Johnson",
-    doctor: "Dr. Michael Park",
-    hospital: "St. Mary Medical Center",
-    meds: 2,
-    issueDate: "Dec 11, 2024",
-    status: "Active",
-    dispensed: false,
-  },
-  {
-    rx: "RX-2024-007",
-    patient: "Michael Lee",
-    doctor: "Dr. James Lee",
-    hospital: "City General Hospital",
-    meds: 3,
-    issueDate: "Dec 8, 2024",
-    status: "Expired",
-    dispensed: true,
-  },
-  {
-    rx: "RX-2024-008",
-    patient: "Jennifer White",
-    doctor: "Dr. Emily Ross",
-    hospital: "HealthFirst Clinic",
-    meds: 2,
-    issueDate: "Dec 15, 2024",
-    status: "Active",
-    dispensed: false,
-  },
-];
-
-const statusTones: Record<PrescriptionStatus, StatusTone> = {
-  Active: "positive",
-  Expired: "neutral",
-};
-
-const filterOptions = [
-  { value: "all", label: "All Status" },
-  { value: "Active", label: "Active" },
-  { value: "Expired", label: "Expired" },
-  { value: "Dispensed", label: "Dispensed" },
-  { value: "Pending", label: "Pending" },
-];
-
-function RxIcon() {
-  return (
-    <span className="grid size-6 shrink-0 place-items-center rounded-md border border-line bg-panel-raised text-subtle">
-      <FileText className="size-3.5" strokeWidth={1.9} />
-    </span>
-  );
+/** The tone a prescription status wears. */
+function toneForStatus(status: string): StatusTone {
+  switch (status) {
+    case "received":
+      return "info";
+    case "partially_dispensed":
+      return "warning";
+    case "dispensed":
+      return "positive";
+    case "cancelled":
+      return "negative";
+    case "expired":
+      return "neutral";
+    default:
+      return "neutral";
+  }
 }
 
-const columns: TableColumn<Prescription>[] = [
-  {
-    header: "RX #",
-    cell: (item) => (
-      <div className="flex items-center gap-2.5">
-        <RxIcon />
-        <span className="text-[13px] font-semibold whitespace-nowrap text-strong">
-          {item.rx}
-        </span>
-      </div>
-    ),
-  },
-  {
-    header: "Patient",
-    cell: (item) => (
-      <span className="text-[13px] whitespace-nowrap text-body">
-        {item.patient}
-      </span>
-    ),
-  },
-  {
-    header: "Doctor",
-    cell: (item) => (
-      <div className="min-w-0">
-        <span className="block text-[13px] whitespace-nowrap text-strong">
-          {item.doctor}
-        </span>
-        <span className="mt-0.5 block text-[11px] whitespace-nowrap text-faint">
-          {item.hospital}
-        </span>
-      </div>
-    ),
-  },
-  {
-    header: "Meds",
-    align: "center",
-    cell: (item) => (
-      <span className="text-[13px] text-body tabular-nums">{item.meds}</span>
-    ),
-  },
-  {
-    header: "Issue Date",
-    cell: (item) => (
-      <span className="text-[12.5px] whitespace-nowrap text-faint">
-        {item.issueDate}
-      </span>
-    ),
-  },
-  {
-    header: "Status",
-    align: "center",
-    cell: (item) => (
-      <StatusBadge tone={statusTones[item.status]}>{item.status}</StatusBadge>
-    ),
-  },
-  {
-    header: "Dispensed",
-    align: "center",
-    cell: (item) => (
-      <StatusBadge tone={item.dispensed ? "positive" : "warning"}>
-        {item.dispensed ? "Yes" : "No"}
-      </StatusBadge>
-    ),
-  },
-  {
-    header: "Actions",
-    align: "right",
-    cell: (item) => <RowMenu label={item.rx} />,
-  },
-];
+/** The tone a priority wears. */
+function toneForPriority(priority: string): StatusTone {
+  switch (priority) {
+    case "urgent":
+      return "warning";
+    case "critical":
+      return "negative";
+    default:
+      return "neutral";
+  }
+}
 
-const pageSize = 8;
+export default function PrescriptionsPage() {
+  const { t } = useMessages();
 
-export default function AllPrescriptionsPage() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
-  const [page, setPage] = useState(1);
   const [addOpen, setAddOpen] = useState(false);
 
-  const filtered = useMemo(() => {
+  const prescriptions = useResource<PrescriptionListItem[]>(
+    () => listPrescriptions({ page_size: 100 }),
+    [],
+  );
+
+  const all = useMemo(() => prescriptions.data ?? [], [prescriptions.data]);
+
+  const rows = useMemo(() => {
     const term = query.trim().toLowerCase();
 
-    return prescriptions.filter((item) => {
-      const matchesQuery =
-        term.length === 0 ||
-        item.rx.toLowerCase().includes(term) ||
-        item.patient.toLowerCase().includes(term) ||
-        item.doctor.toLowerCase().includes(term);
-
+    return all.filter((prescription) => {
       const matchesStatus =
-        status === "all" ||
-        (status === "Dispensed"
-          ? item.dispensed
-          : status === "Pending"
-            ? item.status === "Active" && !item.dispensed
-            : item.status === status);
+        status === "all" || prescription.status === status;
+      if (!matchesStatus) return false;
+      if (!term) return true;
 
-      return matchesQuery && matchesStatus;
+      return (
+        prescription.prescription_number.toLowerCase().includes(term) ||
+        prescription.patient_name.toLowerCase().includes(term) ||
+        (prescription.doctor_name ?? "").toLowerCase().includes(term)
+      );
     });
-  }, [query, status]);
+  }, [all, query, status]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const rows = filtered.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize
+  const pending = all.filter(
+    (prescription) =>
+      prescription.status === "received" ||
+      prescription.status === "partially_dispensed",
   );
-  const from = filtered.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
-  const to = Math.min(currentPage * pageSize, filtered.length);
+  const dispensed = all.filter(
+    (prescription) => prescription.status === "dispensed",
+  );
+  const expired = all.filter(
+    (prescription) => prescription.status === "expired",
+  );
 
-  const activeCount = prescriptions.filter(
-    (item) => item.status === "Active"
-  ).length;
-  const dispensedCount = prescriptions.filter((item) => item.dispensed).length;
-  const pendingCount = prescriptions.filter(
-    (item) => item.status === "Active" && !item.dispensed
-  ).length;
+  const columns: TableColumn<PrescriptionListItem>[] = [
+    {
+      header: t("prescriptions.number"),
+      cell: (prescription) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-strong">
+          {prescription.prescription_number}
+        </span>
+      ),
+    },
+    {
+      header: t("prescriptions.patient"),
+      cell: (prescription) => (
+        <span className="text-[13px] whitespace-nowrap text-body">
+          {prescription.patient_name}
+        </span>
+      ),
+    },
+    {
+      header: t("prescriptions.doctor"),
+      cell: (prescription) => (
+        <span className="text-[12.5px] whitespace-nowrap text-body">
+          {prescription.doctor_name ?? "—"}
+        </span>
+      ),
+    },
+    {
+      header: t("prescriptions.itemCount"),
+      align: "center",
+      cell: (prescription) => (
+        <span className="text-[13px] whitespace-nowrap tabular-nums">
+          <span className="font-semibold text-strong">
+            {prescription.dispensed_item_count}
+          </span>
+          <span className="text-subtle"> / {prescription.item_count}</span>
+        </span>
+      ),
+    },
+    {
+      header: t("prescriptions.priority"),
+      align: "center",
+      cell: (prescription) => (
+        <StatusBadge tone={toneForPriority(prescription.priority)}>
+          {t(`prescriptions.priority.${prescription.priority}`) ||
+            prescription.priority}
+        </StatusBadge>
+      ),
+    },
+    {
+      header: t("prescriptions.issueDate"),
+      cell: (prescription) => (
+        <span className="text-[12.5px] whitespace-nowrap text-faint">
+          {formatDate(prescription.issue_date)}
+        </span>
+      ),
+    },
+    {
+      header: t("prescriptions.validUntil"),
+      cell: (prescription) => (
+        <span className="text-[12.5px] whitespace-nowrap text-faint">
+          {formatDate(prescription.valid_until)}
+        </span>
+      ),
+    },
+    {
+      header: t("prescriptions.status"),
+      align: "center",
+      cell: (prescription) => (
+        <StatusBadge tone={toneForStatus(prescription.status)}>
+          {t(`prescriptions.status.${prescription.status}`) ||
+            prescription.status}
+        </StatusBadge>
+      ),
+    },
+  ];
+
+  const statusOptions = [
+    { value: "all", label: t("common.all") },
+    { value: "draft", label: t("prescriptions.status.draft") },
+    { value: "received", label: t("prescriptions.status.received") },
+    {
+      value: "partially_dispensed",
+      label: t("prescriptions.status.partially_dispensed"),
+    },
+    { value: "dispensed", label: t("prescriptions.status.dispensed") },
+    { value: "cancelled", label: t("prescriptions.status.cancelled") },
+    { value: "expired", label: t("prescriptions.status.expired") },
+  ];
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="All Prescriptions"
-        description="Scripts waiting to be dispensed, and the history behind them."
+        title={t("prescriptions.title")}
+        description={t("prescriptions.subtitle")}
         actions={
-          <>
-            <ActionButton variant="outline">
-              <Download className="size-4" strokeWidth={1.9} />
-              Export
-            </ActionButton>
-            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
-              <Plus className="size-4" strokeWidth={2.2} />
-              New prescription
-            </ActionButton>
-          </>
+          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
+            <Plus className="size-4" strokeWidth={2.2} />
+            {t("prescriptions.add")}
+          </ActionButton>
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <SummaryCard label="Total" value={prescriptions.length} />
-        <SummaryCard
-          label="Active"
-          value={activeCount}
-          tone="positive"
-          valueTone="positive"
-        />
-        <SummaryCard
-          label="Dispensed"
-          value={dispensedCount}
-          tone="positive"
-          valueTone="positive"
-        />
-        <SummaryCard
-          label="Pending"
-          value={pendingCount}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <CustomerStat
+          label={t("prescriptions.status.received")}
+          value={pending.length}
           tone="warning"
-          valueTone="warning"
+        />
+        <CustomerStat
+          label={t("prescriptions.status.dispensed")}
+          value={dispensed.length}
+          tone="positive"
+        />
+        <CustomerStat
+          label={t("prescriptions.status.expired")}
+          value={expired.length}
+          tone="neutral"
         />
       </div>
 
       <Toolbar className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <SearchField
           className="flex-1"
-          placeholder="Search by RX #, patient, or doctor..."
+          placeholder={t("prescriptions.searchPlaceholder")}
           value={query}
-          onChange={(value) => {
-            setQuery(value);
-            setPage(1);
-          }}
+          onChange={setQuery}
+          ariaLabel={t("common.search")}
         />
         <Select
-          ariaLabel="Filter prescriptions by status"
-          options={filterOptions}
+          ariaLabel={t("prescriptions.status")}
+          options={statusOptions}
           value={status}
-          onChange={(value) => {
-            setStatus(value);
-            setPage(1);
-          }}
-          className="sm:w-[150px]"
+          onChange={setStatus}
+          className="sm:w-[190px]"
         />
       </Toolbar>
 
-      <DataTable
-        columns={columns}
-        rows={rows}
-        getRowKey={(item) => item.rx}
-        minWidth="min-w-[1080px]"
-        emptyMessage="No prescriptions match your search."
-        footer={
-          <Pagination
-            summary={`Showing ${from} to ${to} of ${filtered.length}`}
-            page={currentPage}
-            totalPages={totalPages}
-            onPageChange={setPage}
-          />
-        }
-      />
+      <ResourceState
+        loading={prescriptions.loading}
+        error={prescriptions.error}
+        empty={rows.length === 0}
+        hasRows={rows.length > 0}
+        emptyMessage={t("prescriptions.empty")}
+        onRetry={prescriptions.reload}
+      >
+        <DataTable
+          columns={columns}
+          rows={rows}
+          getRowKey={(prescription) => prescription.id}
+          minWidth="min-w-[1080px]"
+          emptyMessage={t("prescriptions.empty")}
+        />
+      </ResourceState>
 
-      <AddPrescriptionModal open={addOpen} onClose={() => setAddOpen(false)} />
+      <AddPrescriptionModal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        onSaved={prescriptions.reload}
+      />
     </div>
   );
 }

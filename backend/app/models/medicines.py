@@ -16,6 +16,7 @@ barcode side is an exact unique lookup on `medicine_barcodes`, not a
 text match.
 """
 
+import uuid
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
@@ -85,10 +86,10 @@ class Medicine(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
         ForeignKey("manufacturers.id", ondelete="SET NULL"), nullable=True
     )
 
-    base_unit_id: Mapped[str] = mapped_column(
+    base_unit_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("units.id", ondelete="RESTRICT"), nullable=False
     )
-    sale_unit_id: Mapped[str] = mapped_column(
+    sale_unit_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("units.id", ondelete="RESTRICT"), nullable=False
     )
 

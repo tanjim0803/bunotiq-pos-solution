@@ -1,7 +1,21 @@
 "use client";
 
+/**
+ * The purchase-returns page.
+ *
+ * **The status vocabulary is the server's** — `pending`, `approved`,
+ * `rejected`, `completed` — and the labels come from the message
+ * catalogue. The sale-returns page uses the same four codes, so the
+ * two pages cannot drift (defect #15).
+ *
+ * **Approving is the act that moves the goods.** A return does
+ * nothing on its own: the restock and the credit are written together
+ * when it is approved. A rejected return issues no credit and moves no
+ * stock.
+ */
+
 import { useMemo, useState } from "react";
-import { Download, Plus } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
@@ -9,274 +23,268 @@ import {
   DataTable,
   type TableColumn,
 } from "@/components/inventory/data-table";
-import { StatusBadge, type StatusTone } from "@/components/inventory/status-badge";
-import { RowMenu } from "@/components/inventory/row-menu";
-import { SummaryCard } from "@/components/inventory/summary-card";
-import { Pagination } from "@/components/inventory/pagination";
+import { StatusBadge } from "@/components/inventory/status-badge";
+import { CustomerStat } from "@/components/customers/customer-stat";
+import {
+  purchaseReturnTones,
+  reasonCodeTones,
+} from "@/components/purchases/status-tone";
 import { CreateReturnModal } from "@/components/purchases/create-return-modal";
-import { formatCurrency } from "@/lib/format";
-
-type ReturnStatus = "Approved" | "Pending" | "Rejected" | "Completed";
-
-type PurchaseReturn = {
-  reference: string;
-  medicine: string;
-  reason: string;
-  supplier: string;
-  qty: number;
-  refund: number;
-  status: ReturnStatus;
-  date: string;
-};
-
-const returns: PurchaseReturn[] = [
-  {
-    reference: "PR-2024-001",
-    medicine: "Amoxicillin 250mg",
-    reason: "Damaged packaging",
-    supplier: "PharmaCorp Distribution",
-    qty: 20,
-    refund: 170,
-    status: "Approved",
-    date: "Dec 14, 2024",
-  },
-  {
-    reference: "PR-2024-002",
-    medicine: "Paracetamol Syrup",
-    reason: "Wrong batch received",
-    supplier: "GlobalMed Supply",
-    qty: 15,
-    refund: 75,
-    status: "Pending",
-    date: "Dec 13, 2024",
-  },
-  {
-    reference: "PR-2024-003",
-    medicine: "Ibuprofen 400mg",
-    reason: "Expired on delivery",
-    supplier: "HealthFirst Pharmacy",
-    qty: 30,
-    refund: 120,
-    status: "Approved",
-    date: "Dec 12, 2024",
-  },
-  {
-    reference: "PR-2024-004",
-    medicine: "Cetirizine 10mg",
-    reason: "Defective units",
-    supplier: "MediCare Distributors",
-    qty: 10,
-    refund: 45,
-    status: "Rejected",
-    date: "Dec 11, 2024",
-  },
-  {
-    reference: "PR-2024-005",
-    medicine: "Metformin 500mg",
-    reason: "Excess quantity delivered",
-    supplier: "PharmaCorp Distribution",
-    qty: 25,
-    refund: 250,
-    status: "Completed",
-    date: "Dec 10, 2024",
-  },
-];
-
-const statusTones: Record<ReturnStatus, StatusTone> = {
-  Approved: "info",
-  Pending: "warning",
-  Rejected: "negative",
-  Completed: "positive",
-};
-
-const statusOptions = [
-  { value: "all", label: "All Status" },
-  { value: "Approved", label: "Approved" },
-  { value: "Pending", label: "Pending" },
-  { value: "Rejected", label: "Rejected" },
-  { value: "Completed", label: "Completed" },
-];
-
-const columns: TableColumn<PurchaseReturn>[] = [
-  {
-    header: "Return #",
-    cell: (entry) => (
-      <span className="text-[13px] font-semibold whitespace-nowrap text-strong">
-        {entry.reference}
-      </span>
-    ),
-  },
-  {
-    header: "Medicine",
-    cell: (entry) => (
-      <div className="min-w-0">
-        <p className="truncate text-[13px] font-medium whitespace-nowrap text-strong">
-          {entry.medicine}
-        </p>
-        <p className="mt-0.5 truncate text-[11px] text-faint">{entry.reason}</p>
-      </div>
-    ),
-  },
-  {
-    header: "Supplier",
-    cell: (entry) => (
-      <span className="text-[13px] whitespace-nowrap text-body">
-        {entry.supplier}
-      </span>
-    ),
-  },
-  {
-    header: "Qty",
-    align: "center",
-    cell: (entry) => (
-      <span className="text-[13px] text-body tabular-nums">{entry.qty}</span>
-    ),
-  },
-  {
-    header: "Refund",
-    align: "right",
-    cell: (entry) => (
-      <span className="text-[13px] font-semibold whitespace-nowrap text-positive tabular-nums">
-        {formatCurrency(entry.refund)}
-      </span>
-    ),
-  },
-  {
-    header: "Status",
-    align: "center",
-    cell: (entry) => (
-      <StatusBadge tone={statusTones[entry.status]}>
-        {entry.status}
-      </StatusBadge>
-    ),
-  },
-  {
-    header: "Date",
-    cell: (entry) => (
-      <span className="text-[12.5px] whitespace-nowrap text-faint">
-        {entry.date}
-      </span>
-    ),
-  },
-  {
-    header: "Actions",
-    align: "right",
-    cell: (entry) => <RowMenu label={entry.reference} />,
-  },
-];
-
-const pageSize = 10;
+import { ResourceState } from "@/components/ui/resource-state";
+import { useMessages } from "@/components/offline/message-provider";
+import { useAction, useResource } from "@/hooks/use-resource";
+import {
+  approvePurchaseReturn,
+  listPurchaseReturns,
+  rejectPurchaseReturn,
+  type PurchaseReturn,
+} from "@/lib/api/purchasing";
+import { formatCurrency, formatDate } from "@/lib/format";
 
 export default function PurchaseReturnsPage() {
+  const { t } = useMessages();
+  const { busy, error: actionError, run } = useAction();
+
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
-  const [page, setPage] = useState(1);
   const [addOpen, setAddOpen] = useState(false);
 
-  const filtered = useMemo(() => {
+  const returns = useResource<PurchaseReturn[]>(
+    () => listPurchaseReturns({ page_size: 100 }),
+    [],
+  );
+
+  const all = useMemo(() => returns.data ?? [], [returns.data]);
+
+  const rows = useMemo(() => {
     const term = query.trim().toLowerCase();
 
-    return returns.filter((entry) => {
-      const matchesQuery =
-        term.length === 0 ||
-        entry.reference.toLowerCase().includes(term) ||
-        entry.medicine.toLowerCase().includes(term) ||
-        entry.supplier.toLowerCase().includes(term);
+    return all.filter((purchaseReturn) => {
+      const matchesStatus =
+        status === "all" || purchaseReturn.status === status;
+      if (!matchesStatus) return false;
+      if (!term) return true;
 
-      const matchesStatus = status === "all" || entry.status === status;
-
-      return matchesQuery && matchesStatus;
+      return (
+        purchaseReturn.return_number.toLowerCase().includes(term) ||
+        purchaseReturn.supplier_name.toLowerCase().includes(term) ||
+        (purchaseReturn.purchase_number ?? "")
+          .toLowerCase()
+          .includes(term)
+      );
     });
-  }, [query, status]);
+  }, [all, query, status]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const rows = filtered.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize
+  const pending = all.filter(
+    (purchaseReturn) => purchaseReturn.status === "pending",
   );
-  const from = filtered.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
-  const to = Math.min(currentPage * pageSize, filtered.length);
+  const completed = all.filter(
+    (purchaseReturn) => purchaseReturn.status === "completed",
+  );
+  const creditedValue = completed.reduce(
+    (sum, purchaseReturn) => sum + Number(purchaseReturn.total_amount),
+    0,
+  );
 
-  const totalRefunds = returns.reduce((sum, item) => sum + item.refund, 0);
-  const pendingCount = returns.filter(
-    (item) => item.status === "Pending"
-  ).length;
+  async function approve(purchaseReturn: PurchaseReturn) {
+    await run(() => approvePurchaseReturn(purchaseReturn.id));
+    returns.reload();
+  }
+
+  async function reject(purchaseReturn: PurchaseReturn) {
+    const reason = window.prompt(t("purchaseReturns.modal.rejectReason"));
+    if (!reason) return;
+
+    await run(() => rejectPurchaseReturn(purchaseReturn.id, reason.trim()));
+    returns.reload();
+  }
+
+  const columns: TableColumn<PurchaseReturn>[] = [
+    {
+      header: t("purchaseReturns.number"),
+      cell: (purchaseReturn) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-strong">
+          {purchaseReturn.return_number}
+        </span>
+      ),
+    },
+    {
+      header: t("purchaseReturns.purchase"),
+      cell: (purchaseReturn) => (
+        <span className="text-[12.5px] whitespace-nowrap text-body">
+          {purchaseReturn.purchase_number ?? "—"}
+        </span>
+      ),
+    },
+    {
+      header: t("purchaseReturns.supplier"),
+      cell: (purchaseReturn) => (
+        <span className="text-[13px] whitespace-nowrap text-body">
+          {purchaseReturn.supplier_name}
+        </span>
+      ),
+    },
+    {
+      header: t("purchaseReturns.reason"),
+      align: "center",
+      cell: (purchaseReturn) => (
+        <StatusBadge
+          tone={reasonCodeTones[purchaseReturn.reason_code] ?? "neutral"}
+        >
+          {t(`purchaseReturns.reason.${purchaseReturn.reason_code}`) ||
+            purchaseReturn.reason_code}
+        </StatusBadge>
+      ),
+    },
+    {
+      header: t("purchaseReturns.itemCount"),
+      align: "center",
+      cell: (purchaseReturn) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
+          {purchaseReturn.item_count}
+        </span>
+      ),
+    },
+    {
+      header: t("purchaseReturns.total"),
+      align: "right",
+      cell: (purchaseReturn) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
+          {formatCurrency(purchaseReturn.total_amount)}
+        </span>
+      ),
+    },
+    {
+      header: t("purchaseReturns.status"),
+      align: "center",
+      cell: (purchaseReturn) => (
+        <StatusBadge
+          tone={purchaseReturnTones[purchaseReturn.status] ?? "neutral"}
+        >
+          {t(`purchaseReturns.status.${purchaseReturn.status}`) ||
+            purchaseReturn.status}
+        </StatusBadge>
+      ),
+    },
+    {
+      header: t("common.actions"),
+      align: "right",
+      cell: (purchaseReturn) =>
+        purchaseReturn.status === "pending" ? (
+          <div className="flex items-center justify-end gap-1.5">
+            <ActionButton
+              variant="primary"
+              size="sm"
+              disabled={busy}
+              onClick={() => void approve(purchaseReturn)}
+            >
+              <Check className="size-3.5" strokeWidth={2.2} />
+              {t("purchaseReturns.approve")}
+            </ActionButton>
+            <ActionButton
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => void reject(purchaseReturn)}
+            >
+              <X className="size-3.5" strokeWidth={2.1} />
+              {t("purchaseReturns.reject")}
+            </ActionButton>
+          </div>
+        ) : (
+          <span className="text-[12px] whitespace-nowrap text-faint">
+            {purchaseReturn.credit_issued_at
+              ? formatDate(purchaseReturn.credit_issued_at.slice(0, 10))
+              : "—"}
+          </span>
+        ),
+    },
+  ];
+
+  const statusOptions = [
+    { value: "all", label: t("common.all") },
+    { value: "pending", label: t("purchaseReturns.status.pending") },
+    { value: "approved", label: t("purchaseReturns.status.approved") },
+    { value: "rejected", label: t("purchaseReturns.status.rejected") },
+    { value: "completed", label: t("purchaseReturns.status.completed") },
+  ];
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Purchase Returns"
-        description="Returns sent back to suppliers, with the credit that follows."
+        title={t("purchaseReturns.title")}
+        description={t("purchaseReturns.subtitle")}
         actions={
-          <>
-            <ActionButton variant="outline">
-              <Download className="size-4" strokeWidth={1.9} />
-              Export
-            </ActionButton>
-            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
-              <Plus className="size-4" strokeWidth={2.2} />
-              New return
-            </ActionButton>
-          </>
+          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
+            <Plus className="size-4" strokeWidth={2.2} />
+            {t("purchaseReturns.add")}
+          </ActionButton>
         }
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <SummaryCard label="Total Returns" value={returns.length} />
-        <SummaryCard
-          label="Total Refunds"
-          value={formatCurrency(totalRefunds)}
-          tone="positive"
-          valueTone="positive"
-        />
-        <SummaryCard
-          label="Pending Approval"
-          value={pendingCount}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <CustomerStat
+          label={t("purchaseReturns.status.pending")}
+          value={pending.length}
           tone="warning"
-          valueTone="warning"
+        />
+        <CustomerStat
+          label={t("purchaseReturns.status.completed")}
+          value={completed.length}
+          tone="positive"
+        />
+        <CustomerStat
+          label={t("purchaseReturns.total")}
+          value={formatCurrency(creditedValue)}
+          tone="brand"
         />
       </div>
 
       <Toolbar className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <SearchField
           className="flex-1"
-          placeholder="Search returns..."
+          placeholder={t("purchaseReturns.searchPlaceholder")}
           value={query}
-          onChange={(value) => {
-            setQuery(value);
-            setPage(1);
-          }}
+          onChange={setQuery}
+          ariaLabel={t("common.search")}
         />
         <Select
-          ariaLabel="Filter purchase returns by status"
+          ariaLabel={t("purchaseReturns.status")}
           options={statusOptions}
           value={status}
-          onChange={(value) => {
-            setStatus(value);
-            setPage(1);
-          }}
-          className="sm:w-[150px]"
+          onChange={setStatus}
+          className="sm:w-[170px]"
         />
       </Toolbar>
 
-      <DataTable
-        columns={columns}
-        rows={rows}
-        getRowKey={(entry) => entry.reference}
-        minWidth="min-w-[1080px]"
-        emptyMessage="No purchase returns match your search."
-        footer={
-          <Pagination
-            summary={`Showing ${from} to ${to} of ${filtered.length}`}
-            page={currentPage}
-            totalPages={totalPages}
-            onPageChange={setPage}
-          />
-        }
-      />
+      {actionError ? (
+        <p className="text-[12px] text-negative" role="alert">
+          {actionError.message}
+        </p>
+      ) : null}
 
-      <CreateReturnModal open={addOpen} onClose={() => setAddOpen(false)} />
+      <ResourceState
+        loading={returns.loading}
+        error={returns.error}
+        empty={rows.length === 0}
+        hasRows={rows.length > 0}
+        emptyMessage={t("purchaseReturns.empty")}
+        onRetry={returns.reload}
+      >
+        <DataTable
+          columns={columns}
+          rows={rows}
+          getRowKey={(purchaseReturn) => purchaseReturn.id}
+          minWidth="min-w-[1120px]"
+          emptyMessage={t("purchaseReturns.empty")}
+        />
+      </ResourceState>
+
+      <CreateReturnModal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        onSaved={returns.reload}
+      />
     </div>
   );
 }

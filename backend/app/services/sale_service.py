@@ -156,6 +156,11 @@ class CartContext:
     Everything that the pricing needs and that both operations resolve the
     same way: the location, the customer, the group, the settings and the
     business date.
+
+    `prescription_id` and `prescribed_medicines` carry the attached
+    prescription. The prescription's lines are loaded **once** for the
+    whole cart, not once per line, because a cart of six lines against a
+    six-line prescription would otherwise run six identical queries.
     """
 
     location_id: uuid.UUID
@@ -163,6 +168,11 @@ class CartContext:
     settings: BusinessSettings
     customer: Customer | None = None
     group: CustomerGroup | None = None
+    #: The prescription the sale is attached to, when it is.
+    prescription_id: uuid.UUID | None = None
+    #: The medicines the attached prescription covers, and how much of each
+    #: is still owed. Empty when no prescription is attached.
+    prescribed_medicines: dict[uuid.UUID, Decimal] = field(default_factory=dict)
 
 
 @dataclass
@@ -193,12 +203,19 @@ async def _resolve_context(
     *,
     customer_id: uuid.UUID | None,
     location_id: uuid.UUID | None,
+    prescription_id: uuid.UUID | None = None,
 ) -> CartContext:
     """Resolve the cart's context.
 
     DEC-11: the location comes from the session, not from a client field,
     so a client cannot sell stock from an arbitrary location. A location
     the client *does* name is honoured only when it is the default one.
+
+    The attached prescription, when there is one, contributes the
+    **medicines it still owes** — that is what lets a prescription-required
+    medicine be sold at all. The check is on the *content* of the
+    prescription, not on the presence of a reference: a prescription that
+    does not list the medicine does not authorise it.
     """
     settings = await pricing_service.load_business_settings(session)
 
@@ -239,13 +256,53 @@ async def _resolve_context(
             session, customer.customer_group_id
         )
 
+    prescribed_medicines: dict[uuid.UUID, Decimal] = {}
+    if prescription_id is not None:
+        prescribed_medicines = await _prescribed_owed(session, prescription_id)
+
     return CartContext(
         location_id=resolved_location,
         business_date=_business_today(),
         settings=settings,
         customer=customer,
         group=group,
+        prescription_id=prescription_id,
+        prescribed_medicines=prescribed_medicines,
     )
+
+
+async def _prescribed_owed(
+    session: AsyncSession, prescription_id: uuid.UUID
+) -> dict[uuid.UUID, Decimal]:
+    """The medicines a prescription still owes, and how much of each.
+
+    A line that is cancelled, or one that has already been dispensed in
+    full, authorises **nothing** — it is not owed, so it cannot be sold
+    against.
+    """
+    from app.models.prescription_items import PrescriptionItem
+
+    rows = (
+        (
+            await session.execute(
+                select(PrescriptionItem).where(
+                    PrescriptionItem.prescription_id == prescription_id
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    owed: dict[uuid.UUID, Decimal] = {}
+    for row in rows:
+        if row.status == "cancelled":
+            continue
+        remaining = row.quantity - row.dispensed_quantity
+        if remaining <= 0:
+            continue
+        owed[row.medicine_id] = remaining
+    return owed
 
 
 async def _resolve_unit_conversion(
@@ -280,6 +337,17 @@ async def _resolve_unit_conversion(
             )
         )
     ).scalar_one_or_none()
+
+
+def _prescription_covers(context: CartContext, medicine_id: uuid.UUID) -> bool:
+    """Whether the attached prescription authorises this medicine.
+
+    A prescription covers a medicine when it has a line for it that is
+    still owed. Without a prescription at all, nothing is covered.
+    """
+    if context.prescription_id is None:
+        return False
+    return context.prescribed_medicines.get(medicine_id, Decimal("0")) > 0
 
 
 async def _price_line(
@@ -358,7 +426,14 @@ async def _price_line(
 
     # A medicine that requires a prescription may not be sold without one
     # (api-contracts §5.1).
-    if medicine.requires_prescription:
+    #
+    # The prescription must **cover this medicine** and must still owe it.
+    # A prescription that does not list the medicine does not authorise
+    # it, and a line that has already been dispensed in full authorises
+    # nothing more.
+    if medicine.requires_prescription and not _prescription_covers(
+        context, medicine.id
+    ):
         problems.append(
             {
                 "code": "sale.prescription_required",
@@ -621,6 +696,7 @@ async def validate_cart(
         session,
         customer_id=request.customer_id,
         location_id=request.location_id,
+        prescription_id=request.prescription_id,
     )
 
     invoice_discount = pricing_service.money(
@@ -634,18 +710,6 @@ async def validate_cart(
         invoice_discount_amount=invoice_discount,
         may_override=may_override,
     )
-
-    # A prescription is required when a line says so.
-    if request.prescription_id is None:
-        for result in results:
-            for line in result.lines:
-                if line.requires_prescription:
-                    result.problems.append(
-                        {
-                            "code": "sale.prescription_required",
-                            "params": {"medicine_id": str(line.medicine_id)},
-                        }
-                    )
 
     items_out: list[dict[str, Any]] = []
     for index, result in enumerate(results):
@@ -736,10 +800,19 @@ class _PaymentPlan:
 async def _resolve_payment_methods(
     session: AsyncSession,
     payments: list[SalePaymentInput],
+    *,
+    may_be_empty: bool = False,
 ) -> list[tuple[SalePaymentInput, PaymentMethod]]:
-    """The payment methods named by the tender, resolved and checked."""
+    """The payment methods named by the tender, resolved and checked.
+
+    `may_be_empty` allows a sale with no tender at all — a prescription
+    dispensed on account. The till does not use it: a customer at the
+    counter has not paid until a tender is taken.
+    """
     method_ids = {payment.payment_method_id for payment in payments}
     if not method_ids:
+        if may_be_empty:
+            return []
         raise ApiError(
             "validation.failed",
             "At least one payment is required.",
@@ -786,6 +859,7 @@ async def _plan_payments(
     grand_total: Decimal,
     customer: Customer | None,
     customer_balance: Decimal,
+    may_be_unpaid: bool = False,
 ) -> _PaymentPlan:
     """Resolve the tender into payments, change and the balance due.
 
@@ -801,7 +875,9 @@ async def _plan_payments(
     - A method that requires a reference needs one (card auth code, MFS
       transaction id).
     """
-    resolved = await _resolve_payment_methods(session, payments)
+    resolved = await _resolve_payment_methods(
+        session, payments, may_be_empty=may_be_unpaid
+    )
 
     plan = _PaymentPlan()
 
@@ -1028,6 +1104,7 @@ async def post_sale(
     actor_id: uuid.UUID,
     may_override: bool = False,
     idempotency_key: str | None = None,
+    may_be_unpaid: bool = False,
 ) -> tuple[Sale, bool]:
     """Post a sale, and every row that belongs to it.
 
@@ -1054,6 +1131,11 @@ async def post_sale(
     Returns the sale and whether it was **already posted** — a repeat of
     the same idempotency key returns the original sale rather than writing
     a second one.
+
+    `may_be_unpaid` allows a sale with no tender. A customer at the
+    counter has paid until a tender is taken, so the **till router**
+    requires one; but a prescription dispensed on account is a legitimate
+    unpaid sale, and the dispensing path is the only caller that sets this.
     """
     # A repeat of an earlier attempt returns the original sale (api-contracts
     # §5.2). The check is inside the transaction, so a concurrent duplicate
@@ -1077,6 +1159,7 @@ async def post_sale(
         session,
         customer_id=request.customer_id,
         location_id=request.location_id,
+        prescription_id=request.prescription_id,
     )
 
     invoice_discount = pricing_service.money(
@@ -1162,8 +1245,15 @@ async def post_sale(
         )
 
     # The prescription, when one is attached, must exist and be open.
+    #
+    # The check lives in `prescription_service`, which owns the expiry
+    # predicate. A sale may only be posted against a prescription that is
+    # still valid — the enforcement is on the **date**, not on the status
+    # flag, so it does not depend on the nightly job having run.
     if request.prescription_id is not None:
-        await _assert_prescription_open(session, request.prescription_id)
+        from app.services import prescription_service
+
+        await prescription_service.assert_dispensable(session, request.prescription_id)
 
     # --- the payments ------------------------------------------------------
     customer_balance = (
@@ -1178,6 +1268,7 @@ async def post_sale(
         grand_total=cart.grand_total,
         customer=context.customer,
         customer_balance=customer_balance,
+        may_be_unpaid=may_be_unpaid,
     )
 
     # A cash tender needs an open register session (DEC-15).
@@ -1542,40 +1633,6 @@ def _parse_client_timestamp(value: str) -> datetime:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=UTC)
     return parsed
-
-
-async def _assert_prescription_open(
-    session: AsyncSession,
-    prescription_id: uuid.UUID,
-) -> None:
-    """The attached prescription must exist and be open for dispensing.
-
-    The prescription's status updates in the **same** transaction as the
-    sale (spec §5.7), so the two can never disagree.
-
-    The `prescriptions` table ships in a later phase. Until it exists the
-    reference is carried on the sale but not resolved — the phase that
-    adds the table adds the status transition with it.
-    """
-    try:
-        from app.models.prescriptions import Prescription
-    except ImportError:
-        # The table is not there yet. The reference rides on the sale and
-        # is checked when the phase that adds the table lands.
-        return
-
-    prescription = (
-        await session.execute(
-            select(Prescription).where(Prescription.id == prescription_id)
-        )
-    ).scalar_one_or_none()
-
-    if prescription is None:
-        raise ApiError(
-            "validation.failed",
-            "The prescription was not found.",
-            params={"prescription_id": str(prescription_id)},
-        )
 
 
 async def _manufacturer_name(

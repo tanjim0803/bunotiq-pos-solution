@@ -13,8 +13,11 @@ from app.api.routers import (
     audit,
     auth,
     catalogue,
+    customers,
     devices,
     health,
+    prescriptions,
+    purchasing,
     roles,
     sales,
     staff,
@@ -33,4 +36,7 @@ master_router.include_router(audit.router)
 master_router.include_router(catalogue.router)
 master_router.include_router(stock.router)
 master_router.include_router(sales.router)
+master_router.include_router(customers.router)
+master_router.include_router(purchasing.router)
+master_router.include_router(prescriptions.router)
 master_router.include_router(sync.router)

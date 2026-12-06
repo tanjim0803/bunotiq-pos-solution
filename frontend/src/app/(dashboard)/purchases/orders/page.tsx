@@ -1,7 +1,29 @@
 "use client";
 
+/**
+ * The purchase-orders page.
+ *
+ * The lifecycle is:
+ *
+ * ```
+ * draft ──submit──> pending_approval ──approve──> approved ──(GRN)──> in_transit
+ *                                                            └─(all in)──> received
+ * any of the first four ──cancel──> cancelled
+ * ```
+ *
+ * **`in_transit` and `received` are derived**, never hand-set: the only
+ * event that proves goods moved is a goods receipt being posted. So
+ * this page never offers those two as an action — the server moves the
+ * order there on its own.
+ *
+ * The actions on each row are the ones the server will accept. A
+ * `draft` can be submitted; a `pending_approval` can be approved or
+ * cancelled; an `approved` one can be cancelled. Anything else offers
+ * nothing, because the server would reject it anyway.
+ */
+
 import { useMemo, useState } from "react";
-import { Download, Plus } from "lucide-react";
+import { Check, Plus, Send, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
@@ -9,257 +31,262 @@ import {
   DataTable,
   type TableColumn,
 } from "@/components/inventory/data-table";
-import { StatusBadge, type StatusTone } from "@/components/inventory/status-badge";
-import { RowMenu } from "@/components/inventory/row-menu";
-import { Pagination } from "@/components/inventory/pagination";
+import { StatusBadge } from "@/components/inventory/status-badge";
+import { CustomerStat } from "@/components/customers/customer-stat";
+import { purchaseOrderTones } from "@/components/purchases/status-tone";
 import { CreatePurchaseOrderModal } from "@/components/purchases/create-purchase-order-modal";
-import { formatCurrency } from "@/lib/format";
-
-type OrderStatus =
-  | "Draft"
-  | "Pending Approval"
-  | "Approved"
-  | "In Transit"
-  | "Received";
-
-type PaymentStatus = "Paid" | "Partial" | "Unpaid";
-
-type PurchaseOrder = {
-  reference: string;
-  supplier: string;
-  orderDate: string;
-  expected: string;
-  amount: number;
-  payment: PaymentStatus;
-  status: OrderStatus;
-};
-
-const orders: PurchaseOrder[] = [
-  {
-    reference: "PO-2024-001",
-    supplier: "PharmaCorp Distribution",
-    orderDate: "Dec 10, 2024",
-    expected: "Dec 20, 2024",
-    amount: 8500,
-    payment: "Paid",
-    status: "Received",
-  },
-  {
-    reference: "PO-2024-002",
-    supplier: "GlobalMed Supply",
-    orderDate: "Dec 12, 2024",
-    expected: "Dec 22, 2024",
-    amount: 5200.5,
-    payment: "Partial",
-    status: "In Transit",
-  },
-  {
-    reference: "PO-2024-003",
-    supplier: "HealthFirst Pharmacy",
-    orderDate: "Dec 13, 2024",
-    expected: "Dec 25, 2024",
-    amount: 12300,
-    payment: "Unpaid",
-    status: "Approved",
-  },
-  {
-    reference: "PO-2024-004",
-    supplier: "MediCare Distributors",
-    orderDate: "Dec 14, 2024",
-    expected: "Dec 28, 2024",
-    amount: 3400,
-    payment: "Unpaid",
-    status: "Pending Approval",
-  },
-  {
-    reference: "PO-2024-005",
-    supplier: "PharmaCorp Distribution",
-    orderDate: "Dec 15, 2024",
-    expected: "Dec 30, 2024",
-    amount: 7800,
-    payment: "Unpaid",
-    status: "Draft",
-  },
-];
-
-const paymentTones: Record<PaymentStatus, StatusTone> = {
-  Paid: "positive",
-  Partial: "warning",
-  Unpaid: "negative",
-};
-
-const orderTones: Record<OrderStatus, StatusTone> = {
-  Draft: "neutral",
-  "Pending Approval": "warning",
-  Approved: "info",
-  "In Transit": "warning",
-  Received: "positive",
-};
-
-const statusOptions = [
-  { value: "all", label: "All Status" },
-  { value: "Draft", label: "Draft" },
-  { value: "Pending Approval", label: "Pending Approval" },
-  { value: "Approved", label: "Approved" },
-  { value: "In Transit", label: "In Transit" },
-  { value: "Received", label: "Received" },
-];
-
-const columns: TableColumn<PurchaseOrder>[] = [
-  {
-    header: "Order #",
-    cell: (order) => (
-      <span className="text-[13px] font-semibold whitespace-nowrap text-strong">
-        {order.reference}
-      </span>
-    ),
-  },
-  {
-    header: "Supplier",
-    cell: (order) => (
-      <span className="text-[13px] whitespace-nowrap text-body">
-        {order.supplier}
-      </span>
-    ),
-  },
-  {
-    header: "Order Date",
-    cell: (order) => (
-      <span className="text-[12.5px] whitespace-nowrap text-faint">
-        {order.orderDate}
-      </span>
-    ),
-  },
-  {
-    header: "Expected",
-    cell: (order) => (
-      <span className="text-[12.5px] whitespace-nowrap text-faint">
-        {order.expected}
-      </span>
-    ),
-  },
-  {
-    header: "Amount",
-    align: "right",
-    cell: (order) => (
-      <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
-        {formatCurrency(order.amount)}
-      </span>
-    ),
-  },
-  {
-    header: "Payment",
-    align: "center",
-    cell: (order) => (
-      <StatusBadge tone={paymentTones[order.payment]}>
-        {order.payment}
-      </StatusBadge>
-    ),
-  },
-  {
-    header: "Status",
-    align: "center",
-    cell: (order) => (
-      <StatusBadge tone={orderTones[order.status]}>{order.status}</StatusBadge>
-    ),
-  },
-  {
-    header: "Actions",
-    align: "right",
-    cell: (order) => <RowMenu label={order.reference} />,
-  },
-];
-
-const pageSize = 10;
+import { ResourceState } from "@/components/ui/resource-state";
+import { useMessages } from "@/components/offline/message-provider";
+import { useAction, useResource } from "@/hooks/use-resource";
+import {
+  approvePurchaseOrder,
+  cancelPurchaseOrder,
+  listPurchaseOrders,
+  submitPurchaseOrder,
+  type PurchaseOrder,
+} from "@/lib/api/purchasing";
+import { formatCurrency, formatDate } from "@/lib/format";
 
 export default function PurchaseOrdersPage() {
+  const { t } = useMessages();
+  const { busy, error: actionError, run } = useAction();
+
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
-  const [page, setPage] = useState(1);
   const [addOpen, setAddOpen] = useState(false);
 
-  const filtered = useMemo(() => {
+  const orders = useResource<PurchaseOrder[]>(
+    () => listPurchaseOrders({ page_size: 100 }),
+    [],
+  );
+
+  const all = useMemo(() => orders.data ?? [], [orders.data]);
+
+  const rows = useMemo(() => {
     const term = query.trim().toLowerCase();
 
-    return orders.filter((order) => {
-      const matchesQuery =
-        term.length === 0 ||
-        order.reference.toLowerCase().includes(term) ||
-        order.supplier.toLowerCase().includes(term);
-
+    return all.filter((order) => {
       const matchesStatus = status === "all" || order.status === status;
+      if (!matchesStatus) return false;
+      if (!term) return true;
 
-      return matchesQuery && matchesStatus;
+      return (
+        order.po_number.toLowerCase().includes(term) ||
+        order.supplier_name.toLowerCase().includes(term)
+      );
     });
-  }, [query, status]);
+  }, [all, query, status]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const rows = filtered.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize
+  const draft = all.filter((order) => order.status === "draft");
+  const pending = all.filter((order) => order.status === "pending_approval");
+  const totalValue = all.reduce(
+    (sum, order) => sum + Number(order.total_amount),
+    0,
   );
+
+  async function submit(order: PurchaseOrder) {
+    await run(() => submitPurchaseOrder(order.id));
+    orders.reload();
+  }
+
+  async function approve(order: PurchaseOrder) {
+    await run(() => approvePurchaseOrder(order.id));
+    orders.reload();
+  }
+
+  async function cancel(order: PurchaseOrder) {
+    await run(() => cancelPurchaseOrder(order.id));
+    orders.reload();
+  }
+
+  const columns: TableColumn<PurchaseOrder>[] = [
+    {
+      header: t("purchaseOrders.number"),
+      cell: (order) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-strong">
+          {order.po_number}
+        </span>
+      ),
+    },
+    {
+      header: t("purchaseOrders.supplier"),
+      cell: (order) => (
+        <span className="text-[13px] whitespace-nowrap text-body">
+          {order.supplier_name}
+        </span>
+      ),
+    },
+    {
+      header: t("purchaseOrders.itemCount"),
+      align: "center",
+      cell: (order) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
+          {order.item_count}
+        </span>
+      ),
+    },
+    {
+      header: t("purchaseOrders.expectedDelivery"),
+      cell: (order) => (
+        <span className="text-[12.5px] whitespace-nowrap text-faint">
+          {order.expected_delivery_date
+            ? formatDate(order.expected_delivery_date)
+            : "—"}
+        </span>
+      ),
+    },
+    {
+      header: t("purchaseOrders.total"),
+      align: "right",
+      cell: (order) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
+          {formatCurrency(order.total_amount)}
+        </span>
+      ),
+    },
+    {
+      header: t("purchaseOrders.status"),
+      align: "center",
+      cell: (order) => (
+        <StatusBadge tone={purchaseOrderTones[order.status] ?? "neutral"}>
+          {t(`purchaseOrders.status.${order.status}`) || order.status}
+        </StatusBadge>
+      ),
+    },
+    {
+      header: t("common.actions"),
+      align: "right",
+      cell: (order) => (
+        <div className="flex items-center justify-end gap-1.5">
+          {order.status === "draft" ? (
+            <ActionButton
+              variant="soft"
+              size="sm"
+              disabled={busy}
+              onClick={() => void submit(order)}
+            >
+              <Send className="size-3.5" strokeWidth={2.1} />
+              {t("purchaseOrders.submit")}
+            </ActionButton>
+          ) : null}
+
+          {order.status === "pending_approval" ? (
+            <ActionButton
+              variant="primary"
+              size="sm"
+              disabled={busy}
+              onClick={() => void approve(order)}
+            >
+              <Check className="size-3.5" strokeWidth={2.2} />
+              {t("purchaseOrders.approve")}
+            </ActionButton>
+          ) : null}
+
+          {order.status === "draft" ||
+          order.status === "pending_approval" ||
+          order.status === "approved" ? (
+            <ActionButton
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => void cancel(order)}
+            >
+              <X className="size-3.5" strokeWidth={2.1} />
+              {t("purchaseOrders.cancel")}
+            </ActionButton>
+          ) : null}
+        </div>
+      ),
+    },
+  ];
+
+  const statusOptions = [
+    { value: "all", label: t("common.all") },
+    { value: "draft", label: t("purchaseOrders.status.draft") },
+    {
+      value: "pending_approval",
+      label: t("purchaseOrders.status.pending_approval"),
+    },
+    { value: "approved", label: t("purchaseOrders.status.approved") },
+    { value: "in_transit", label: t("purchaseOrders.status.in_transit") },
+    { value: "received", label: t("purchaseOrders.status.received") },
+    { value: "cancelled", label: t("purchaseOrders.status.cancelled") },
+  ];
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Purchase Orders"
-        description="What is on order, and what is still outstanding."
+        title={t("purchaseOrders.title")}
+        description={t("purchaseOrders.subtitle")}
         actions={
-          <>
-            <ActionButton variant="outline">
-              <Download className="size-4" strokeWidth={1.9} />
-              Export
-            </ActionButton>
-            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
-              <Plus className="size-4" strokeWidth={2.2} />
-              New order
-            </ActionButton>
-          </>
+          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
+            <Plus className="size-4" strokeWidth={2.2} />
+            {t("purchaseOrders.add")}
+          </ActionButton>
         }
       />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <CustomerStat
+          label={t("purchaseOrders.status.draft")}
+          value={draft.length}
+        />
+        <CustomerStat
+          label={t("purchaseOrders.status.pending_approval")}
+          value={pending.length}
+          tone="warning"
+        />
+        <CustomerStat
+          label={t("purchaseOrders.total")}
+          value={formatCurrency(totalValue)}
+          tone="brand"
+        />
+      </div>
 
       <Toolbar className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <SearchField
           className="flex-1"
-          placeholder="Search orders..."
+          placeholder={t("purchaseOrders.searchPlaceholder")}
           value={query}
-          onChange={(value) => {
-            setQuery(value);
-            setPage(1);
-          }}
+          onChange={setQuery}
+          ariaLabel={t("common.search")}
         />
         <Select
-          ariaLabel="Filter purchase orders by status"
+          ariaLabel={t("purchaseOrders.status")}
           options={statusOptions}
           value={status}
-          onChange={(value) => {
-            setStatus(value);
-            setPage(1);
-          }}
-          className="sm:w-[170px]"
+          onChange={setStatus}
+          className="sm:w-[190px]"
         />
       </Toolbar>
 
-      <DataTable
-        columns={columns}
-        rows={rows}
-        getRowKey={(order) => order.reference}
-        minWidth="min-w-[1040px]"
-        emptyMessage="No purchase orders match your search."
-        footer={
-          <Pagination
-            summary={`Showing ${filtered.length} of ${orders.length} orders`}
-            page={currentPage}
-            totalPages={totalPages}
-            onPageChange={setPage}
-          />
-        }
-      />
+      {actionError ? (
+        <p className="text-[12px] text-negative" role="alert">
+          {actionError.message}
+        </p>
+      ) : null}
+
+      <ResourceState
+        loading={orders.loading}
+        error={orders.error}
+        empty={rows.length === 0}
+        hasRows={rows.length > 0}
+        emptyMessage={t("purchaseOrders.empty")}
+        onRetry={orders.reload}
+      >
+        <DataTable
+          columns={columns}
+          rows={rows}
+          getRowKey={(order) => order.id}
+          minWidth="min-w-[1040px]"
+          emptyMessage={t("purchaseOrders.empty")}
+        />
+      </ResourceState>
 
       <CreatePurchaseOrderModal
         open={addOpen}
         onClose={() => setAddOpen(false)}
+        onSaved={orders.reload}
       />
     </div>
   );

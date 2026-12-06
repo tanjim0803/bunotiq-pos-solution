@@ -289,6 +289,17 @@ async def create_sale(
     """
     key = _require_idempotency_key(idempotency_key)
 
+    # A sale at the till **must be tendered**. The rule belongs to the
+    # till, not to the document: a sale raised by the dispensing path may
+    # be posted unpaid, but a customer at the counter has not paid until
+    # a tender is taken.
+    if not body.payments:
+        raise ApiError(
+            "validation.failed",
+            "A sale must have at least one payment.",
+            params={"field": "payments"},
+        )
+
     sale, already_posted = await sale_service.post_sale(
         session,
         body,

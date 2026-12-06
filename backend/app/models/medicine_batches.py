@@ -11,6 +11,7 @@ batch is sellable only when `status = 'active'` and
 `expiry_date > today` (Asia/Dhaka) (data-dictionary §7.1).
 """
 
+import uuid
 from datetime import date
 from decimal import Decimal
 
@@ -25,7 +26,6 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampAndUpdateMixin, UUIDPrimaryKeyMixin
@@ -80,10 +80,13 @@ class MedicineBatch(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
     medicine_id: Mapped[str] = mapped_column(
         ForeignKey("medicines.id", ondelete="CASCADE"), nullable=False
     )
-    # `supplier_id`, `purchase_id` and `goods_receipt_item_id` point at
-    # Purchasing tables that arrive in Phase 6. They are added there, rather
-    # than here with half-finished constraints.
-    supplier_id: Mapped[str | None] = mapped_column(PGUUID(as_uuid=True))
+    # `supplier_id`, `purchase_id` and `goods_receipt_item_id` point at the
+    # Purchasing tables, added in Phase 6. The batch carries its supplier
+    # because a batch number is unique per (medicine, supplier) — two
+    # suppliers may both ship a batch called "B-2214".
+    supplier_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("suppliers.id", ondelete="SET NULL"), nullable=True
+    )
     manufacturer_id: Mapped[str | None] = mapped_column(
         ForeignKey("manufacturers.id", ondelete="SET NULL"), nullable=True
     )
@@ -105,8 +108,13 @@ class MedicineBatch(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
         Numeric(14, 2), nullable=False, server_default="0"
     )
 
-    purchase_id: Mapped[str | None] = mapped_column(PGUUID(as_uuid=True))
-    goods_receipt_item_id: Mapped[str | None] = mapped_column(PGUUID(as_uuid=True))
+    purchase_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("purchases.id", ondelete="SET NULL"), nullable=True
+    )
+    goods_receipt_item_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("goods_receipt_items.id", ondelete="SET NULL", use_alter=True),
+        nullable=True,
+    )
 
     notes: Mapped[str | None] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(

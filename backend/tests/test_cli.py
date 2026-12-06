@@ -12,14 +12,20 @@ The rules under test:
   stored.
 
 **There can only ever be one owner**, so the `no_existing_owner` fixture
-clears any owner before each test. Without it the owner-creating tests
+demotes any owner before each test. Without it the owner-creating tests
 would depend on whether the database already had one.
+
+The owner is **demoted, not deleted**. A staff member who created a sale,
+a purchase order or a prescription cannot be deleted: those foreign keys
+are `RESTRICT`, deliberately, because a record of what happened must
+never lose the person who did it — and the dispensing rows are
+append-only, so they cannot be deleted either.
 """
 
 import uuid
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import select, update
 
 from app.core.passwords import hash_password, verify_password
 from app.database.session import AsyncSessionLocal
@@ -35,14 +41,27 @@ WEAK_PASSWORD = "short"  # noqa: S105 — a test fixture
 
 @pytest.fixture(autouse=True)
 async def no_existing_owner() -> None:
-    """Remove any owner account, so the CLI starts from a known state.
+    """Make sure there is no owner account, so the CLI starts known.
 
     There can only ever be one owner, so the owner-creating tests would
     otherwise depend on whether the database already had one — which is
     not something a test should depend on.
+
+    **The owner is demoted, not deleted.** A staff member who created a
+    sale, a purchase order or a prescription cannot be deleted: those
+    foreign keys are `RESTRICT`, deliberately, because a record of what
+    happened must never lose the person who did it — and the dispensing
+    rows are **append-only**, so they cannot be deleted either.
+
+    Demoting leaves the history intact and still gives the CLI the
+    "there is no owner" state it needs.
     """
     async with AsyncSessionLocal() as session:
-        await session.execute(delete(StaffMember).where(StaffMember.is_owner.is_(True)))
+        await session.execute(
+            update(StaffMember)
+            .where(StaffMember.is_owner.is_(True))
+            .values(is_owner=False)
+        )
         await session.commit()
 
 

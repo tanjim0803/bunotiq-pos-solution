@@ -1,9 +1,11 @@
 # BunotiQ Pharmacy POS — Decision Record
 
-**Version:** 1.0 · **Updated:** 5 December 2026
+**Version:** 1.1 · **Updated:** 6 December 2026
 
 Phase 0 of the roadmap (`docs/product-specifications.md` §13). This file records
-the resolutions of **DEC-1 … DEC-18**, the decisions that were open in spec §12.
+the resolutions of **DEC-1 … DEC-18**, the decisions that were open in spec §12,
+and **DEC-19 … DEC-24**, the decisions Phase 6 had to make while it built the
+Purchasing and Prescriptions groups.
 
 The spec is the reference for *what must be true*. This file records *why it is
 that way* — the reasoning behind each choice, so a later change can challenge a
@@ -51,10 +53,21 @@ to implement it — it is an open question with a named owner and a deadline.
 | DEC-16 | Receipt numbering | **Decided** — `{PREFIX}{YYMM}-{NNNN}`, prefix configurable | Phase 3 |
 | DEC-17 | Prescription validity period | **Decided** — 30 days, configurable | Phase 6 |
 | DEC-18 | Refund policy on returns | **Decided** — original method or credit, never cash unless approved | Phase 6 |
+| DEC-19 | Where a PO's `in_transit` and `received` come from | **Decided** — derived from posted GRNs, never hand-set | Phase 6 |
+| DEC-20 | When a supplier is paid | **Decided** — at post time in Phase 6; a separate settle endpoint is Phase 7 | Phase 6 |
+| DEC-21 | How a purchase return reaches `rejected` | **Decided** — a `reject` endpoint gated on the approval permission | Phase 6 |
+| DEC-22 | How a prescription is edited | **Decided** — `PATCH`, legal only before the first dispense | Phase 6 |
+| DEC-23 | How dispensing, sale and prescription stay in step | **Decided** — the dispensing calls the sale service; one transaction | Phase 6 |
+| DEC-24 | Where attachment bytes live | **Decided** — the filesystem, behind an authorising endpoint; the `/media` mount is removed | Phase 6 |
 
 **Two decisions remain provisional.** DEC-2 and DEC-7's rate both require a fact
 only the pilot pharmacy can supply. Neither blocks Phase 1, Phase 2 or the
 architecture of any later phase — see each entry for exactly what it holds up.
+
+**DEC-19 … DEC-24 were settled in Phase 6** rather than in Phase 0, because they
+concern contracts that did not exist until the Purchasing and Prescriptions
+groups were built. Each is a decision the schema now encodes, and each is
+revisable on the trigger its entry names.
 
 ---
 
@@ -350,6 +363,8 @@ by removing a capability.
 - Clinical notes are a separate matter — see DEC-9.
 
 **Blocks.** Phase 6 (customers, purchases, prescriptions) — F-48, F-53.
+**Shipped** in Phase 6: the four PHI fields are absent, not null, from the
+response when the caller lacks the grant.
 
 **Revisit when.** A documented legal or business need for a specific patient
 field is established. The need is written down before the field is populated.
@@ -566,6 +581,8 @@ an invoice, the books would show revenue that never existed.
 
 **Blocks.** Phase 6 (customers, purchases, prescriptions) — F-69 in
 `docs/features-planning.md`, and the quotation table work.
+**Shipped** in Phase 6 for the purchasing side: quotations are Phase 7, and
+the purchase-order line editor is built.
 
 **Revisit when.** The pilot wants quotations to hold a price for a period
 long enough to be honoured at conversion.
@@ -678,6 +695,9 @@ re-issued with a longer window.
   medicine is in stock.
 
 **Blocks.** Phase 6 (customers, purchases, prescriptions) — F-48, F-50.
+**Shipped** in Phase 6: `valid_until = issue_date + validity_days` (default
+30), the expiry job marks the record and never deletes it, and enforcement
+is a date comparison rather than a dependency on the job having run.
 
 **Revisit when.** The pilot's prescribers routinely use a different window, or
 chronic-condition prescriptions need a longer default.
@@ -716,9 +736,237 @@ cash refund is an unrecorded removal of money and unrecorded return of stock.
 
 **Blocks.** Phase 6 (customers, purchases, prescriptions) — the sale-return
 and purchase-return work.
+**Shipped** in Phase 6: restock is approved **per item**, the two returns
+pages speak one vocabulary, and the refund is bounded by what was paid.
 
 **Revisit when.** The pilot needs cash refunds without per-transaction
 approval, or requires a refund policy that differs by payment method.
+
+---
+
+### DEC-19 — Where a purchase order's `in_transit` and `received` come from
+
+**Decision.** Both states are **derived from posted goods receipts**, never
+set by hand. `in_transit` when the first GRN is posted against the PO;
+`received` when every PO line's `received_quantity` equals its `quantity`.
+
+**Status.** Decided.
+
+**Rationale.** The contract lists six PO states but only `submit`, `approve`
+and `cancel` have endpoints — so two states had no home. The obvious
+home for a hand-set flag is the worst one, because a flag can be set
+without anything having physically happened.
+
+`in_transit` is a **physical** state. The only event that proves the goods
+moved is a goods receipt being posted: the batch, the stock level and the
+stock movement are written in one transaction. Deriving the state from that
+event makes it **unforgeable** — a PO cannot claim to be in transit because
+somebody set a column, only because a receipt was actually posted against it.
+
+`received` is derived from the PO lines' `received_quantity`, which is
+itself recomputed from the posted GRN items — never taken from the client. A
+client that claims to have received more than it ordered is rejected with
+`422 purchase.receipt_exceeds_ordered`.
+
+**Implementation notes.**
+- `POST /goods-receipts/{id}/post` is the only writer of either state.
+- The PO must be `approved` (or already `in_transit`) to be received against;
+  otherwise `422 purchase.approval_required` (F-41).
+- The purchase's own `goods_receipt_status` moves `pending → partial →
+  received` on the same trigger, and is **independent** of the purchase's
+  `payment_status` (F-45).
+
+**Blocks.** Phase 6 (purchasing).
+
+**Revisit when.** The pilot needs a "partially received" state on the PO
+itself that distinguishes "some goods received" from "goods received and in
+transit".
+
+---
+
+### DEC-20 — When a supplier is paid
+
+**Decision.** **Payment is taken at post time.** `POST /purchases/{id}/post`
+accepts an optional `payments` array and sets `paid_amount`, `balance_due`
+and `payment_status` in the posting transaction. A **separate**
+`POST /purchases/{id}/payments` endpoint is **deferred to Phase 7**.
+
+**Status.** Decided.
+
+**Rationale.** F-45 requires that "partial payment with goods received" be
+representable, and the contract says the two axes are independent. Payment
+at post time makes that representable: a purchase can be posted with half
+its value paid, and a GRN can then be received against it — `payment_status
+= 'partial'` and `goods_receipt_status = 'partial'` at the same time.
+
+The separate settle-after-posting endpoint is genuinely different work: it
+writes to the Finance ledger (`financial_transactions`) and so needs
+`finance.record_payments` — a permission Phase 6 does not need and Phase 7
+does. Deferring it keeps Phase 6's scope the TODO's scope.
+
+**Implementation notes.**
+- `payment_status` is **never accepted from a client**. It is recomputed from
+  `paid_amount` against `total_amount`, exactly as the sale path does, so a
+  client cannot mark its own purchase paid.
+- The same is true of `subtotal`, `discount_total`, `tax_total` and
+  `total_amount` — the server recomputes every one of them.
+
+**Blocks.** Phase 6 (purchasing).
+
+**Revisit when.** The Finance ledger exists and a balance can be settled
+against it.
+
+---
+
+### DEC-21 — How a purchase return reaches `rejected`
+
+**Decision.** A new **`POST /purchase-returns/{id}/reject`**, gated on
+`purchases.approve_orders`, requiring a `reason`, writing an audit row.
+
+**Status.** Decided.
+
+**Rationale.** The `rejected` state exists in the schema. A state that
+cannot be entered is **dead schema** — it makes the status vocabulary a lie,
+and every reader of the list has to ask which statuses are real.
+
+Rejecting is an **approval act**, so it takes the approval permission, not
+the returns permission. The person who raised the return is not the person
+who decides it. `approve` and `reject` are the two sides of one decision,
+and they must not sit with the same person.
+
+**Implementation notes.**
+- A rejection sets `status = 'rejected'`, records the rejector in
+  `approved_by`/`approved_at`, leaves `credit_issued_at` **null**, and writes
+  **no** `stock_movements` row. Nothing left the shelf, so nothing moves.
+- `approve` moves `pending → approved → completed` in one transaction:
+  restock and credit happen together, so a return is never credited without
+  the stock and never restocked without the credit.
+
+**Blocks.** Phase 6 (purchasing).
+
+**Revisit when.** The pilot wants a returns queue with a separate
+supervisor role, or a return that can be withdrawn by the raiser.
+
+---
+
+### DEC-22 — How a prescription is edited
+
+**Decision.** **`PATCH /api/v1/prescriptions/{id}` is added**, gated on
+`prescriptions.create`, and it is **legal only while nothing has been
+dispensed**. After the first dispense the prescription freezes with
+`409 prescription.already_dispensed`.
+
+**Status.** Decided.
+
+**Rationale.** The contract has no `PATCH`, so a prescription could be
+created and read but never corrected. That is wrong in the most common case:
+a pharmacist who mistypes a dosage should not have to void the clinical
+record and start again — a voided record is a false statement in the
+patient's history.
+
+Before the first dispense, a prescription **is** a draft clinical record, and
+editing it in place is correct. After a dispense it is an **authorisation
+already acted upon** — the pack left the shelf against it — and editing it
+would make the record disagree with what was dispensed.
+
+**Implementation notes.**
+- **Lines are replaced, not merged.** A line the client omits becomes
+  `status = 'cancelled'`; it is never deleted, because a cancelled line is
+  part of the clinical history.
+- `dispensed_quantity` is **never client-writable**, and a PATCH that would
+  reduce a dispensed line is `422 prescription.quantity_exceeded`.
+- Every edit writes an audit row.
+- **No `route` column is added.** The data dictionary lists 22 columns for
+  `prescriptions` and none is a route; the dictionary is not amended to fit
+  an implementation.
+
+**Blocks.** Phase 6 (prescriptions).
+
+**Revisit when.** The pilot needs a pharmacist to amend a dispensed
+prescription — an amendment record, not an edit, would be the right shape.
+
+---
+
+### DEC-23 — How dispensing, sale and prescription stay in step
+
+**Decision.** **`POST /prescriptions/{id}/dispensings` calls
+`sale_service.post_sale()`** rather than duplicating it. One transaction
+writes the sale, the sale items, the payments, the stock movements, the
+stock levels, the customer ledger row, the cash movement and the audit row,
+then the `dispensings` row, the `dispensing_items` and the prescription
+status updates.
+
+**Status.** Decided.
+
+**Rationale.** A dispense **is** a sale — the pack leaves the shelf, the
+customer pays, the ledger moves. If the dispensing path wrote its own
+stock movements and its own prices, there would be two implementations of
+"sell something", and they would drift. Calling the sale service means the
+dispensing path gets the FEFO batch selection, the group discount, the tax
+rules, the customer ledger and the cash movement **for free**, and cannot
+disagree with the till about any of them.
+
+**Implementation notes.**
+- **No client price, discount or total is read.** `post_sale` recomputes
+  everything from the batch's `selling_price` and the customer's group
+  discount, exactly as a till sale.
+- A **partial dispense is first-class** (ACC-12): a line dispensed 10 of 20
+  keeps `dispensed_quantity = 10.000` and `status = 'partially_dispensed'`,
+  and only the 10 that left the shelf is deducted.
+- A line split across two batches produces **two** `sale_items` and **two**
+  `dispensing_items`, each with its own `batch_id` — the existing FEFO
+  splitter already produces one allocation per batch.
+- The expiry enforcement is a **date comparison**, not the status flag. The
+  nightly job marks the record so it *is visible* as expired, but
+  enforcement must not depend on the job having run; both use the same
+  predicate, in one function.
+
+**Blocks.** Phase 6 (prescriptions).
+
+**Revisit when.** The pilot needs a dispensing flow that does not create a
+sale — a ward stock issue, or a return-to-shelf without a charge.
+
+---
+
+### DEC-24 — Where attachment bytes live
+
+**Decision.** **The filesystem**, under a new `ATTACHMENT_ROOT`, in a
+per-prescription subdirectory with a **generated** filename
+(`{uuid4().hex}{ext}`). The bytes are served **only** through
+`GET /attachments/{id}/content`, which requires `prescriptions.view`,
+writes an `audit_logs` row on **every** access, and returns
+`Cache-Control: no-store, private`.
+
+**Status.** Decided.
+
+**Rationale.** The uploaded filename is a **traversal vector** — a name like
+`../../etc/passwd` or `..\..\windows\system32` escapes any directory the
+server picks. Generating the name removes the vector entirely: the client's
+name is never a path, only a piece of display metadata.
+
+Serving the bytes from a static mount would be worse. `/media` served every
+file with **no authorisation check and no access log** — a clinical
+photograph readable by anyone who guessed the path, and no record that
+anyone read it. DEC-9 forbids that, so **the `/media` mount is removed**
+from `backend/app/main.py`.
+
+`prescription_attachments.stored_path` is the seam: if the pilot moves to
+object storage, the column changes meaning and the endpoint does not.
+
+**Implementation notes.**
+- `file_name` is metadata for display only. The stored path never contains
+  the original filename.
+- Upload validates the content type against an allowlist **and** checks the
+  **magic bytes**, not the extension, and enforces the 10 MB limit while
+  streaming — so a refused upload writes **no file**.
+- `DELETE /attachments/{id}` soft-deletes the row (`deleted_at`), removes the
+  file and writes an audit row.
+- Attachments are **never cached offline**.
+
+**Blocks.** Phase 6 (prescriptions).
+
+**Revisit when.** The pilot stores attachments off the shop computer, or the
+attachment volume needs to be shared across terminals.
 
 ---
 
@@ -730,9 +978,12 @@ that builds them:
 
 | Item | Decided in |
 |---|---|
-| Prescription attachment storage — backend filesystem vs object storage | Phase 6 |
-| Approval workflow depth — does a purchase need a second approver? | Phase 6 |
 | The `tax_rules` seed values | Phase 3, after DEC-7's rate is confirmed |
+
+The two Phase 6 items that used to sit here are now decided: prescription
+attachment storage is **DEC-24**, and the approval workflow depth is
+**DEC-19** and **DEC-21** — one approver on a purchase order, and a rejection
+that takes the approval permission.
 
 ---
 
@@ -741,3 +992,4 @@ that builds them:
 | Date | Change |
 |---|---|
 | 5 December 2026 | Initial record. DEC-1..DEC-18 resolved. DEC-2 and DEC-7's rate recorded as provisional pending pilot-pharmacy confirmation. |
+| 6 December 2026 | DEC-19..DEC-24 added, settled while Phase 6 built the Purchasing and Prescriptions groups. The two open items that named Phase 6 — attachment storage and the approval workflow depth — are now decided (DEC-24, DEC-19 and DEC-21) and removed from the open list. |

@@ -174,7 +174,10 @@ class Sale(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
         CHAR(3), nullable=False, server_default="BDT"
     )
 
-    prescription_id: Mapped[str | None] = mapped_column(PGUUID(as_uuid=True))
+    #: The prescription this sale dispensed against, when it did.
+    prescription_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("prescriptions.id", ondelete="SET NULL"), nullable=True
+    )
     customer_note: Mapped[str | None] = mapped_column(Text)
 
     idempotency_key: Mapped[str | None] = mapped_column(String(128))

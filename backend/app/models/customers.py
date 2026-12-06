@@ -83,7 +83,7 @@ class Customer(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default="true"
     )
-    created_by: Mapped[str | None] = mapped_column(
+    created_by: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("staff_members.id", ondelete="SET NULL"), nullable=True
     )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

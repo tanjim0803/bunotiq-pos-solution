@@ -254,6 +254,7 @@ async def resolve_tax(
     session: AsyncSession,
     medicine: Medicine,
     business_date: date,
+    tax_type: str = TAX_TYPE_SALES,
 ) -> ResolvedTax:
     """The tax that applies to a medicine, resolved from `tax_rules`.
 
@@ -262,8 +263,13 @@ async def resolve_tax(
     rather than an error state.
 
     A medicine may name its own rule (`medicines.tax_rule_id`); otherwise
-    the default sales rule applies. A rule that is inactive, out of its
-    effective window, or of the `exempt` type contributes no tax.
+    the default rule for the `tax_type` applies. A rule that is inactive,
+    out of its effective window, or of the `exempt` type contributes no
+    tax.
+
+    `tax_type` selects **which** rule applies: a sale line resolves the
+    `sales` rule and a purchase line resolves the `purchase` rule. It
+    defaults to `sales`, so the sale path is unchanged.
     """
     rules = (
         (
@@ -282,7 +288,7 @@ async def resolve_tax(
             rule_id=None,
             rate=Decimal("0.0000"),
             tax_included_in_price=False,
-            tax_type=TAX_TYPE_SALES,
+            tax_type=tax_type,
         )
 
     chosen: TaxRule | None = None
@@ -298,18 +304,14 @@ async def resolve_tax(
                 rule
                 for rule in rules
                 if rule.applies_to_medicine_category_id == medicine.category_id
-                and rule.tax_type == TAX_TYPE_SALES
+                and rule.tax_type == tax_type
             ),
             None,
         )
 
     if chosen is None:
         chosen = next(
-            (
-                rule
-                for rule in rules
-                if rule.is_default and rule.tax_type == TAX_TYPE_SALES
-            ),
+            (rule for rule in rules if rule.is_default and rule.tax_type == tax_type),
             None,
         )
 
@@ -318,7 +320,7 @@ async def resolve_tax(
             rule_id=None,
             rate=Decimal("0.0000"),
             tax_included_in_price=False,
-            tax_type=TAX_TYPE_SALES,
+            tax_type=tax_type,
         )
 
     if not _rule_is_effective(chosen, business_date):
@@ -326,7 +328,7 @@ async def resolve_tax(
             rule_id=None,
             rate=Decimal("0.0000"),
             tax_included_in_price=False,
-            tax_type=TAX_TYPE_SALES,
+            tax_type=tax_type,
         )
 
     if chosen.tax_type == TAX_TYPE_EXEMPT:

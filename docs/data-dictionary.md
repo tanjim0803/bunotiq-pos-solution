@@ -1,11 +1,14 @@
 # BunotiQ Pharmacy POS — Data Dictionary
 
-**Version:** 1.0 · **Updated:** 5 December 2026
+**Version:** 1.1 · **Updated:** 6 December 2026
 
 Every column of every table: its type, whether it is nullable, the
 constraints it carries, the stable codes it accepts, and what it is for.
 
-**Status:** contract only. No table exists. No migration has run.
+**Status:** contract, with the implementation state recorded per group in
+§1.1. Phases 1–6 are built and migrated; the Finance, Notifications and
+the remaining Stock and Sales tables are Phase 7+ and are specified here
+but **do not exist in the database yet**.
 
 **Source of truth:** `docs/database-planning.md` §3. This file is
 **generated** from it by `docs/_build_dict.py`; edit the plan, not this
@@ -16,6 +19,37 @@ file. The visual companion is `docs/database-erd.html`.
 ## 1. Contents
 
 **70 tables · 964 columns · 179 foreign keys** in 11 groups.
+
+### 1.1 What is built
+
+The figures above are the **contract**: every table the product needs.
+Not all of it is in the database yet. This table says which is.
+
+| Group | Tables | Contracted | Built | Migration |
+|---|---:|---:|---:|---|
+| Config | 6 | 6 | **6** | `0001` |
+| Access | 9 | 9 | **9** | `0002`, `0004` |
+| Catalogue | 8 | 8 | **8** | `0003` |
+| Purchasing | 9 | 9 | **9** | `0008` — Phase 6 |
+| Stock | 9 | 9 | **3** | `0003`; the 6 adjustment/transfer/count tables are Phase 7 |
+| Customers | 3 | 3 | **3** | `0004` |
+| Sales | 7 | 7 | **5** | `0005`; `quotations` and `quotation_items` are Phase 7 |
+| Prescriptions | 4 | 4 | **4** | `0008` — Phase 6 |
+| Finance | 6 | 6 | **3** | `0005`; `expenses`, `income_entries` and `financial_transactions` are Phase 7 |
+| Notifications | 2 | 2 | **0** | Phase 7 |
+| Devices & audit | 7 | 7 | **7** | `0002`, `0007`, `0008` |
+| **Total** | **70** | **70** | **57** | head `0008` |
+
+**The 13 tables that are specified but not built** are all Phase 7 work:
+`stock_adjustments`, `stock_adjustment_items`, `stock_transfers`,
+`stock_transfer_items`, `stock_counts`, `stock_count_items`,
+`quotations`, `quotation_items`, `expenses`, `income_entries`,
+`financial_transactions`, `notifications`, `notification_recipients`.
+
+The **built** figures, measured from the live database at head `0008`,
+are **57 tables · 785 columns · 137 foreign keys**.
+
+### 1.2 Groups
 
 | Group | Tables | Columns | Foreign keys |
 |---|---:|---:|---:|
@@ -2947,23 +2981,36 @@ offline client never mints one.
 
 ### 14.4 Immutability tiers
 
+The tier says how hard the row is to change. The **enforcement** column
+says how that is actually kept — a tier that is only a convention is not
+a guarantee, so the two are never conflated.
+
 | Tier | Tables | Enforcement |
 |---|---|---|
-| **Append-only** | `stock_movements`, `audit_logs`, `security_events`, `sync_operations` | `REVOKE UPDATE, DELETE` from the application role; insert-only grants |
-| **Immutable after posting** | `sales`, `sale_items`, `sale_payments`, `customer_transactions`, `cash_movements`, `stock_adjustments`, `purchases` | Application rule. A correction is a reversal row, never an `UPDATE` |
+| **Append-only** | `audit_logs`, `security_events`, `sync_operations`, `customer_transactions`, `dispensings`, `dispensing_items` | `bunotiq_append_only()` trigger — a `BEFORE UPDATE OR DELETE` trigger that raises. Attached in `0002`, `0007` and `0008` |
+| **Immutable after posting** | `sales`, `sale_items`, `sale_payments`, `cash_movements`, `purchases` | Application rule. A correction is a reversal row, never an `UPDATE` |
 | **Mutable** | `medicines`, `customers`, `staff_members`, `roles`, settings | Ordinary `UPDATE`, audited |
+
+**`stock_movements` is a known gap.** It is specified as append-only — a
+movement is evidence — but **no trigger is attached to it**. `0003` built
+the table without the guard that `0002` gives the audit tables. The rows
+are only protected by the application rule "never update a movement",
+which is a convention, not a guarantee. The trigger belongs in the next
+migration that touches `stock_movements`; until then the guarantee the
+dictionary used to imply here was overstated, and this paragraph is the
+honest statement of it.
 
 ---
 
 ## 15. Next
 
-1. Write the Alembic models from this dictionary — Phase 1 foundation
-   tables first: `number_sequences`, `locations`, `business_settings`,
-   `pharmacy_profile`, `audit_logs`.
-2. Import every model in `backend/alembic/env.py`. Autogenerate silently
-   misses models it cannot see.
-3. Generate and run the first migration against PostgreSQL 16, then prove
-   it runs on a clean database and from the previous version.
-4. Keep `docs/database-planning.md` §3 as the source of truth. When a
+1. **Phase 7 builds the 13 missing tables** — the Finance, Notification,
+   quotation, and stock adjustment/transfer/count tables listed in §1.1.
+   Each one moves from "contracted" to "built" here and in
+   `docs/database-planning.md`.
+2. **Attach the `stock_movements` append-only trigger.** §14.4 explains
+   the gap; the guard is one `CREATE TRIGGER` in the next migration that
+   touches the table.
+3. Keep `docs/database-planning.md` §3 as the source of truth. When a
    column changes there, re-run `python docs/_extract_erd.py` and
    `python docs/_build_dict.py`.

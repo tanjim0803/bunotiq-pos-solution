@@ -125,9 +125,17 @@ second record.
 
 ## 2. Table inventory
 
-**69 tables in 11 groups** — the 58 named in spec §4, plus 11 the features
+**70 tables in 11 groups** — the 58 named in spec §4, plus 12 the features
 require. Every table is listed here; §3 details each one. The additions are
 marked ▲ and each is justified in its own section.
+
+**Built so far:** 57 of the 70. The 13 that are specified but not yet in
+the database are the Phase 7 tables — `stock_adjustments`,
+`stock_adjustment_items`, `stock_transfers`, `stock_transfer_items`,
+`stock_counts`, `stock_count_items`, `quotations`, `quotation_items`,
+`expenses`, `income_entries`, `financial_transactions`, `notifications`
+and `notification_recipients`. The live figures at head `0008` are
+**57 tables · 785 columns · 137 foreign keys**.
 
 | # | Group | Table | Purpose | Key relationships |
 |---|---|---|---|---|
@@ -200,10 +208,11 @@ marked ▲ and each is justified in its own section.
 | 67 | Devices & audit | `audit_logs` | Append-only audit trail | → `staff_members` |
 | 68 | Devices & audit | `security_events` | Auth/security event log | → `staff_members` |
 | 69 | Prescriptions | `prescription_attachments` ▲ | Attachment metadata. Bytes live outside the web root | → `prescriptions` |
+| 70 | Access | `staff_password_resets` ▲ | One-time password-reset tokens. A token is stored as a hash and expires | → `staff_members` |
 
-### The eleven additions to the spec's table list
+### The twelve additions to the spec's table list
 
-Spec §4 lists 58 tables. The features require eleven more. Each is listed with
+Spec §4 lists 58 tables. The features require twelve more. Each is listed with
 its reason, so a reviewer can reject any of them.
 
 | # | Table | Why the spec's 58 are not enough |
@@ -219,6 +228,7 @@ its reason, so a reviewer can reject any of them.
 | ▲59 | `income_entries` | F-67 requires other income as a source (`sales`, `services`, `refunds`, `other`), distinct from sales and expenses |
 | ▲66 | `device_data_scopes` | F-105 and F-110 require pull to be **scoped by permissions** and clinical data never cached offline. That enforcement point needs a table |
 | ▲69 | `prescription_attachments` | F-53 requires prescription files stored **outside the public web root** and served through an authorising endpoint with access logged. The file bytes are on disk; only the metadata is relational |
+| ▲70 | `staff_password_resets` | The password reset is a **token**, not a flag on the staff row. A one-time token has to be stored with its hash, its expiry and its use, and it must be consumed — a boolean column on `staff_members` cannot say which reset a staff member used, or when |
 
 ### Not modelled as tables
 
@@ -2478,18 +2488,22 @@ silently misses it.
 
 ## 9. Index and constraint summary
 
-Roughly **235 indexes and 92 check constraints** across the 69 tables. The
-categories are:
+Measured from the live database at head `0008` — the 57 built tables carry
+**228 indexes, 137 foreign keys, 128 check constraints and 17 unique
+constraints**. The remaining 13 tables will add roughly 40 more indexes and
+25 more check constraints when Phase 7 builds them.
 
-| Kind | Count (approx) | Purpose |
+The categories are:
+
+| Kind | Count | Purpose |
 |---|---|---|
-| Primary keys | 69 | `id UUID` on every table |
-| Foreign key indexes | ~97 | Every FK is indexed; unindexed FKs slow joins and cascade checks |
-| Unique constraints | ~41 | Business codes, idempotency keys, natural keys |
+| Primary keys | 58 | `id UUID` on every table, plus `alembic_version` |
+| Foreign keys | 137 | Every FK is indexed; unindexed FKs slow joins and cascade checks |
+| Unique constraints | 17 | Business codes, idempotency keys, natural keys |
 | Reporting indexes | ~30 | `created_at DESC`, `business_date DESC`, category+date composites |
 | Search indexes | ~8 | GIN trigram on `medicines`, GIN on `search_text`, barcode exact lookup |
 | Partial indexes | ~12 | Active/undeleted rows, open sessions, active batches by expiry |
-| Check constraints | ~92 | Enumerations, non-negative amounts, positive quantities, date ordering, `include_phi` |
+| Check constraints | 128 | Enumerations, non-negative amounts, positive quantities, date ordering, `include_phi` |
 
 **Every check constraint that encodes a domain rule is listed in its table's
 notes.** The ones that matter most:
@@ -2614,7 +2628,7 @@ generated from it and must never be edited by hand:
 
 | Document | What it is | Regenerate with |
 |---|---|---|
-| `docs/database-erd.html` | The interactive entity relationship diagram — 69 tables, 955 columns, 178 foreign keys | `python docs/_extract_erd.py` then `python docs/_build_erd.py` |
+| `docs/database-erd.html` | The interactive entity relationship diagram — 70 tables, 964 columns, 179 foreign keys | `python docs/_extract_erd.py` then `python docs/_build_erd.py` |
 | `docs/data-dictionary.md` | Every column, typed, constrained and described | `python docs/_extract_erd.py` then `python docs/_build_dict.py` |
 
 `docs/_extract_erd.py` parses §3 of this file into `docs/_erd_data.json`. The

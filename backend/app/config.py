@@ -41,9 +41,23 @@ class AppSettings(BaseSettings):
     ENABLE_API_DOCS: bool = False
 
     # Absolute path to the directory that holds prescription and document
-    # uploads. Mounted at `/media` — deliberately outside the public web root
-    # of the frontend (spec §10).
+    # uploads. Deliberately outside the public web root of the frontend
+    # (spec §10).
+    #
+    # There is **no static mount**. The bytes are served only through
+    # `GET /api/v1/attachments/{id}/content`, which checks
+    # `prescriptions.view` and writes an audit row on every access (F-53).
+    # A static mount would serve every file with no authorisation check and
+    # no access log, which DEC-9 forbids.
+    #
+    # `MEDIA_ROOT` is kept for the directory itself — it is the same place
+    # the attachments live — but it is no longer mounted.
     MEDIA_ROOT: str = "./media"
+
+    #: Where the attachment bytes live. Each prescription gets its own
+    #: subdirectory, and each file a **generated** name. The uploaded
+    #: filename is never used as a path — it is the traversal vector.
+    ATTACHMENT_ROOT: str = "./media/attachments"
 
     model_config = _base_config
 

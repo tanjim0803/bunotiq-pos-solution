@@ -191,6 +191,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     reset.add_argument("identifier", help="The email or username.")
 
+    commands.add_parser(
+        "expire-prescriptions",
+        help="Mark the prescriptions that have passed their validity.",
+    )
+
     return parser
 
 
@@ -212,6 +217,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "issue-reset-token":
         return asyncio.run(issue_reset_token(args.identifier))
+
+    if args.command == "expire-prescriptions":
+        from app.workers import prescription_expiry
+
+        return prescription_expiry.main()
 
     # `argparse` has already rejected an unknown command by this point —
     # the subparser is `required=True`, so the branch is unreachable.

@@ -1,13 +1,16 @@
 # BunotiQ Pharmacy POS — API Contracts
 
-**Version:** 1.0 · **Updated:** 5 December 2026
+**Version:** 1.1 · **Updated:** 6 December 2026
 
 The **finalised** REST contract for `/api/v1`. Every endpoint, its permission,
 its request and response shape, and the machine-readable error codes it can
 return.
 
-**Status:** contract only. No endpoint is implemented. The backend is a
-skeleton (`backend/app/api/routers/` is empty).
+**Status:** implemented for Phases 1–6. **130 endpoints** are live under
+`/api/v1`, covering the Access, Catalogue, Stock, Sales, Customers,
+Purchasing, Prescriptions, Devices, Sync and Audit groups. The Finance,
+Notifications and Reports groups are **specified but not built** — they are
+Phase 7, and their sections below are contract only.
 
 **Source of truth:** `docs/product-specifications.md` §7 (rules),
 `docs/database-planning.md` (what a response contains),
@@ -321,7 +324,7 @@ two agree exactly — both the key set and each role's grant set.
 ### 2.0.2 Key mapping
 
 Earlier drafts of this document named permissions in a camelCase style that
-the catalogue does not use. Those names map onto the canonical 62 as follows.
+the catalogue does not use. Those names map onto the canonical 66 as follows.
 The machine-readable table is `backend/app/core/permission_aliases.py`.
 
 | Contract name (older draft) | Canonical key |
@@ -343,7 +346,7 @@ The machine-readable table is `backend/app/core/permission_aliases.py`.
 | `inventory.stockTransfers` | `inventory.stock_transfers` |
 | `inventory.viewBarcodes` | `inventory.barcode_management` |
 | `purchases.viewPurchases` · `purchases.viewPurchaseOrders` · `purchases.viewGoodsReceipts` | `purchases.view_purchases` |
-| `purchases.createPurchases` · `purchases.createPurchaseOrders` · `purchases.editPurchaseOrders` · `purchases.createGoodsReceipts` | `purchases.create_purchase_orders` |
+| `purchases.createPurchases` · `purchases.editPurchases` · `purchases.createPurchaseOrders` · `purchases.editPurchaseOrders` · `purchases.createGoodsReceipts` | `purchases.create_purchase_orders` |
 | `purchases.approveOrders` | `purchases.approve_orders` |
 | `purchases.viewSuppliers` · `purchases.createSupplier` · `purchases.editSupplier` | `purchases.manage_suppliers` |
 | `purchases.processReturns` · `purchases.viewReturns` | `purchases.process_returns` |
@@ -1121,7 +1124,7 @@ editable columns (F-58, F-60).
 
 ### 6.3 `GET /api/v1/customers/{id}/transactions`
 
-**Permission:** `customers.view_customers`
+**Permission:** `customers.view_transactions`
 
 The append-only customer ledger, newest first, with `transaction_number`
 (`CTX-{YYYY}-{NNNN}`), `transaction_type`, `debit_amount`, `credit_amount`,
@@ -1129,7 +1132,15 @@ The append-only customer ledger, newest first, with `transaction_number`
 
 ### 6.4 `GET /api/v1/customer-groups` · `POST` · `PATCH`
 
-**Permission:** `customers.manage_groups` / `customers.manage_groups`
+**Permission:** `customers.view_customers` (GET) / `customers.manage_groups`
+(POST, PATCH)
+
+The split is deliberate. **Reading the groups is `customers.view_customers`**,
+not `customers.manage_groups`: the till reads the groups to price a line, and
+the group list carries no PHI. A read the till needs is not a privileged
+write — the same pattern Phase 3 used for `GET /barcodes/lookup`. **Writing** a
+group is `customers.manage_groups`, because a group's discount is money and
+changing a discount rule is not a read.
 
 Returns `discount_percent` (automatic, applied at line level before tax) and
 `max_discount_percent` (the Cashier ceiling). A **manager** may exceed the
@@ -1138,7 +1149,7 @@ numeric ceiling is a business setting and is unset until the pilot sets it.
 
 ### 6.5 `GET /api/v1/customer-transactions`
 
-**Permission:** `customers.view_customers`
+**Permission:** `customers.view_transactions`
 
 A ledger-wide view across all customers, for the reports.
 
@@ -1211,6 +1222,25 @@ A ledger-wide view across all customers, for the reports.
 
 `patient_age` and `patient_gender` are collected **only if a legal need is
 documented** (DEC-8) and are stored as *age at issue*, never a date of birth.
+
+### 7.1a `PATCH /api/v1/prescriptions/{id}`
+
+**Permission:** `prescriptions.create`
+
+Edits the prescription in place. **Legal only while nothing has been
+dispensed.** Before the first dispense a prescription is a draft clinical
+record, and editing it in place is correct — a pharmacist who mistypes a
+dosage must not have to void the whole record. After a dispense the
+prescription is an authorisation already acted upon, so it freezes:
+`409 prescription.already_dispensed`.
+
+**Lines are replaced, not merged.** A line the client omits becomes
+`status = 'cancelled'`; it is never deleted, because a cancelled line is
+part of the clinical history. `dispensed_quantity` is never client-writable,
+and a PATCH that would reduce a dispensed line is
+`422 prescription.quantity_exceeded`.
+
+Every edit writes an audit row.
 
 ### 7.2 `GET /api/v1/prescriptions/{id}`
 
@@ -1313,6 +1343,19 @@ Lifecycle: `draft` → `pending_approval` → `approved` → `in_transit` →
 `received` → `cancelled`. Only an **approved** PO may be received against.
 Approval is permission-gated and writes an audit row.
 
+**`in_transit` and `received` are derived, never hand-set.** They change
+only when a goods receipt is **posted** against the PO:
+
+- `in_transit` — the first GRN has been posted against the PO. It is a
+  *physical* state: the only event that proves the goods moved is a goods
+  receipt being posted, so deriving it makes the state unforgeable.
+- `received` — every PO line's `received_quantity` equals its `quantity`,
+  computed from the posted GRN items.
+
+`PATCH` is legal **only** while `status = 'draft'`; otherwise it is
+`422 validation.failed` with the current and the attempted status in
+`params`.
+
 Lines live in `purchase_order_items` and are editable while the PO is a draft.
 `received_quantity` may never exceed `quantity`.
 
@@ -1323,13 +1366,29 @@ Lines live in `purchase_order_items` and are editable while the PO is a draft.
 | `GET` | `/api/v1/purchases` | `purchases.view_purchases` |
 | `POST` | `/api/v1/purchases` | `purchases.create_purchase_orders` |
 | `GET` | `/api/v1/purchases/{id}` | `purchases.view_purchases` |
-| `PATCH` | `/api/v1/purchases/{id}` | `purchases.editPurchases` |
-| `POST` | `/api/v1/purchases/{id}/post` | `purchases.editPurchases` |
+| `PATCH` | `/api/v1/purchases/{id}` | `purchases.create_purchase_orders` |
+| `POST` | `/api/v1/purchases/{id}/post` | `purchases.create_purchase_orders` |
 
 **`Idempotency-Key` required on create.**
 
 `payment_status` and `goods_receipt_status` are **independent axes**, so
 "partial payment with goods received" is representable (F-45).
+
+**Payment is taken at post time.** `POST /purchases/{id}/post` accepts an
+optional `payments` array and sets `paid_amount`, `balance_due` and
+`payment_status` in the posting transaction. This is required, not optional:
+F-45 demands that "partial payment with goods received" be representable,
+and the two axes are independent.
+
+A **separate** `POST /purchases/{id}/payments` endpoint is **deferred to
+Phase 7** — settling a balance after posting needs the Finance ledger
+(`financial_transactions`) and the `finance.record_payments` permission.
+
+**`payment_status` is never accepted from a client.** It is recomputed from
+`paid_amount` against `total_amount`, exactly as the sale path does. The
+same is true of `subtotal`, `discount_total`, `tax_total` and
+`total_amount` — the server recomputes them, so a client-sent total is
+ignored rather than trusted.
 
 ### 8.4 Goods receipts
 
@@ -1351,6 +1410,12 @@ cannot be sold safely.
 Partial receipt is supported: `received_quantity` on the PO line is
 incremented, and it may never exceed the ordered quantity.
 
+**The GRN response carries three distinct numbers** (defect #13): the
+goods receipt's own `grn_number`, the `po_number` resolved from
+`purchase_order_id`, and the `purchase_number` resolved from `purchase_id`.
+They are never conflated — a receipt with no purchase order shows an em
+dash in the PO column, not the purchase's number.
+
 ### 8.5 Purchase returns
 
 | Method | Path | Permission |
@@ -1359,6 +1424,7 @@ incremented, and it may never exceed the ordered quantity.
 | `POST` | `/api/v1/purchase-returns` | `purchases.process_returns` |
 | `GET` | `/api/v1/purchase-returns/{id}` | `purchases.process_returns` |
 | `POST` | `/api/v1/purchase-returns/{id}/approve` | `purchases.process_returns` |
+| `POST` | `/api/v1/purchase-returns/{id}/reject` | `purchases.approve_orders` |
 
 **`Idempotency-Key` required on create.**
 
@@ -1368,6 +1434,14 @@ not free text.
 
 **Credit is not issued until the return is approved.** Restocking happens on
 approval and posts a `stock_movements` row of type `purchase_return`.
+
+**Rejecting is an approval act, so it takes the approval permission**
+(`purchases.approve_orders`), not the returns permission: the person who
+raised the return is not the person who decides it. A rejection requires a
+`reason`, moves the status to `rejected`, leaves `credit_issued_at` null,
+writes **no** stock movement, and writes an audit row. Without this
+endpoint the `rejected` state would be dead schema — a status that cannot be
+entered.
 
 ---
 
@@ -1839,8 +1913,8 @@ offline path produces something that looks like a final invoice.**
 | The exact tax rate | DEC-7's rate is provisional pending the pilot pharmacy. The **treatment** is settled: tax resolves from `tax_rules` server-side, and an empty table resolves to zero tax | `docs/decisions.md` |
 | The number of POS terminals | DEC-2 is provisional. It affects only the **size** of the DEC-1 allowance, not any endpoint shape | `docs/decisions.md` |
 | The Manager's discount ceiling above the group cap | DEC-6 settles the **authority**; the numeric maximum is a business setting, unset until the pilot sets it | `docs/decisions.md` |
-| Whether a purchase needs a second approver | `purchase_orders.approved_by` is single for now | Phase 6 |
-| Attachment storage | Backend filesystem or object storage. `prescription_attachments.stored_path` is the seam either way | Phase 6 |
+| Whether a purchase needs a second approver | **Settled in Phase 6: one approver.** `purchase_orders.approved_by` is a single column, so a two-person rule would need a workflow table the schema does not have. The revisit trigger is recorded in `docs/decisions.md` | `docs/decisions.md` (Phase 6) |
+| Attachment storage | **Settled in Phase 6: the backend filesystem**, under a new `ATTACHMENT_ROOT`, in a per-prescription subdirectory, with a **generated** filename. The bytes are served only through `GET /attachments/{id}/content`, which requires `prescriptions.view` and writes an audit row on every access. `prescription_attachments.stored_path` is the seam if object storage is adopted later | `docs/decisions.md` (Phase 6) |
 | The final permission catalogue | 66 keys in 15 groups after the Phase 2 corrections, the Phase 4 batch override and the Phase 5 sync permissions | Phase 2 (F-07) |
 
 ---

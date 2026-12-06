@@ -1,16 +1,25 @@
+"use client";
+
+/**
+ * One supplier, as a card.
+ *
+ * Every field comes from the API. The **code** is server-minted
+ * (`SUP-{NNNN}`) and shown, because it is the identifier the pharmacist
+ * reads off an invoice.
+ *
+ * **The balance is not shown.** The API does not return an outstanding
+ * balance for a supplier — that would need a purchase aggregate per
+ * supplier — so the card shows the credit limit instead, which is the
+ * figure the API does return. A card that shows a made-up number is
+ * worse than a card that shows none.
+ */
+
 import type { ReactNode } from "react";
 import { Truck } from "lucide-react";
-import { RowMenu } from "@/components/inventory/row-menu";
+import { StatusBadge } from "@/components/inventory/status-badge";
+import { useMessages } from "@/components/offline/message-provider";
 import { formatCurrency } from "@/lib/format";
-
-export type Supplier = {
-  name: string;
-  contact: string;
-  phone: string;
-  email: string;
-  city: string;
-  balance: number;
-};
+import type { Supplier } from "@/lib/api/purchasing";
 
 function DetailRow({
   label,
@@ -30,6 +39,8 @@ function DetailRow({
 }
 
 export function SupplierCard({ supplier }: { supplier: Supplier }) {
+  const { t } = useMessages();
+
   return (
     <article className="flex flex-col rounded-lg border border-line bg-panel p-5 transition-colors hover:border-line-strong hover:bg-panel-raised">
       <div className="flex items-start gap-3">
@@ -41,19 +52,26 @@ export function SupplierCard({ supplier }: { supplier: Supplier }) {
             {supplier.name}
           </h3>
           <p className="mt-0.5 truncate text-[11.5px] text-faint">
-            {supplier.contact}
+            {supplier.supplier_code}
           </p>
         </div>
-        <RowMenu label={supplier.name} />
+        <StatusBadge tone={supplier.is_active ? "positive" : "neutral"}>
+          {supplier.is_active ? t("suppliers.active") : t("suppliers.inactive")}
+        </StatusBadge>
       </div>
 
       <dl className="mt-4 flex flex-col gap-2.5">
-        <DetailRow label="Phone">{supplier.phone}</DetailRow>
-        <DetailRow label="Email">{supplier.email}</DetailRow>
-        <DetailRow label="City">{supplier.city}</DetailRow>
-        <DetailRow label="Balance">
+        <DetailRow label={t("suppliers.contactPerson")}>
+          {supplier.contact_person ?? "—"}
+        </DetailRow>
+        <DetailRow label={t("common.phone")}>{supplier.phone ?? "—"}</DetailRow>
+        <DetailRow label={t("common.email")}>{supplier.email ?? "—"}</DetailRow>
+        <DetailRow label={t("suppliers.paymentTerms")}>
+          {supplier.payment_terms_days}
+        </DetailRow>
+        <DetailRow label={t("suppliers.creditLimit")}>
           <span className="font-semibold text-strong tabular-nums">
-            {formatCurrency(supplier.balance)}
+            {formatCurrency(supplier.credit_limit)}
           </span>
         </DetailRow>
       </dl>
