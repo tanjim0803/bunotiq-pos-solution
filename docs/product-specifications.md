@@ -168,7 +168,7 @@ bunotiq-pos-solution/
 | Group | Tables |
 |---|---|
 | Config | `pharmacy_profile` `business_settings` `tax_rules` `payment_methods` `number_sequences` `locations` |
-| Access | `staff_members` `roles` `permissions` `staff_roles` `role_permissions` `staff_sessions` `login_attempts` `staff_2fa` |
+| Access | `staff_members` `roles` `permissions` `staff_roles` `role_permissions` `staff_sessions` `login_attempts` `staff_2fa` `staff_password_resets` |
 | Catalogue | `categories` `brands` `units` `medicine_forms` `manufacturers` `medicines` `medicine_barcodes` `medicine_unit_conversions` |
 | Purchasing | `suppliers` `purchase_orders` `purchase_order_items` `purchases` `purchase_items` `goods_receipts` `goods_receipt_items` `purchase_returns` `purchase_return_items` |
 | Stock | `medicine_batches` `stock_levels` `stock_movements` `stock_adjustments` `stock_adjustment_items` `stock_transfers` `stock_transfer_items` `stock_counts` `stock_count_items` |
@@ -432,41 +432,49 @@ A tampered client price **must not** change the returned total.
 Five roles, from `frontend/src/components/staff/permission-data.ts`:
 `administrator`, `pharmacist`, `cashier`, `inventory-clerk`, `manager`.
 
-41 permissions in 7 groups — inventory (9), sales (7), purchases (5),
-customers (5), finance (5), reports (5), settings (5). That file is the
-**canonical catalogue**; the backend enforces every permission server-side.
+**61 permissions in 14 groups** — inventory (9), sales (9), purchases (5),
+customers (5), finance (5), reports (7), settings (5), prescriptions (6),
+dashboard (1), stock (4), devices (2), audit_logs (1), notifications (1),
+help (1).
 
-### Corrections required
+The catalogue is **canonical in Python** — `backend/app/core/permissions.py`
+— and the TypeScript file is **generated** from it by
+`python -m app.core.generate_frontend_catalogue`. A test asserts that the two
+agree exactly: the key set, and every role's grant set. The backend enforces
+every permission server-side.
 
-- **The Administrator is not all-permissions today.** Its default set has 24
-  of 41 — it omits all five `settings.*`, `inventory.deleteMedicine`,
-  `inventory.stockTransfers`, `sales.editSales`, `sales.manageQuotations`,
-  `purchases.createPurchaseOrders`, `purchases.approveOrders`,
-  `purchases.processReturns`, `customers.manageGroups`,
-  `finance.manageExpenses`, `finance.cashRegister` and `reports.taxReports`.
-  Seed the Administrator with **all 41**. The Roles page renders a hardcoded
-  `"All Access"` tag that is currently a false statement — replace it with a
-  computed indicator.
-- **A Prescriptions permission group is missing entirely.** Add:
+The full key list is in [api-contracts §2.0.1](api-contracts.md#201-the-catalogue).
+
+### Corrections shipped in Phase 2
+
+- **The Administrator now holds all 61 permissions.** It previously had 24
+  of 41, omitting all five `settings.*`, `inventory.delete_medicine`,
+  `inventory.stock_transfers`, `sales.edit`, `sales.manage_quotations`,
+  `purchases.create_purchase_orders`, `purchases.approve_orders`,
+  `purchases.process_returns`, `customers.manage_groups`,
+  `finance.manage_expenses`, `finance.cash_register` and
+  `reports.tax_reports`. The `"All Access"` tag on the Roles page is now
+  **computed** from the role's actual grant set rather than hardcoded.
+- **The Prescriptions permission group now exists** — all six keys:
   `prescriptions.view`, `prescriptions.create`, `prescriptions.dispense`,
   `prescriptions.clinical_notes.view`, `prescriptions.attach`,
   `prescriptions.print`.
   `prescriptions.clinical_notes.view` is checked **separately** — a Cashier must
-  not read clinical notes, patient age or gender by default. The Prescriptions
-  nav section is visible to everyone and the detail page renders
-  `"Clinical Notes"` unconditionally.
-- **Add:** `dashboard.view`, `stock.view`, `stock.adjust`, `stock.transfer`,
-  `sales.discount.apply`, `sales.void`, `stock.count`, `devices.approve`,
-  `devices.revoke`, `audit_logs.view`, `reports.customers.view`,
-  `reports.expiry.view`, `notifications.manage`, `help.view`.
+  not read clinical notes, patient age or gender by default (DEC-9).
+- **The 14 missing permissions now exist:** `dashboard.view`, `stock.view`,
+  `stock.adjust`, `stock.transfer`, `sales.discount.apply`, `sales.void`,
+  `stock.count`, `devices.approve`, `devices.revoke`, `audit_logs.view`,
+  `reports.customers.view`, `reports.expiry.view`, `notifications.manage`,
+  `help.view`.
 - Role ids are kebab-case (`inventory-clerk`); display labels are a separate
   string in the message catalogue, not a TypeScript union.
 
 ### Gating
 
 `nav-data.ts` gains a `permission` field per item and the sidebar filters by
-the caller's effective permissions. Today there is no permission field and
-every item renders for everyone.
+the caller's effective permissions. The backend already resolves permissions
+**per request** — never cached in the session row — so a role-permission
+toggle takes effect on the **next request**, not after a re-login (F-83).
 
 The catch-all `/(dashboard)/[...slug]` must render **404 Not Found**, not
 "Coming soon". Every intended page already exists; the placeholder hides
@@ -1119,8 +1127,8 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 4 | Search does not match barcode, despite the scanner hint | `sales/pos/page.tsx` |
 | 5 | `generic` means dosage form on POS, INN name on inventory | POS + inventory pages |
 | 6 | Customer-group discount defined but never applied at the till | POS + customers/groups |
-| 7 | Administrator has 24 of 41 permissions; `"All Access"` tag is hardcoded | `staff/permission-data.ts`, `staff/roles/page.tsx` |
-| 8 | No Prescriptions permission group; clinical notes visible to all | `staff/permission-data.ts`, `prescriptions/details` |
+| 7 | Administrator has 24 of 41 permissions; `"All Access"` tag is hardcoded — **fixed in Phase 2**: the Administrator holds all 61, and the tag is computed | `staff/permission-data.ts`, `staff/roles/page.tsx` |
+| 8 | No Prescriptions permission group; clinical notes visible to all — **fixed in Phase 2**: the group exists and `prescriptions.clinical_notes.view` is enforced server-side | `staff/permission-data.ts`, `prescriptions/details` |
 | 9 | `nav-data.ts` has no `permission` field; every item renders for everyone | `components/layout/nav-data.ts` |
 | 10 | `formatCurrency` hardcodes USD | `lib/format.ts` |
 | 11 | No date formatter exists at all | `lib/format.ts` |

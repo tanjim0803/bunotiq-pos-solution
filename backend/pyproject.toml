@@ -57,3 +57,10 @@ plugins = ["pydantic.mypy"]
 [[tool.mypy.overrides]]
 module = ["tests.*"]
 disallow_untyped_defs = false
+
+# `qrcode` ships no `py.typed`, so mypy cannot see its types. The package
+# is used for exactly one thing — rendering a PNG from a provisioning URI —
+# so the missing types cost nothing.
+[[tool.mypy.overrides]]
+module = ["qrcode.*"]
+ignore_missing_imports = true

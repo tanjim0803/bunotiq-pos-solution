@@ -15,12 +15,12 @@ file. The visual companion is `docs/database-erd.html`.
 
 ## 1. Contents
 
-**69 tables · 958 columns · 178 foreign keys** in 11 groups.
+**70 tables · 964 columns · 179 foreign keys** in 11 groups.
 
 | Group | Tables | Columns | Foreign keys |
 |---|---:|---:|---:|
 | [Config](#config) | 6 | 83 | 2 |
-| [Access](#access) | 8 | 76 | 13 |
+| [Access](#access) | 9 | 82 | 14 |
 | [Catalogue](#catalogue) | 8 | 89 | 13 |
 | [Purchasing](#purchasing) | 9 | 155 | 35 |
 | [Stock](#stock) | 9 | 122 | 32 |
@@ -30,12 +30,12 @@ file. The visual companion is `docs/database-erd.html`.
 | [Finance](#finance) | 6 | 87 | 15 |
 | [Notifications](#notifications) | 2 | 21 | 2 |
 | [Devices & audit](#devices-audit) | 7 | 85 | 15 |
-| **Total** | **69** | **958** | **178** |
+| **Total** | **70** | **964** | **179** |
 
 Per-group table index:
 
 - **Config** — `pharmacy_profile`, `business_settings`, `tax_rules`, `payment_methods`, `number_sequences`, `locations`
-- **Access** — `staff_members`, `roles`, `permissions`, `staff_roles`, `role_permissions`, `staff_sessions`, `login_attempts`, `staff_2fa`
+- **Access** — `staff_members`, `roles`, `permissions`, `staff_roles`, `role_permissions`, `staff_sessions`, `login_attempts`, `staff_2fa`, `staff_password_resets`
 - **Catalogue** — `categories`, `brands`, `units`, `medicine_forms`, `manufacturers`, `medicines`, `medicine_barcodes`, `medicine_unit_conversions`
 - **Purchasing** — `suppliers`, `purchase_orders`, `purchase_order_items`, `purchases`, `purchase_items`, `goods_receipts`, `goods_receipt_items`, `purchase_returns`, `purchase_return_items`
 - **Stock** — `medicine_batches`, `stock_levels`, `stock_movements`, `stock_adjustments`, `stock_adjustment_items`, `stock_transfers`, `stock_transfer_items`, `stock_counts`, `stock_count_items`
@@ -452,7 +452,7 @@ The canonical permission catalogue. Seeded from `frontend/src/components/staff/p
 
 - ← `role_permissions`.`permission_id` references this table
 
-**Notes:** The catalogue is 61 permissions in 8 groups after the corrections in spec §6: 41 existing (inventory 9, sales 7, purchases 5, customers 5, finance 5, reports 5, settings 5), plus 6 Prescriptions, plus the 14 missing ones — 41 + 6 + 14 = 61. The authoritative count is whatever the catalogue file contains at seed time; the Administrator role must be seeded with every permission in this table, not the current 24 of 41. A typo in permission_key creates a silently unreachable permission, so the seed validates every key against the catalogue file and fails the migration on a mismatch.
+**Notes:** The catalogue is **61 permissions in 14 groups** after the corrections in spec §6: 41 existing (inventory 9, sales 7, purchases 5, customers 5, finance 5, reports 5, settings 5), plus 6 Prescriptions, plus the 14 missing ones — 41 + 6 + 14 = 61. The 14 groups are inventory, sales, purchases, customers, finance, reports, settings, prescriptions, dashboard, stock, devices, audit_logs, notifications and help. The canonical catalogue is `backend/app/core/permissions.py`; the seed reads it, and the Administrator role is seeded with **every** permission in this table. A typo in permission_key creates a silently unreachable permission, so the seed validates every key against the catalogue and fails the migration on a mismatch.
 
 ---
 
@@ -602,6 +602,36 @@ TOTP enrolment. The secret is stored encrypted at rest.
 - → `staff_member_id` references `staff_members`(`id`)
 
 **Notes:** 2FA is disabled by default and toggled per member from settings (F-06). secret_encrypted never appears in a response schema.
+
+---
+
+Password reset tokens. The stored value is a **hash**, never the raw token.
+
+### 4.9 `staff_password_resets`
+
+6 columns · 1 foreign key
+
+| Column | Type | Null | Constraints | Values | Purpose |
+|---|---|---|---|---|---|
+| `id` | `UUID` | No | PK |  | Row identity |
+| `staff_member_id` | `UUID` | No | REFERENCES `staff_members`(`id`) · NOT NULL |  | The member resetting |
+| `token_hash` | `VARCHAR(128)` | No | UNIQUE · NOT NULL · INDEXED |  | SHA-256 hash of the reset token |
+| `expires_at` | `TIMESTAMPTZ` | No | NOT NULL |  | 30 minutes after issue |
+| `used_at` | `TIMESTAMPTZ` | Yes | NULLABLE |  | When the token was spent. NULL = unused |
+| `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
+
+**Indexes:** UQ (token_hash).
+
+**References**
+
+- → `staff_member_id` references `staff_members`(`id`)
+
+**Notes:** The token is **single-use** — spending it sets `used_at` and
+revokes every session the member holds. There is no SMTP in v1, so the raw
+token is collected through the CLI (`python -m app.cli issue-reset-token`)
+rather than emailed. `POST /auth/password/forgot` always answers `200`,
+whether or not the account exists, so the endpoint cannot be used to
+enumerate accounts (api-contracts §2.4).
 
 ---
 

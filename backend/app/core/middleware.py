@@ -75,6 +75,34 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     affected by these headers (spec §10 — do not weaken it).
     """
 
+    #: The policy for API responses. The API returns JSON and serves uploaded
+    #: files from `/media`. Nothing it serves should be executed as script or
+    #: embedded as a frame.
+    API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+
+    #: The policy for the interactive documentation pages. `/docs` and `/redoc`
+    #: are HTML documents, not API responses: Swagger UI and ReDoc are single
+    #: pages that load their JavaScript and CSS from a CDN and run an inline
+    #: bootstrap script. Under the API policy above, `default-src 'none'`
+    #: blocks both, and the browser renders a blank page with no error — the
+    #: strict policy is correct for the API and wrong for these two routes.
+    #:
+    #: `script-src` and `style-src` are widened only for these routes, and
+    #: only to the CDN that serves the docs bundle. `connect-src 'self'` keeps
+    #: the page talking to this API only, so the spec is fetched same-origin.
+    DOCS_CSP = (
+        "default-src 'none'; "
+        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+        "img-src 'self' data: https://fastapi.tiangolo.com; "
+        "font-src 'self' data: https://cdn.jsdelivr.net; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none'; base-uri 'none'"
+    )
+
+    #: The routes that serve an HTML page rather than API data.
+    DOCS_PATHS = frozenset({"/docs", "/redoc", "/docs/oauth2-redirect"})
+
     async def dispatch(
         self,
         request: Request,
@@ -84,10 +112,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
-        # The API returns JSON and serves uploaded files from `/media`. Nothing
-        # it serves should be executed as script or embedded as a frame.
+        policy = self.DOCS_CSP if request.url.path in self.DOCS_PATHS else self.API_CSP
         response.headers.setdefault(
             "Content-Security-Policy",
-            "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+            policy,
         )
         return response

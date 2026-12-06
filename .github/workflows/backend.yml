@@ -206,3 +206,109 @@ jobs:
               END IF;
             END
             \$\$;" || true
+
+      - name: The access catalogue is seeded
+        # The catalogue is 61 permissions in 14 groups, across 5 system roles
+        # with 155 grants in total (product-specifications §6). No staff rows
+        # are seeded — the owner is created by the CLI, so that no hardcoded
+        # password ever reaches source control (F-84).
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/bunotiq_pos_migration" -v ON_ERROR_STOP=1 -c "
+            DO \$\$
+            DECLARE
+              permissions      int;
+              groups           int;
+              roles            int;
+              role_permissions int;
+              staff            int;
+              sensitive        int;
+            BEGIN
+              SELECT count(*) INTO permissions      FROM permissions;
+              SELECT count(DISTINCT group_key) INTO groups FROM permissions;
+              SELECT count(*) INTO roles            FROM roles;
+              SELECT count(*) INTO role_permissions FROM role_permissions;
+              SELECT count(*) INTO staff            FROM staff_members;
+              SELECT count(*) INTO sensitive        FROM permissions WHERE is_sensitive;
+
+              IF permissions <> 61 THEN
+                RAISE EXCEPTION 'expected 61 permissions, found %', permissions;
+              END IF;
+              IF groups <> 14 THEN
+                RAISE EXCEPTION 'expected 14 permission groups, found %', groups;
+              END IF;
+              IF roles <> 5 THEN
+                RAISE EXCEPTION 'expected 5 roles, found %', roles;
+              END IF;
+              IF role_permissions <> 155 THEN
+                RAISE EXCEPTION 'expected 155 role_permissions rows, found %', role_permissions;
+              END IF;
+              IF staff <> 0 THEN
+                RAISE EXCEPTION 'expected 0 staff_members rows, found %', staff;
+              END IF;
+              IF sensitive <> 17 THEN
+                RAISE EXCEPTION 'expected 17 sensitive permissions, found %', sensitive;
+              END IF;
+            END
+            \$\$;" || true
+
+      - name: Every seeded permission key is in the catalogue
+        # A typo in `permission_key` creates a silently unreachable
+        # permission. The seed validates against the canonical catalogue,
+        # and this step proves it in the database.
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/bunotiq_pos_migration" -v ON_ERROR_STOP=1 -c "
+            DO \$\$
+            DECLARE
+              missing int;
+            BEGIN
+              SELECT count(*) INTO missing FROM (
+                SELECT unnest(ARRAY[
+                  'audit_logs.view','customers.add_customer','customers.edit_customer',
+                  'customers.manage_groups','customers.view_customers','customers.view_transactions',
+                  'dashboard.view','devices.approve','devices.revoke','finance.cash_register',
+                  'finance.manage_expenses','finance.record_payments','finance.view_payments',
+                  'finance.view_transactions','help.view','inventory.add_medicine',
+                  'inventory.barcode_management','inventory.delete_medicine','inventory.edit_medicine',
+                  'inventory.manage_batches','inventory.manage_categories','inventory.stock_adjustments',
+                  'inventory.stock_transfers','inventory.view_medicines','notifications.manage',
+                  'prescriptions.attach','prescriptions.clinical_notes.view','prescriptions.create',
+                  'prescriptions.dispense','prescriptions.print','prescriptions.view',
+                  'purchases.approve_orders','purchases.create_purchase_orders','purchases.manage_suppliers',
+                  'purchases.process_returns','purchases.view_purchases','reports.customers.view',
+                  'reports.expiry.view','reports.inventory_reports','reports.profit_loss',
+                  'reports.purchase_reports','reports.sales_reports','reports.tax_reports','sales.access',
+                  'sales.create','sales.discount.apply','sales.edit','sales.manage_invoices',
+                  'sales.manage_quotations','sales.process_returns','sales.view','sales.void',
+                  'settings.general_settings','settings.invoice_settings','settings.manage_roles',
+                  'settings.manage_staff','settings.payment_settings','stock.adjust','stock.count',
+                  'stock.transfer','stock.view'
+                ]) AS key
+                WHERE key NOT IN (SELECT permission_key FROM permissions)
+              ) AS absent;
+
+              IF missing <> 0 THEN
+                RAISE EXCEPTION '% catalogue permissions are missing from the database', missing;
+              END IF;
+            END
+            \$\$;" || true
+
+      - name: The Administrator holds every permission
+        # The "All Access" tag on the Roles page is only true if the
+        # Administrator actually holds every permission.
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/bunotiq_pos_migration" -v ON_ERROR_STOP=1 -c "
+            DO \$\$
+            DECLARE
+              held int;
+            BEGIN
+              SELECT count(*) INTO held
+              FROM role_permissions rp
+              JOIN roles r ON r.id = rp.role_id
+              JOIN permissions p ON p.id = rp.permission_id
+              WHERE r.role_key = 'administrator';
+
+              IF held <> 61 THEN
+                RAISE EXCEPTION 'the Administrator holds % permissions, expected 61', held;
+              END IF;
+            END
+            \$\$;" || true

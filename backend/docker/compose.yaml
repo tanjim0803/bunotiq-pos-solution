@@ -73,6 +73,13 @@ services:
       # The browser origins allowed to call the API. An explicit allowlist,
       # never `*` (spec §10, security-review §6).
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      # The CSRF cookie, issued at login beside the session cookie. The
+      # frontend reads it and sends it back in the `X-CSRF-Token` header on
+      # every mutating request.
+      CSRF_COOKIE_NAME: ${CSRF_COOKIE_NAME:-bunotiq_csrf}
+      CSRF_COOKIE_SAMESITE: ${CSRF_COOKIE_SAMESITE:-lax}
+      # The header a registered terminal presents its credential in.
+      DEVICE_KEY_HEADER_NAME: ${DEVICE_KEY_HEADER_NAME:-X-Device-Key}
     # Bound to loopback only. The API is not directly reachable from the LAN;
     # LAN traffic arrives through the reverse proxy, which is the only place
     # TLS is terminated.

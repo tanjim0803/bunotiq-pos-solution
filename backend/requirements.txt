@@ -38,6 +38,10 @@ argon2-cffi==25.1.0
 # TOTP two-factor enrolment and verification (spec §10, api-contracts §2.6).
 pyotp==2.12.4
 qrcode[pil]==8.2
+# Fernet encryption for the TOTP secret at rest. The server must be able to
+# read the secret back to generate codes, so it is encrypted rather than
+# hashed — which needs real symmetric crypto, not just a digest.
+cryptography==51.0.1
 
 # --- Uploads ------------------------------------------------------------------
 # Prescription and document uploads are multipart/form-data (api-contracts §11.5).

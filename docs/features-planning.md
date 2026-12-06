@@ -62,7 +62,7 @@ The feature list and the work each one requires. Rules live in
 - [ ] **F-40 Suppliers** — B: `suppliers` CRUD, `SUP-{NNNN}` codes. F: wire `add-supplier-modal.tsx` and the Suppliers page.
 - [ ] **F-41 Purchase order** — B: `purchase_orders`; lifecycle `draft` → `pending_approval` → `approved` → `in_transit` → `received` → `cancelled`; only an approved PO may be received against.
 - [ ] **F-42 PO line items** — B: `purchase_order_items`, editable. F: **the PO modal has no line-item grid at all**, which makes the Amount and the GRN comparison unimplementable.
-- [ ] **F-43 PO approval** — B: permission-gated transition on `purchases.approveOrders`; audit row. F: an Approve action visible only to permitted roles.
+- [ ] **F-43 PO approval** — B: permission-gated transition on `purchases.approve_orders`; audit row. F: an Approve action visible only to permitted roles.
 - [ ] **F-44 Purchase** — B: `purchases` + `purchase_items`, `PUR-{YYYY}-{NNNN}` codes; status `draft` | `posted` | `partially_paid` | `paid` | `cancelled`.
 - [ ] **F-45 Independent status axes** — B: payment status and goods-receipt status are separate columns — **Partial payment with Received goods is valid and the UI already renders it**.
 - [ ] **F-46 Goods receipt** — B: `goods_receipts` + items recording batch, manufacture/expiry dates, quantity, unit cost, unit; **posting must create the `medicine_batches` rows**; partial receipt supported. F: wire `create-grn-modal.tsx`; **the "PO #" column holds `PUR-` values — fix the label**.

@@ -117,6 +117,20 @@ class SecuritySettings(BaseSettings):
     # contract (api-contracts §1.1), so it is named here and used consistently.
     CSRF_HEADER_NAME: str = "X-CSRF-Token"
 
+    # The CSRF token is issued at login: it travels in the response body and
+    # in a readable (not `HttpOnly`) cookie, and the browser sends it back in
+    # the `X-CSRF-Token` header on every mutating request.
+    CSRF_COOKIE_NAME: str = "bunotiq_csrf"
+    CSRF_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
+
+    # How often a session's `last_seen_at` is refreshed. The idle timeout is
+    # enforced against that column, so it has to move — but writing it on
+    # every request would mean a database write per request.
+    SESSION_TOUCH_INTERVAL_SEC: int = 60
+
+    # The header a registered terminal presents its credential in.
+    DEVICE_KEY_HEADER_NAME: str = "X-Device-Key"
+
     # Password policy (spec §10). All configurable.
     PASSWORD_MIN_LENGTH: int = 8
     PASSWORD_REQUIRE_UPPERCASE: bool = True

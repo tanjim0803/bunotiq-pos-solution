@@ -286,12 +286,92 @@ renamed; a new code is added instead.
 ## 2. Authentication and access
 
 Permission keys are the catalogue in `frontend/src/components/staff/permission-data.ts`,
-seeded into the `permissions` table. The list below is the **target** catalogue:
-41 existing + 6 Prescriptions + 14 missing = **61 permissions in 8 groups**.
+seeded into the `permissions` table. The catalogue is **61 permissions in
+14 groups** (41 existing + 6 Prescriptions + 14 added = 61), with dotted
+snake_case keys.
 
-> The catalogue file currently holds 41. The 6 Prescriptions permissions and the
-> 14 missing ones are added in Phase 2 (F-07), which is also where the
-> Administrator role is corrected from 24-of-41 to **all**.
+The Python module `backend/app/core/permissions.py` is the **canonical**
+catalogue; the TypeScript file is generated from it by
+`python -m app.core.generate_frontend_catalogue`, and a test asserts that the
+two agree exactly — both the key set and each role's grant set.
+
+### 2.0.1 The catalogue
+
+| Group | Keys |
+|---|---|
+| inventory (9) | `inventory.view_medicines` `inventory.add_medicine` `inventory.edit_medicine` `inventory.delete_medicine` `inventory.manage_categories` `inventory.manage_batches` `inventory.stock_adjustments` `inventory.stock_transfers` `inventory.barcode_management` |
+| sales (9) | `sales.access` `sales.view` `sales.create` `sales.edit` `sales.process_returns` `sales.manage_invoices` `sales.manage_quotations` `sales.discount.apply` `sales.void` |
+| purchases (5) | `purchases.view_purchases` `purchases.create_purchase_orders` `purchases.approve_orders` `purchases.manage_suppliers` `purchases.process_returns` |
+| customers (5) | `customers.view_customers` `customers.add_customer` `customers.edit_customer` `customers.manage_groups` `customers.view_transactions` |
+| finance (5) | `finance.view_payments` `finance.record_payments` `finance.manage_expenses` `finance.cash_register` `finance.view_transactions` |
+| reports (7) | `reports.sales_reports` `reports.purchase_reports` `reports.inventory_reports` `reports.profit_loss` `reports.tax_reports` `reports.customers.view` `reports.expiry.view` |
+| settings (5) | `settings.general_settings` `settings.manage_staff` `settings.manage_roles` `settings.payment_settings` `settings.invoice_settings` |
+| prescriptions (6) | `prescriptions.view` `prescriptions.create` `prescriptions.dispense` `prescriptions.clinical_notes.view` `prescriptions.attach` `prescriptions.print` |
+| dashboard (1) | `dashboard.view` |
+| stock (4) | `stock.view` `stock.adjust` `stock.transfer` `stock.count` |
+| devices (2) | `devices.approve` `devices.revoke` |
+| audit_logs (1) | `audit_logs.view` |
+| notifications (1) | `notifications.manage` |
+| help (1) | `help.view` |
+
+### 2.0.2 Key mapping
+
+Earlier drafts of this document named permissions in a camelCase style that
+the catalogue does not use. Those names map onto the canonical 61 as follows.
+The machine-readable table is `backend/app/core/permission_aliases.py`.
+
+| Contract name (older draft) | Canonical key |
+|---|---|
+| `staff.view` · `staff.create` · `staff.edit` · `staff.disable` · `staff.resetPassword` · `staff.manageRoles` | `settings.manage_staff` |
+| `roles.view` · `roles.create` · `roles.edit` · `roles.delete` · `roles.grantPermission` | `settings.manage_roles` |
+| `devices.approve` · `devices.revoke` | unchanged |
+| `inventory.viewMedicines` | `inventory.view_medicines` |
+| `inventory.createMedicine` | `inventory.add_medicine` |
+| `inventory.editMedicine` | `inventory.edit_medicine` |
+| `inventory.deleteMedicine` | `inventory.delete_medicine` |
+| `inventory.viewCategories` · `inventory.createCategory` · `inventory.editCategory` · `inventory.deleteCategory` | `inventory.manage_categories` |
+| `inventory.viewBrands` · `inventory.createBrand` · `inventory.editBrand` · `inventory.deleteBrand` | `inventory.manage_categories` |
+| `inventory.viewUnits` · `inventory.createUnit` · `inventory.editUnit` · `inventory.deleteUnit` | `inventory.manage_categories` |
+| `inventory.viewForms` · `inventory.createForm` | `inventory.manage_categories` |
+| `inventory.viewManufacturers` · `inventory.createManufacturer` | `inventory.manage_categories` |
+| `inventory.viewBatches` | `inventory.manage_batches` |
+| `inventory.stockAdjustments` | `inventory.stock_adjustments` |
+| `inventory.stockTransfers` | `inventory.stock_transfers` |
+| `inventory.viewBarcodes` | `inventory.barcode_management` |
+| `purchases.viewPurchases` · `purchases.viewPurchaseOrders` · `purchases.viewGoodsReceipts` | `purchases.view_purchases` |
+| `purchases.createPurchases` · `purchases.createPurchaseOrders` · `purchases.editPurchaseOrders` · `purchases.createGoodsReceipts` | `purchases.create_purchase_orders` |
+| `purchases.approveOrders` | `purchases.approve_orders` |
+| `purchases.viewSuppliers` · `purchases.createSupplier` · `purchases.editSupplier` | `purchases.manage_suppliers` |
+| `purchases.processReturns` · `purchases.viewReturns` | `purchases.process_returns` |
+| `sales.editSales` | `sales.edit` |
+| `sales.createPayment` | `finance.record_payments` |
+| `sales.createReturn` | `sales.process_returns` |
+| `sales.manageQuotations` | `sales.manage_quotations` |
+| `sales.manageInvoices` | `sales.manage_invoices` |
+| `customers.view` | `customers.view_customers` |
+| `customers.create` | `customers.add_customer` |
+| `customers.edit` | `customers.edit_customer` |
+| `customers.viewGroups` · `customers.manageGroups` | `customers.manage_groups` |
+| `customers.viewTransactions` | `customers.view_transactions` |
+| `finance.viewExpenses` · `finance.manageExpenses` | `finance.manage_expenses` |
+| `finance.viewIncome` · `finance.manageIncome` · `finance.viewTransactions` | `finance.view_transactions` |
+| `finance.cashRegister` | `finance.cash_register` |
+| `reports.viewSales` | `reports.sales_reports` |
+| `reports.viewPurchases` | `reports.purchase_reports` |
+| `reports.viewInventory` | `reports.inventory_reports` |
+| `reports.viewProfitLoss` | `reports.profit_loss` |
+| `reports.viewTaxReports` · `reports.taxReports` | `reports.tax_reports` |
+| `reports.viewCustomers` | `reports.customers.view` |
+| `reports.viewExpiry` | `reports.expiry.view` |
+| `settings.editPharmacyProfile` · `settings.editBusinessSettings` · `settings.editTaxRules` · `settings.editSecuritySettings` · `settings.editNotificationSettings` | `settings.general_settings` |
+| `settings.editPaymentMethods` · `settings.viewPaymentMethods` | `settings.payment_settings` |
+| `settings.editInvoiceSettings` | `settings.invoice_settings` |
+| `settings.manageDevices` | `devices.approve` |
+| `audit_logs.view` | unchanged |
+
+> `prescriptions.clinical_notes.view` is checked **separately** from
+> `prescriptions.view`. A Cashier may read a prescription but must not read
+> clinical notes, patient age or gender (DEC-9).
 
 ### 2.1 `POST /api/v1/auth/login`
 
@@ -384,30 +464,64 @@ Changes the password and **revokes every other session** for the member.
 
 | Method | Path | Permission |
 |---|---|---|
-| `GET` | `/api/v1/staff` | `staff.view` |
-| `POST` | `/api/v1/staff` | `staff.create` |
-| `GET` | `/api/v1/staff/{id}` | `staff.view` |
-| `PATCH` | `/api/v1/staff/{id}` | `staff.edit` |
-| `POST` | `/api/v1/staff/{id}/reset-password` | `staff.reset_password` |
-| `POST` | `/api/v1/staff/{id}/disable` | `staff.disable` |
-| `POST` | `/api/v1/staff/{id}/roles` | `staff.manage_roles` |
+| `GET` | `/api/v1/staff` | `settings.manage_staff` |
+| `POST` | `/api/v1/staff` | `settings.manage_staff` |
+| `GET` | `/api/v1/staff/{id}` | `settings.manage_staff` |
+| `PATCH` | `/api/v1/staff/{id}` | `settings.manage_staff` |
+| `PATCH` | `/api/v1/staff/{id}/status` | `settings.manage_staff` |
+| `POST` | `/api/v1/staff/{id}/reset-password` | `settings.manage_staff` |
+| `POST` | `/api/v1/staff/{id}/roles` | `settings.manage_staff` |
+| `GET` | `/api/v1/staff/me` | authenticated |
+| `PATCH` | `/api/v1/staff/me` | authenticated |
+| `POST` | `/api/v1/staff/me/password` | authenticated |
 
 Disabling a member or changing their role **revokes their sessions**.
+
+`/staff/me` lets a member read and edit their own profile and change their
+own password. A member may **never** change their own roles — the role
+assignment routes require `settings.manage_staff`.
 
 ### 2.10 Roles and permissions
 
 | Method | Path | Permission |
 |---|---|---|
-| `GET` | `/api/v1/roles` | `roles.view` |
-| `GET` | `/api/v1/roles/{id}` | `roles.view` |
-| `POST` | `/api/v1/roles` | `roles.create` |
-| `PATCH` | `/api/v1/roles/{id}` | `roles.edit` |
-| `PUT` | `/api/v1/roles/{id}/permissions` | `roles.edit` |
-| `GET` | `/api/v1/permissions` | `roles.view` |
+| `GET` | `/api/v1/roles` | authenticated |
+| `GET` | `/api/v1/roles/{id}` | authenticated |
+| `POST` | `/api/v1/roles` | `settings.manage_roles` |
+| `PATCH` | `/api/v1/roles/{id}` | `settings.manage_roles` |
+| `DELETE` | `/api/v1/roles/{id}` | `settings.manage_roles` |
+| `PUT` | `/api/v1/roles/{id}/permissions` | `settings.manage_roles` |
+| `GET` | `/api/v1/permissions` | authenticated |
 
 `PUT /roles/{id}/permissions` takes the full permission set and is **audited**
 (`role.permission_granted` / `role.permission_revoked`). A toggle takes effect
 on the **next request**, not after a re-login. A system role cannot be deleted.
+
+### 2.11 Devices
+
+| Method | Path | Permission |
+|---|---|---|
+| `POST` | `/api/v1/devices` | authenticated |
+| `GET` | `/api/v1/devices` | authenticated |
+| `GET` | `/api/v1/devices/{id}` | authenticated |
+| `POST` | `/api/v1/devices/{id}/approve` | `devices.approve` |
+| `POST` | `/api/v1/devices/{id}/revoke` | `devices.revoke` |
+
+The raw device key is returned **once**, in the registration response. Only
+its hash is stored. A device starts `pending` and must be approved before it
+may operate. A revoked device cannot be re-approved — it has to be registered
+again, so the revocation stays on the record.
+
+### 2.12 Audit trail
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET` | `/api/v1/audit-logs` | `audit_logs.view` |
+| `GET` | `/api/v1/audit-logs/{id}` | `audit_logs.view` |
+
+`audit_logs` and `security_events` are **append-only at the database level**
+(F-127): a PostgreSQL trigger raises on `UPDATE` and `DELETE`, so somebody
+with database access cannot quietly rewrite the trail.
 
 ---
 
@@ -415,7 +529,7 @@ on the **next request**, not after a re-login. A system role cannot be deleted.
 
 ### 3.1 `GET /api/v1/medicines`
 
-**Permission:** `inventory.viewMedicines`
+**Permission:** `inventory.view_medicines`
 
 **Query**
 
@@ -461,12 +575,12 @@ share a field (F-29).
 
 ### 3.2 `GET /api/v1/medicines/{id}`
 
-**Permission:** `inventory.viewMedicines` · **Response `200`** — the full
+**Permission:** `inventory.view_medicines` · **Response `200`** — the full
 resource, including `default_purchase_price`, `tax_rule_id`, `created_at`.
 
 ### 3.3 `POST /api/v1/medicines` · `PATCH /api/v1/medicines/{id}`
 
-**Permission:** `inventory.createMedicine` / `inventory.editMedicine`
+**Permission:** `inventory.add_medicine` / `inventory.edit_medicine`
 
 `medicine_code` is **server-minted** from `number_sequences` (`MED-{NNNN}`) —
 the client never sends one. Soft-deleted medicines keep their code; the
@@ -476,14 +590,14 @@ unique constraint is partial on `deleted_at IS NULL`.
 
 ### 3.4 `DELETE /api/v1/medicines/{id}`
 
-**Permission:** `inventory.deleteMedicine` · **Response `204`**
+**Permission:** `inventory.delete_medicine` · **Response `204`**
 
 A **soft delete** — sets `deleted_at`. A medicine referenced by any posted
 transaction is never hard-deleted.
 
 ### 3.5 `GET /api/v1/medicines/{id}/batches`
 
-**Permission:** `inventory.viewBatches`
+**Permission:** `inventory.manage_batches`
 
 Returns the batches for a medicine, **expiry ascending**, with
 `quantity_available` per location. Expired batches are included but flagged
@@ -493,9 +607,9 @@ Returns the batches for a medicine, **expiry ascending**, with
 
 | Method | Path | Permission |
 |---|---|---|
-| `GET` | `/api/v1/barcodes?barcode=` | `inventory.viewBarcodes` |
-| `POST` | `/api/v1/medicines/{id}/barcodes` | `inventory.editMedicine` |
-| `DELETE` | `/api/v1/barcodes/{id}` | `inventory.editMedicine` |
+| `GET` | `/api/v1/barcodes?barcode=` | `inventory.barcode_management` |
+| `POST` | `/api/v1/medicines/{id}/barcodes` | `inventory.edit_medicine` |
+| `DELETE` | `/api/v1/barcodes/{id}` | `inventory.edit_medicine` |
 
 `GET /barcodes?barcode=…` is the **exact** lookup the POS scanner uses. A
 barcode is unique server-wide across all medicines.
@@ -504,14 +618,14 @@ barcode is unique server-wide across all medicines.
 
 | Method | Path | Permission |
 |---|---|---|
-| `GET`/`POST` | `/api/v1/categories` | `inventory.viewCategories` / `inventory.createCategory` |
-| `PATCH`/`DELETE` | `/api/v1/categories/{id}` | `inventory.editCategory` / `inventory.deleteCategory` |
-| `GET`/`POST` | `/api/v1/brands` | `inventory.viewBrands` / `inventory.createBrand` |
-| `PATCH`/`DELETE` | `/api/v1/brands/{id}` | `inventory.editBrand` / `inventory.deleteBrand` |
-| `GET`/`POST` | `/api/v1/units` | `inventory.viewUnits` / `inventory.createUnit` |
-| `PATCH`/`DELETE` | `/api/v1/units/{id}` | `inventory.editUnit` / `inventory.deleteUnit` |
-| `GET`/`POST` | `/api/v1/medicine-forms` | `inventory.viewForms` / `inventory.createForm` |
-| `GET`/`POST` | `/api/v1/manufacturers` | `inventory.viewManufacturers` / `inventory.createManufacturer` |
+| `GET`/`POST` | `/api/v1/categories` | `inventory.manage_categories` / `inventory.manage_categories` |
+| `PATCH`/`DELETE` | `/api/v1/categories/{id}` | `inventory.manage_categories` / `inventory.manage_categories` |
+| `GET`/`POST` | `/api/v1/brands` | `inventory.manage_categories` / `inventory.manage_categories` |
+| `PATCH`/`DELETE` | `/api/v1/brands/{id}` | `inventory.manage_categories` / `inventory.manage_categories` |
+| `GET`/`POST` | `/api/v1/units` | `inventory.manage_categories` / `inventory.manage_categories` |
+| `PATCH`/`DELETE` | `/api/v1/units/{id}` | `inventory.manage_categories` / `inventory.manage_categories` |
+| `GET`/`POST` | `/api/v1/medicine-forms` | `inventory.manage_categories` / `inventory.manage_categories` |
+| `GET`/`POST` | `/api/v1/manufacturers` | `inventory.manage_categories` / `inventory.manage_categories` |
 
 Every reference list returns **all** rows. The frontend currently shows
 truncated subsets — 6 of 10 categories, 5 of 6 brands, 5 of 8 units — and the
@@ -519,7 +633,7 @@ API must serve the full set.
 
 ### 3.8 `GET /api/v1/medicines/{id}/unit-conversions`
 
-**Permission:** `inventory.viewMedicines`
+**Permission:** `inventory.view_medicines`
 
 Conversions are **per medicine, never global**. `POST` accepts
 `from_unit_id`, `to_unit_id`, `factor`, `is_purchase_unit`, `is_sale_unit`.
@@ -865,7 +979,7 @@ number), `sort` (`created_at` default, `grand_total`, `sale_number`).
 
 ### 5.4 `POST /api/v1/sales/{id}/payments`
 
-**Permission:** `sales.createPayment` · **`Idempotency-Key` required**
+**Permission:** `finance.record_payments` · **`Idempotency-Key` required**
 
 Records an additional tender against a posted sale — for example a card
 payment settling the balance after a cash tender. `payment_status` is
@@ -881,7 +995,7 @@ against it cannot be voided (`sale.not_voidable`).
 
 ### 5.6 `POST /api/v1/sales/{id}/returns`
 
-**Permission:** `sales.createReturn` · **`Idempotency-Key` required**
+**Permission:** `sales.process_returns` · **`Idempotency-Key` required**
 
 **Request**
 
@@ -915,10 +1029,10 @@ A **cash** refund requires `cash_refund_approved` and is audited.
 
 | Method | Path | Permission |
 |---|---|---|
-| `GET` | `/api/v1/quotations` | `sales.manageQuotations` |
-| `POST` | `/api/v1/quotations` | `sales.manageQuotations` |
-| `GET` | `/api/v1/quotations/{id}` | `sales.manageQuotations` |
-| `PATCH` | `/api/v1/quotations/{id}` | `sales.manageQuotations` |
+| `GET` | `/api/v1/quotations` | `sales.manage_quotations` |
+| `POST` | `/api/v1/quotations` | `sales.manage_quotations` |
+| `GET` | `/api/v1/quotations/{id}` | `sales.manage_quotations` |
+| `PATCH` | `/api/v1/quotations/{id}` | `sales.manage_quotations` |
 | `POST` | `/api/v1/quotations/{id}/convert` | `sales.create` |
 
 A quotation is a **priced draft**. It reserves no stock and posts nothing to
@@ -941,7 +1055,7 @@ never seeded (DEC-10).
 
 ### 6.1 `GET /api/v1/customers` · `POST /api/v1/customers`
 
-**Permission:** `customers.view` / `customers.create`
+**Permission:** `customers.view_customers` / `customers.add_customer`
 
 **Query:** `search` (name, phone, customer code), `customer_type`,
 `customer_group_id`, `has_balance`, `sort`.
@@ -952,11 +1066,11 @@ editable columns (F-58, F-60).
 
 ### 6.2 `GET /api/v1/customers/{id}` · `PATCH /api/v1/customers/{id}`
 
-**Permission:** `customers.view` / `customers.edit`
+**Permission:** `customers.view_customers` / `customers.edit_customer`
 
 ### 6.3 `GET /api/v1/customers/{id}/transactions`
 
-**Permission:** `customers.view`
+**Permission:** `customers.view_customers`
 
 The append-only customer ledger, newest first, with `transaction_number`
 (`CTX-{YYYY}-{NNNN}`), `transaction_type`, `debit_amount`, `credit_amount`,
@@ -964,7 +1078,7 @@ The append-only customer ledger, newest first, with `transaction_number`
 
 ### 6.4 `GET /api/v1/customer-groups` · `POST` · `PATCH`
 
-**Permission:** `customers.viewGroups` / `customers.manageGroups`
+**Permission:** `customers.manage_groups` / `customers.manage_groups`
 
 Returns `discount_percent` (automatic, applied at line level before tax) and
 `max_discount_percent` (the Cashier ceiling). A **manager** may exceed the
@@ -973,7 +1087,7 @@ numeric ceiling is a business setting and is unset until the pilot sets it.
 
 ### 6.5 `GET /api/v1/customer-transactions`
 
-**Permission:** `customers.view`
+**Permission:** `customers.view_customers`
 
 A ledger-wide view across all customers, for the reports.
 
@@ -1125,10 +1239,10 @@ It writes a System-attributed entry and the record is **never deleted**
 
 | Method | Path | Permission |
 |---|---|---|
-| `GET` | `/api/v1/suppliers` | `purchases.viewSuppliers` |
-| `POST` | `/api/v1/suppliers` | `purchases.createSupplier` |
-| `GET` | `/api/v1/suppliers/{id}` | `purchases.viewSuppliers` |
-| `PATCH` | `/api/v1/suppliers/{id}` | `purchases.editSupplier` |
+| `GET` | `/api/v1/suppliers` | `purchases.manage_suppliers` |
+| `POST` | `/api/v1/suppliers` | `purchases.manage_suppliers` |
+| `GET` | `/api/v1/suppliers/{id}` | `purchases.manage_suppliers` |
+| `PATCH` | `/api/v1/suppliers/{id}` | `purchases.manage_suppliers` |
 
 `supplier_code` is server-minted (`SUP-{NNNN}`).
 
@@ -1136,13 +1250,13 @@ It writes a System-attributed entry and the record is **never deleted**
 
 | Method | Path | Permission |
 |---|---|---|
-| `GET` | `/api/v1/purchase-orders` | `purchases.viewPurchaseOrders` |
-| `POST` | `/api/v1/purchase-orders` | `purchases.createPurchaseOrders` |
-| `GET` | `/api/v1/purchase-orders/{id}` | `purchases.viewPurchaseOrders` |
-| `PATCH` | `/api/v1/purchase-orders/{id}` | `purchases.editPurchaseOrders` |
-| `POST` | `/api/v1/purchase-orders/{id}/submit` | `purchases.createPurchaseOrders` |
-| `POST` | `/api/v1/purchase-orders/{id}/approve` | `purchases.approveOrders` |
-| `POST` | `/api/v1/purchase-orders/{id}/cancel` | `purchases.approveOrders` |
+| `GET` | `/api/v1/purchase-orders` | `purchases.view_purchases` |
+| `POST` | `/api/v1/purchase-orders` | `purchases.create_purchase_orders` |
+| `GET` | `/api/v1/purchase-orders/{id}` | `purchases.view_purchases` |
+| `PATCH` | `/api/v1/purchase-orders/{id}` | `purchases.create_purchase_orders` |
+| `POST` | `/api/v1/purchase-orders/{id}/submit` | `purchases.create_purchase_orders` |
+| `POST` | `/api/v1/purchase-orders/{id}/approve` | `purchases.approve_orders` |
+| `POST` | `/api/v1/purchase-orders/{id}/cancel` | `purchases.approve_orders` |
 
 Lifecycle: `draft` → `pending_approval` → `approved` → `in_transit` →
 `received` → `cancelled`. Only an **approved** PO may be received against.
@@ -1155,9 +1269,9 @@ Lines live in `purchase_order_items` and are editable while the PO is a draft.
 
 | Method | Path | Permission |
 |---|---|---|
-| `GET` | `/api/v1/purchases` | `purchases.viewPurchases` |
-| `POST` | `/api/v1/purchases` | `purchases.createPurchases` |
-| `GET` | `/api/v1/purchases/{id}` | `purchases.viewPurchases` |
+| `GET` | `/api/v1/purchases` | `purchases.view_purchases` |
+| `POST` | `/api/v1/purchases` | `purchases.create_purchase_orders` |
+| `GET` | `/api/v1/purchases/{id}` | `purchases.view_purchases` |
 | `PATCH` | `/api/v1/purchases/{id}` | `purchases.editPurchases` |
 | `POST` | `/api/v1/purchases/{id}/post` | `purchases.editPurchases` |
 
@@ -1170,10 +1284,10 @@ Lines live in `purchase_order_items` and are editable while the PO is a draft.
 
 | Method | Path | Permission |
 |---|---|---|
-| `GET` | `/api/v1/goods-receipts` | `purchases.viewGoodsReceipts` |
-| `POST` | `/api/v1/goods-receipts` | `purchases.createGoodsReceipts` |
-| `GET` | `/api/v1/goods-receipts/{id}` | `purchases.viewGoodsReceipts` |
-| `POST` | `/api/v1/goods-receipts/{id}/post` | `purchases.createGoodsReceipts` |
+| `GET` | `/api/v1/goods-receipts` | `purchases.view_purchases` |
+| `POST` | `/api/v1/goods-receipts` | `purchases.create_purchase_orders` |
+| `GET` | `/api/v1/goods-receipts/{id}` | `purchases.view_purchases` |
+| `POST` | `/api/v1/goods-receipts/{id}/post` | `purchases.create_purchase_orders` |
 
 **Posting is the moment the batches exist.** One transaction inserts the GRN
 items, the `medicine_batches`, the `stock_levels` rows and the
@@ -1190,10 +1304,10 @@ incremented, and it may never exceed the ordered quantity.
 
 | Method | Path | Permission |
 |---|---|---|
-| `GET` | `/api/v1/purchase-returns` | `purchases.viewReturns` |
-| `POST` | `/api/v1/purchase-returns` | `purchases.processReturns` |
-| `GET` | `/api/v1/purchase-returns/{id}` | `purchases.viewReturns` |
-| `POST` | `/api/v1/purchase-returns/{id}/approve` | `purchases.processReturns` |
+| `GET` | `/api/v1/purchase-returns` | `purchases.process_returns` |
+| `POST` | `/api/v1/purchase-returns` | `purchases.process_returns` |
+| `GET` | `/api/v1/purchase-returns/{id}` | `purchases.process_returns` |
+| `POST` | `/api/v1/purchase-returns/{id}/approve` | `purchases.process_returns` |
 
 **`Idempotency-Key` required on create.**
 
@@ -1210,16 +1324,16 @@ approval and posts a `stock_movements` row of type `purchase_return`.
 
 ### 9.1 `GET /api/v1/cash-registers` · `POST /api/v1/cash-registers`
 
-**Permission:** `finance.cashRegister`
+**Permission:** `finance.cash_register`
 
 ### 9.2 Register sessions
 
 | Method | Path | Permission |
 |---|---|---|
-| `GET` | `/api/v1/cash-register-sessions` | `finance.cashRegister` |
-| `POST` | `/api/v1/cash-register-sessions` | `finance.cashRegister` |
-| `GET` | `/api/v1/cash-register-sessions/{id}` | `finance.cashRegister` |
-| `POST` | `/api/v1/cash-register-sessions/{id}/close` | `finance.cashRegister` |
+| `GET` | `/api/v1/cash-register-sessions` | `finance.cash_register` |
+| `POST` | `/api/v1/cash-register-sessions` | `finance.cash_register` |
+| `GET` | `/api/v1/cash-register-sessions/{id}` | `finance.cash_register` |
+| `POST` | `/api/v1/cash-register-sessions/{id}/close` | `finance.cash_register` |
 
 **Open** — `POST` with `cash_register_id` and `opening_float`. **One open
 session per register**; a second open attempt is `409
@@ -1235,7 +1349,7 @@ A **cash sale with no open session is rejected** with
 
 ### 9.3 `GET /api/v1/cash-movements`
 
-**Permission:** `finance.cashRegister`
+**Permission:** `finance.cash_register`
 
 Every cash movement, with `movement_type`, `amount`, `direction`,
 `description`, `balance_after`, `reference_type`, `reference_id`.
@@ -1245,7 +1359,7 @@ money taken out by the owner; an expense is money spent (F-66).
 
 ### 9.4 `GET /api/v1/expenses` · `POST /api/v1/expenses` · `PATCH /api/v1/expenses/{id}`
 
-**Permission:** `finance.viewExpenses` / `finance.manageExpenses` ·
+**Permission:** `finance.manage_expenses` / `finance.manage_expenses` ·
 **`Idempotency-Key` required on create**
 
 `category` ∈ `rent` \| `utilities` \| `salary` \| `transport` \|
@@ -1254,7 +1368,7 @@ money taken out by the owner; an expense is money spent (F-66).
 
 ### 9.5 `GET /api/v1/income` · `POST /api/v1/income`
 
-**Permission:** `finance.viewIncome` / `finance.manageIncome` ·
+**Permission:** `finance.view_transactions` / `finance.view_transactions` ·
 **`Idempotency-Key` required on create**
 
 `source` ∈ `sales` \| `services` \| `refunds` \| `other`. The Income page's
@@ -1262,7 +1376,7 @@ money taken out by the owner; an expense is money spent (F-66).
 
 ### 9.6 `GET /api/v1/transactions`
 
-**Permission:** `finance.viewTransactions`
+**Permission:** `finance.view_transactions`
 
 The **financial ledger** — a traceable register *over* the source records,
 not a replacement for them. `transaction_code` is `TXN-{YYYY}-{NNNN}` and is
@@ -1279,9 +1393,9 @@ customer ledger uses `CTX-`.
 `GET /api/v1/reports/{kind}` where `kind` ∈ `sales`, `purchases`,
 `inventory`, `expiry`, `profit-loss`, `tax`, `customers`.
 
-**Permission:** the matching report permission — `reports.viewSales`,
-`reports.viewPurchases`, `reports.viewInventory`, `reports.viewExpiry`,
-`reports.viewProfitLoss`, `reports.viewTaxReports`, `reports.viewCustomers`.
+**Permission:** the matching report permission — `reports.sales_reports`,
+`reports.purchase_reports`, `reports.inventory_reports`, `reports.expiry.view`,
+`reports.profit_loss`, `reports.tax_reports`, `reports.customers.view`.
 
 **Shared query parameters:** `from`, `to` (business dates, `Asia/Dhaka`),
 `location_id`, `format` (`json` | `csv`).
@@ -1376,15 +1490,15 @@ Reads and writes `staff_members.notification_preferences`.
 
 | Method | Path | Permission |
 |---|---|---|
-| `GET`/`PATCH` | `/api/v1/settings/pharmacy` | `settings.editPharmacyProfile` |
-| `GET`/`PATCH` | `/api/v1/settings/business` | `settings.editBusinessSettings` |
-| `GET`/`POST` | `/api/v1/tax-rules` | `settings.viewTaxRules` / `settings.editTaxRules` |
-| `PATCH`/`DELETE` | `/api/v1/tax-rules/{id}` | `settings.editTaxRules` |
-| `GET`/`POST` | `/api/v1/payment-methods` | `settings.viewPaymentMethods` / `settings.editPaymentMethods` |
-| `PATCH` | `/api/v1/payment-methods/{id}` | `settings.editPaymentMethods` |
-| `GET`/`PATCH` | `/api/v1/settings/invoice` | `settings.editInvoiceSettings` |
-| `GET`/`PATCH` | `/api/v1/settings/security` | `settings.editSecuritySettings` |
-| `GET`/`PATCH` | `/api/v1/settings/notifications` | `settings.editNotificationSettings` |
+| `GET`/`PATCH` | `/api/v1/settings/pharmacy` | `settings.general_settings` |
+| `GET`/`PATCH` | `/api/v1/settings/business` | `settings.general_settings` |
+| `GET`/`POST` | `/api/v1/tax-rules` | `settings.viewTaxRules` / `settings.general_settings` |
+| `PATCH`/`DELETE` | `/api/v1/tax-rules/{id}` | `settings.general_settings` |
+| `GET`/`POST` | `/api/v1/payment-methods` | `settings.payment_settings` / `settings.payment_settings` |
+| `PATCH` | `/api/v1/payment-methods/{id}` | `settings.payment_settings` |
+| `GET`/`PATCH` | `/api/v1/settings/invoice` | `settings.invoice_settings` |
+| `GET`/`PATCH` | `/api/v1/settings/security` | `settings.general_settings` |
+| `GET`/`PATCH` | `/api/v1/settings/notifications` | `settings.general_settings` |
 
 `pharmacy_profile.nid_number` is **never** exposed in a response. `tax_rules`
 carries `rate` as a ratio with `CHECK (rate >= 0 AND rate <= 1)`.
@@ -1395,7 +1509,7 @@ carries `rate` as a ratio with `CHECK (rate >= 0 AND rate <= 1)`.
 
 ### 13.1 `POST /api/v1/devices`
 
-**Permission:** `settings.manageDevices`
+**Permission:** `devices.approve`
 
 Registers a terminal. The client sends a device credential; the server stores
 **only its hash** in `device_key_hash`. The device is created with `status =
@@ -1415,7 +1529,7 @@ and never retrievable again.
 
 ### 13.2 `GET /api/v1/devices` · `GET /api/v1/devices/{id}`
 
-**Permission:** `settings.manageDevices` / `devices.view`
+**Permission:** `devices.approve` / `devices.view`
 
 Never returns `device_key_hash`.
 

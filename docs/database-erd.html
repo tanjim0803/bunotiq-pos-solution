@@ -526,7 +526,7 @@
     <div class="side-label">View</div>
     <button class="group-btn on" id="viewDiagram" data-view="diagram">
       <span class="group-dot" style="background:var(--green)"></span>Diagram
-      <span class="group-count" id="cDiagram">69</span>
+      <span class="group-count" id="cDiagram">70</span>
     </button>
     <button class="group-btn" id="viewGroups" data-view="groups">
       <span class="group-dot" style="background:var(--blue)"></span>By group
@@ -553,7 +553,7 @@
         <div class="eyebrow">Data model</div>
         <h1>Entity relationship diagram</h1>
         <p class="lede">
-          All <code>69</code> tables across <code>11</code> groups, with every
+          All <code>70</code> tables across <code>11</code> groups, with every
           foreign key resolved. Click a table to open its full column list,
           indexes, constraints and relationships. The layout is generated from
           <code>docs/database-planning.md</code> — that file stays the source of
@@ -561,9 +561,9 @@
         </p>
       </div>
       <div class="stats">
-        <div class="stat"><b id="sTables">69</b><span>Tables</span></div>
+        <div class="stat"><b id="sTables">70</b><span>Tables</span></div>
         <div class="stat"><b id="sCols">955</b><span>Columns</span></div>
-        <div class="stat"><b id="sFks">178</b><span>Foreign keys</span></div>
+        <div class="stat"><b id="sFks">179</b><span>Foreign keys</span></div>
         <div class="stat"><b id="sGroups">11</b><span>Groups</span></div>
       </div>
     </header>
@@ -2577,6 +2577,90 @@
    ],
    "notes": "2FA is disabled by default and toggled per member from settings (F-06). secret_encrypted never appears in a response schema.",
    "indexes": "UQ (staff_member_id).",
+   "constraints": "",
+   "relationships": "",
+   "fks": [
+    {
+     "column": "staff_member_id",
+     "target_table": "staff_members",
+     "target_column": "id"
+    }
+   ]
+  },
+  {
+   "name": "staff_password_resets",
+   "group": "Access",
+   "columns": [
+    {
+     "name": "id",
+     "type": "UUID",
+     "attrs": [
+      "PK"
+     ],
+     "raw_attrs": "PK",
+     "purpose": "Row identity",
+     "raw_purpose": "Row identity",
+     "enum": []
+    },
+    {
+     "name": "staff_member_id",
+     "type": "UUID",
+     "attrs": [
+      "NN",
+      "FK"
+     ],
+     "raw_attrs": "NN, FK → `staff_members.id`",
+     "purpose": "The member resetting",
+     "raw_purpose": "The member resetting",
+     "enum": []
+    },
+    {
+     "name": "token_hash",
+     "type": "VARCHAR(128)",
+     "attrs": [
+      "NN",
+      "UQ",
+      "IDX"
+     ],
+     "raw_attrs": "NN, UNIQUE, INDEXED",
+     "purpose": "SHA-256 hash of the reset token",
+     "raw_purpose": "SHA-256 hash of the reset token",
+     "enum": []
+    },
+    {
+     "name": "expires_at",
+     "type": "TIMESTAMPTZ",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NN",
+     "purpose": "30 minutes after issue",
+     "raw_purpose": "30 minutes after issue",
+     "enum": []
+    },
+    {
+     "name": "used_at",
+     "type": "TIMESTAMPTZ",
+     "attrs": [],
+     "raw_attrs": "NULL",
+     "purpose": "When the token was spent. NULL = unused",
+     "raw_purpose": "When the token was spent. NULL = unused",
+     "enum": []
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMPTZ",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NN",
+     "purpose": "Insert time",
+     "raw_purpose": "Insert time",
+     "enum": []
+    }
+   ],
+   "notes": "The token is **single-use** — spending it sets `used_at` and revokes every session the member holds. There is no SMTP in v1, so the raw token is collected through the CLI (`python -m app.cli issue-reset-token`) rather than emailed. `POST /auth/password/forgot` always answers `200`, whether or not the account exists, so the endpoint cannot be used to enumerate accounts (api-contracts §2.4).",
+   "indexes": "UQ (token_hash).",
    "constraints": "",
    "relationships": "",
    "fks": [
