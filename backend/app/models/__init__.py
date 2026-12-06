@@ -8,7 +8,10 @@ Phase 1 added the Config tables. Phase 2 adds the Access group
 (authentication, sessions, roles and permissions) and the audit tables the
 Access group depends on. Phase 3 adds the Catalogue group (reference data,
 the medicine master, barcodes and unit conversions) and the Stock reads
-(batches, the stock projection and the movement ledger).
+(batches, the stock projection and the movement ledger). Phase 4 adds the
+Sales group (sales, sale items, payments and returns), the Customers group
+(customers, groups and the customer ledger) and the tenders the till
+accepts.
 """
 
 from app.models.audit_logs import AuditLog
@@ -21,7 +24,13 @@ from app.models.base import (
 )
 from app.models.brands import Brand
 from app.models.business_settings import BusinessSettings
+from app.models.cash_movements import CashMovement
+from app.models.cash_register_sessions import CashRegisterSession
+from app.models.cash_registers import CashRegister
 from app.models.categories import Category
+from app.models.customer_groups import CustomerGroup
+from app.models.customer_transactions import CustomerTransaction
+from app.models.customers import Customer
 from app.models.devices import Device
 from app.models.locations import Location
 from app.models.login_attempts import LoginAttempt
@@ -32,10 +41,16 @@ from app.models.medicine_forms import MedicineForm
 from app.models.medicine_unit_conversions import MedicineUnitConversion
 from app.models.medicines import Medicine
 from app.models.number_sequences import NumberSequence
+from app.models.payment_methods import PaymentMethod
 from app.models.permissions import Permission
 from app.models.pharmacy_profile import PharmacyProfile
 from app.models.role_permissions import RolePermission
 from app.models.roles import Role
+from app.models.sale_items import SaleItem
+from app.models.sale_payments import SalePayment
+from app.models.sale_return_items import SaleReturnItem
+from app.models.sale_returns import SaleReturn
+from app.models.sales import Sale
 from app.models.security_events import SecurityEvent
 from app.models.staff_2fa import StaffTwoFactor
 from app.models.staff_members import StaffMember
@@ -52,8 +67,14 @@ __all__ = [
     "Base",
     "Brand",
     "BusinessSettings",
+    "CashMovement",
+    "CashRegister",
+    "CashRegisterSession",
     "Category",
     "CreatedAtMixin",
+    "Customer",
+    "CustomerGroup",
+    "CustomerTransaction",
     "Device",
     "Location",
     "LoginAttempt",
@@ -64,10 +85,16 @@ __all__ = [
     "MedicineForm",
     "MedicineUnitConversion",
     "NumberSequence",
+    "PaymentMethod",
     "Permission",
     "PharmacyProfile",
     "Role",
     "RolePermission",
+    "Sale",
+    "SaleItem",
+    "SalePayment",
+    "SaleReturn",
+    "SaleReturnItem",
     "SecurityEvent",
     "StaffMember",
     "StaffPasswordReset",

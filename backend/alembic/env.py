@@ -13,7 +13,18 @@ from app.models import Base
 # access to the values within the .ini file in use.
 config = context.config
 
-config.set_main_option("sqlalchemy.url", db_settings.DATABASE_URL)
+# The URL may be supplied by the caller — the test suite points the
+# migrations at a separate test database, and the round-trip script points
+# them at a throwaway one. The caller sets it through `set_main_option`,
+# which replaces the value in this configuration object; the placeholder in
+# `alembic.ini` is not a real URL, so it is detected and replaced.
+#
+# Overriding the URL unconditionally would make the caller's choice
+# meaningless — the migrations would run against the development database
+# while the caller believed they were running against the test one.
+_configured_url = config.get_main_option("sqlalchemy.url", None)
+if not _configured_url or "user:pass@" in _configured_url:
+    config.set_main_option("sqlalchemy.url", db_settings.DATABASE_URL)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

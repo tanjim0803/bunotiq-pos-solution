@@ -452,7 +452,7 @@ The canonical permission catalogue. Seeded from `frontend/src/components/staff/p
 
 - ← `role_permissions`.`permission_id` references this table
 
-**Notes:** The catalogue is **61 permissions in 14 groups** after the corrections in spec §6: 41 existing (inventory 9, sales 7, purchases 5, customers 5, finance 5, reports 5, settings 5), plus 6 Prescriptions, plus the 14 missing ones — 41 + 6 + 14 = 61. The 14 groups are inventory, sales, purchases, customers, finance, reports, settings, prescriptions, dashboard, stock, devices, audit_logs, notifications and help. The canonical catalogue is `backend/app/core/permissions.py`; the seed reads it, and the Administrator role is seeded with **every** permission in this table. A typo in permission_key creates a silently unreachable permission, so the seed validates every key against the catalogue and fails the migration on a mismatch.
+**Notes:** The catalogue is **62 permissions in 14 groups** after the corrections in spec §6: 41 existing (inventory 9, sales 7, purchases 5, customers 5, finance 5, reports 5, settings 5), plus 6 Prescriptions, plus the 14 missing ones, plus the Phase 4 batch override — 41 + 6 + 14 + 1 = 62. The 14 groups are inventory, sales, purchases, customers, finance, reports, settings, prescriptions, dashboard, stock, devices, audit_logs, notifications and help. The canonical catalogue is `backend/app/core/permissions.py`; the seed reads it, and the Administrator role is seeded with **every** permission in this table. A typo in permission_key creates a silently unreachable permission, so the seed validates every key against the catalogue and fails the migration on a mismatch.
 
 ---
 

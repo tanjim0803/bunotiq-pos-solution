@@ -12,6 +12,7 @@ The `CHECK (quantity_after = quantity_before + quantity_delta)` constraint
 means the ledger cannot contradict itself.
 """
 
+import uuid
 from datetime import datetime
 from decimal import Decimal
 
@@ -89,10 +90,10 @@ class StockMovement(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
 
     movement_type: Mapped[str] = mapped_column(String(30), nullable=False)
 
-    batch_id: Mapped[str] = mapped_column(
+    batch_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("medicine_batches.id", ondelete="CASCADE"), nullable=False
     )
-    location_id: Mapped[str] = mapped_column(
+    location_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("locations.id", ondelete="CASCADE"), nullable=False
     )
 
@@ -109,7 +110,7 @@ class StockMovement(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     # sale, a goods receipt, a count. It is deliberately **not** a foreign
     # key: the document tables live in several different modules, and the
     # type here is the reference that ties them together.
-    reference_id: Mapped[str | None] = mapped_column(PGUUID(as_uuid=True))
+    reference_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
     reference_number: Mapped[str | None] = mapped_column(String(30))
 
     occurred_at: Mapped[datetime] = mapped_column(

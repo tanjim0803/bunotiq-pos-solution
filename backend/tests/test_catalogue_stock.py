@@ -12,6 +12,11 @@ The rules under test:
 - the ledger is **append-only** and each row carries the balance before
   and after, so the history reconstructs on its own,
 - the expiry report returns only the batches still marked `active`.
+
+The stock list is **paginated**, so a test that looks for one seeded row
+asks for a page big enough to hold it. The suite shares one database, and
+by the time these tests run the checkout tests have seeded many more
+batches, so the default page of 25 no longer reaches the row under test.
 """
 
 import uuid
@@ -237,7 +242,7 @@ async def test_on_hand_reserved_and_available_are_three_figures(owner_client) ->
     batch_id = await _seed_batch(medicine_id, expiry_in_days=100)
     await _seed_stock(batch_id, on_hand="120", reserved="10")
 
-    response = await client.get("/api/v1/stock")
+    response = await client.get("/api/v1/stock", params={"page_size": 100})
 
     assert response.status_code == 200, response.text
     rows = [row for row in response.json() if row["batch"]["id"] == batch_id]
@@ -259,7 +264,7 @@ async def test_the_stock_row_carries_its_batch_medicine_and_location(
     batch_id = await _seed_batch(medicine_id, expiry_in_days=100)
     await _seed_stock(batch_id, on_hand="50")
 
-    response = await client.get("/api/v1/stock")
+    response = await client.get("/api/v1/stock", params={"page_size": 100})
     rows = [row for row in response.json() if row["batch"]["id"] == batch_id]
     row = rows[0]
 
@@ -278,7 +283,9 @@ async def test_the_stock_list_filters_by_medicine(owner_client) -> None:
     batch_id = await _seed_batch(medicine_id, expiry_in_days=100)
     await _seed_stock(batch_id, on_hand="50")
 
-    response = await client.get("/api/v1/stock", params={"medicine_id": medicine_id})
+    response = await client.get(
+        "/api/v1/stock", params={"medicine_id": medicine_id, "page_size": 100}
+    )
 
     assert response.status_code == 200, response.text
     assert all(row["medicine"]["id"] == medicine_id for row in response.json())
@@ -294,12 +301,14 @@ async def test_the_stock_list_filters_by_stock_status(owner_client) -> None:
     await _seed_stock(stocked, on_hand="50")
     await _seed_stock(empty, on_hand="0")
 
-    in_stock = await client.get("/api/v1/stock", params={"stock_status": "in_stock"})
+    in_stock = await client.get(
+        "/api/v1/stock", params={"stock_status": "in_stock", "page_size": 100}
+    )
     assert stocked in {row["batch"]["id"] for row in in_stock.json()}
     assert empty not in {row["batch"]["id"] for row in in_stock.json()}
 
     out_of_stock = await client.get(
-        "/api/v1/stock", params={"stock_status": "out_of_stock"}
+        "/api/v1/stock", params={"stock_status": "out_of_stock", "page_size": 100}
     )
     assert empty in {row["batch"]["id"] for row in out_of_stock.json()}
     assert stocked not in {row["batch"]["id"] for row in out_of_stock.json()}
@@ -324,7 +333,7 @@ async def test_reading_the_stock_without_the_permission_is_denied() -> None:
 
     client, _headers = await _client_with_permissions(["inventory.view_medicines"])
 
-    response = await client.get("/api/v1/stock")
+    response = await client.get("/api/v1/stock", params={"page_size": 100})
 
     assert response.status_code == 403, response.text
     assert response.json()["error"]["code"] == "permission.denied"

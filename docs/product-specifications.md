@@ -432,7 +432,7 @@ A tampered client price **must not** change the returned total.
 Five roles, from `frontend/src/components/staff/permission-data.ts`:
 `administrator`, `pharmacist`, `cashier`, `inventory-clerk`, `manager`.
 
-**61 permissions in 14 groups** — inventory (9), sales (9), purchases (5),
+**62 permissions in 14 groups** — inventory (9), sales (10), purchases (5),
 customers (5), finance (5), reports (7), settings (5), prescriptions (6),
 dashboard (1), stock (4), devices (2), audit_logs (1), notifications (1),
 help (1).
@@ -447,7 +447,7 @@ The full key list is in [api-contracts §2.0.1](api-contracts.md#201-the-catalog
 
 ### Corrections shipped in Phase 2
 
-- **The Administrator now holds all 61 permissions.** It previously had 24
+- **The Administrator now holds all 62 permissions.** It previously had 24
   of 41, omitting all five `settings.*`, `inventory.delete_medicine`,
   `inventory.stock_transfers`, `sales.edit`, `sales.manage_quotations`,
   `purchases.create_purchase_orders`, `purchases.approve_orders`,
@@ -468,6 +468,30 @@ The full key list is in [api-contracts §2.0.1](api-contracts.md#201-the-catalog
   `help.view`.
 - Role ids are kebab-case (`inventory-clerk`); display labels are a separate
   string in the message catalogue, not a TypeScript union.
+
+### Corrections shipped in Phase 4
+
+- **The batch override is now a permission of its own** —
+  `sales.batch.override`, held by the Administrator, the Pharmacist and the
+  Manager (DEC-5). It was previously a behaviour of those roles rather than
+  a key the server could check, so an override could not be told apart
+  from an ordinary sale in the audit trail. The catalogue grew from 61 keys
+  to 62, and the grants from 155 to 158.
+- **A discount and a tax rate are two different scales.** A discount is a
+  **percentage number** — `10.0000` is 10%, and the discount columns are
+  CHECK-constrained to `<= 100` — while a tax rate is a **ratio** —
+  `0.1500` is 15%, constrained to `<= 1`. The two meet in exactly one
+  place, `pricing_service.percent_to_ratio`. Reading a discount as a ratio
+  applies a 10% discount as 1000%, which drove the subtotal negative.
+- **`from` and `to` on the ledger and the reports are business dates** in
+  `Asia/Dhaka`, not UTC days. A sale posted at 09:00 local belongs to that
+  day however the UTC clock falls.
+- **A posted sale is immutable.** An additional tender, a void and a
+  return are **new documents against the sale**, never edits of it. A void
+  puts the stock back as reversing `stock_movements` rows and never edits
+  the sale's money; a return refunds from the **original sale lines'
+  snapshots**, so it is a refund of what the customer actually paid rather
+  than a repricing at today's price (ACC-7).
 
 ### Gating
 

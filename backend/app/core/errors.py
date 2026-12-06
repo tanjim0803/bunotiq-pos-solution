@@ -85,6 +85,7 @@ ERROR_CODES: dict[str, int] = {
     "sale.credit_requires_customer": 422,
     "sale.register_session_required": 422,
     "sale.overpayment_not_allowed": 422,
+    "sale.cash_refund_requires_approval": 422,
     "payment.method_inactive": 422,
     "payment.reference_required": 422,
     "payment.amount_invalid": 422,

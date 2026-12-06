@@ -9,9 +9,10 @@ against it by a test.
 `prescriptions.clinical_notes.view`, `audit_logs.view`. The group is the first
 dotted segment, so `group_key` is always derivable from `permission_key`.
 
-The catalogue is **61 permissions in 14 groups** (spec §6): 41 that already
-existed, 6 for Prescriptions, and 14 that were missing entirely. The earlier
-"8 groups" figure in the docs was arithmetically impossible — the 61 keys
+The catalogue is **62 permissions in 14 groups** (spec §6): 41 that already
+existed, 6 for Prescriptions, 14 that were missing entirely, and
+`sales.batch.override`, added in Phase 4 for DEC-5. The earlier
+"8 groups" figure in the docs was arithmetically impossible — the keys
 span 14 distinct first segments — and has been corrected.
 
 Two permissions are deliberately separate:
@@ -138,7 +139,7 @@ _INVENTORY: tuple[PermissionSpec, ...] = (
     ),
 )
 
-# --- Sales (9) ---------------------------------------------------------------
+# --- Sales (10) --------------------------------------------------------------
 
 _SALES: tuple[PermissionSpec, ...] = (
     _spec(
@@ -168,6 +169,12 @@ _SALES: tuple[PermissionSpec, ...] = (
         "sales.discount.apply",
         "Apply Discount",
         "Apply a discount to a sale, above or below the configured cap.",
+        sensitive=True,
+    ),
+    _spec(
+        "sales.batch.override",
+        "Override Batch Selection",
+        "Sell a batch other than the one FEFO selected, with a written reason.",
         sensitive=True,
     ),
     _spec(
@@ -439,7 +446,7 @@ PERMISSION_SPECS: tuple[PermissionSpec, ...] = (
     *_MISC,
 )
 
-#: The 61 permission keys, for membership tests.
+#: The permission keys, for membership tests.
 PERMISSION_KEYS: frozenset[str] = frozenset(spec.key for spec in PERMISSION_SPECS)
 
 #: The 14 permission groups, in catalogue order.
@@ -495,6 +502,7 @@ PHARMACIST_PERMISSIONS: tuple[str, ...] = _permissions(
     "sales.process_returns",
     "sales.manage_invoices",
     "sales.manage_quotations",
+    "sales.batch.override",
     "purchases.view_purchases",
     "purchases.create_purchase_orders",
     "customers.view_customers",
@@ -572,6 +580,7 @@ MANAGER_PERMISSIONS: tuple[str, ...] = _permissions(
     "sales.process_returns",
     "sales.manage_invoices",
     "sales.discount.apply",
+    "sales.batch.override",
     "sales.void",
     "purchases.view_purchases",
     "purchases.approve_orders",

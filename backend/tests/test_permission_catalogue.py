@@ -7,7 +7,7 @@ button the user should have, or shows one the server will refuse.
 So the catalogue is checked from both ends:
 
 - the Python module is internally consistent, and
-- the frontend's TypeScript file carries **exactly** the same 61 keys, in
+- the frontend's TypeScript file carries **exactly** the same 62 keys, in
   the same 14 groups, with the same 5 role seed sets.
 
 The frontend file is generated from the Python one by
@@ -33,7 +33,7 @@ from app.core.permissions import (
 
 # The number the docs state. If the catalogue changes, the docs change
 # with it — this test is where that starts.
-EXPECTED_PERMISSION_COUNT = 61
+EXPECTED_PERMISSION_COUNT = 62
 EXPECTED_GROUP_COUNT = 14
 
 #: The frontend file that mirrors the catalogue.
@@ -47,7 +47,7 @@ FRONTEND_CATALOGUE = (
 )
 
 
-def test_the_catalogue_holds_61_permissions() -> None:
+def test_the_catalogue_holds_62_permissions() -> None:
     """The catalogue has the documented size."""
     assert len(PERMISSION_SPECS) == EXPECTED_PERMISSION_COUNT
     assert len(PERMISSION_KEYS) == EXPECTED_PERMISSION_COUNT
@@ -145,7 +145,7 @@ def test_no_role_seed_repeats_a_permission(role_key: str) -> None:
 def test_the_administrator_holds_every_permission() -> None:
     """The administrator's "All Access" tag is true.
 
-    It was not before — the seed listed 24 of the 61, so the tag was a
+    It was not before — the seed listed 24 of the 62, so the tag was a
     lie (known defect 7).
     """
     assert set(ROLE_SEEDS["administrator"]) == set(PERMISSION_KEYS)
@@ -214,7 +214,7 @@ def frontend_catalogue() -> str:
     return FRONTEND_CATALOGUE.read_text(encoding="utf-8")
 
 
-def test_the_frontend_carries_the_same_61_keys(
+def test_the_frontend_carries_the_same_62_keys(
     frontend_catalogue: str,
 ) -> None:
     """The frontend's permission keys are exactly the catalogue's.

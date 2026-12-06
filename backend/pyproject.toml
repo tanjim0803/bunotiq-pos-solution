@@ -64,3 +64,11 @@ disallow_untyped_defs = false
 [[tool.mypy.overrides]]
 module = ["qrcode.*"]
 ignore_missing_imports = true
+
+# The `prescriptions` table ships in Phase 5. The sale service imports it
+# inside a `try`, so a sale posted before that phase exists is accepted and
+# the prescription is simply not checked yet. mypy cannot see a module
+# that is not there, so the missing import is expected rather than a bug.
+[[tool.mypy.overrides]]
+module = ["app.models.prescriptions"]
+ignore_missing_imports = true

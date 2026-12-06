@@ -17,6 +17,7 @@ The `CHECK` constraints make negative stock impossible at the database
 level (F-34) — not merely prevented by the application.
 """
 
+import uuid
 from datetime import datetime
 from decimal import Decimal
 
@@ -50,10 +51,10 @@ class StockLevel(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
         Index("ix_stock_levels_quantity_available", "quantity_available"),
     )
 
-    batch_id: Mapped[str] = mapped_column(
+    batch_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("medicine_batches.id", ondelete="CASCADE"), nullable=False
     )
-    location_id: Mapped[str] = mapped_column(
+    location_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("locations.id", ondelete="CASCADE"), nullable=False
     )
 
@@ -71,7 +72,7 @@ class StockLevel(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
     # two terminals cannot both sell the last unit.
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
 
-    last_movement_id: Mapped[str | None] = mapped_column(
+    last_movement_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("stock_movements.id", ondelete="SET NULL"), nullable=True
     )
     last_counted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

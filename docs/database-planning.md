@@ -501,10 +501,10 @@ The canonical permission catalogue. Seeded from
 | `created_at` | `TIMESTAMPTZ` | NN | Insert time |
 
 **Indexes:** `UQ (permission_key)`; `IDX (group_key)`.
-**Notes:** The catalogue is **61 permissions in 8 groups** after the corrections
+**Notes:** The catalogue is **62 permissions in 14 groups** after the corrections
 in spec §6: 41 existing (inventory 9, sales 7, purchases 5, customers 5,
 finance 5, reports 5, settings 5), plus 6 Prescriptions, plus the 14 missing
-ones — 41 + 6 + 14 = 61. The authoritative count is whatever the catalogue
+ones, plus the Phase 4 batch override — 41 + 6 + 14 + 1 = 62. The authoritative count is whatever the catalogue
 file contains at seed time; **the Administrator role must be seeded with every
 permission in this table**, not the current 24 of 41. A typo in
 `permission_key` creates a silently unreachable permission, so the seed

@@ -210,6 +210,7 @@ renamed; a new code is added instead.
 | `sale.credit_requires_customer` | 422 | A credit tender with no customer attached |
 | `sale.register_session_required` | 422 | A cash sale with no open register session (DEC-15) |
 | `sale.overpayment_not_allowed` | 422 | The overpayment policy forbids accepting this tender |
+| `sale.cash_refund_requires_approval` | 422 | A cash refund needs `cash_refund_approved` (DEC-18) |
 | `payment.method_inactive` | 422 | The payment method is deactivated |
 | `payment.reference_required` | 422 | The method requires a reference number |
 | `payment.amount_invalid` | 422 | The amount is not positive, or the applied amount exceeds it |
@@ -286,9 +287,9 @@ renamed; a new code is added instead.
 ## 2. Authentication and access
 
 Permission keys are the catalogue in `frontend/src/components/staff/permission-data.ts`,
-seeded into the `permissions` table. The catalogue is **61 permissions in
-14 groups** (41 existing + 6 Prescriptions + 14 added = 61), with dotted
-snake_case keys.
+seeded into the `permissions` table. The catalogue is **62 permissions in
+14 groups** (41 existing + 6 Prescriptions + 14 added + 1 batch override =
+62), with dotted snake_case keys.
 
 The Python module `backend/app/core/permissions.py` is the **canonical**
 catalogue; the TypeScript file is generated from it by
@@ -300,7 +301,7 @@ two agree exactly — both the key set and each role's grant set.
 | Group | Keys |
 |---|---|
 | inventory (9) | `inventory.view_medicines` `inventory.add_medicine` `inventory.edit_medicine` `inventory.delete_medicine` `inventory.manage_categories` `inventory.manage_batches` `inventory.stock_adjustments` `inventory.stock_transfers` `inventory.barcode_management` |
-| sales (9) | `sales.access` `sales.view` `sales.create` `sales.edit` `sales.process_returns` `sales.manage_invoices` `sales.manage_quotations` `sales.discount.apply` `sales.void` |
+| sales (10) | `sales.access` `sales.view` `sales.create` `sales.edit` `sales.process_returns` `sales.manage_invoices` `sales.manage_quotations` `sales.discount.apply` `sales.void` `sales.batch.override` |
 | purchases (5) | `purchases.view_purchases` `purchases.create_purchase_orders` `purchases.approve_orders` `purchases.manage_suppliers` `purchases.process_returns` |
 | customers (5) | `customers.view_customers` `customers.add_customer` `customers.edit_customer` `customers.manage_groups` `customers.view_transactions` |
 | finance (5) | `finance.view_payments` `finance.record_payments` `finance.manage_expenses` `finance.cash_register` `finance.view_transactions` |
@@ -317,7 +318,7 @@ two agree exactly — both the key set and each role's grant set.
 ### 2.0.2 Key mapping
 
 Earlier drafts of this document named permissions in a camelCase style that
-the catalogue does not use. Those names map onto the canonical 61 as follows.
+the catalogue does not use. Those names map onto the canonical 62 as follows.
 The machine-readable table is `backend/app/core/permission_aliases.py`.
 
 | Contract name (older draft) | Canonical key |
@@ -995,6 +996,22 @@ Records an additional tender against a posted sale — for example a card
 payment settling the balance after a cash tender. `payment_status` is
 recomputed from `SUM(sale_payments.amount)` on every write.
 
+**Request**
+
+```json
+{ "payment_method_id": "…", "amount": "100.00", "reference_number": "AUTH-9911" }
+```
+
+The tender settles the balance and may not exceed it — the excess is not
+absorbed (`sale.overpayment_not_allowed`). A method that requires a
+reference refuses one without it (`payment.reference_required`). A repeat of
+the same `Idempotency-Key` returns the original tender with `200`; the key
+lives in `sale_payments`'s own namespace, separate from `sales`'s, because a
+checkout and a payment are different operations (§1.6).
+
+**Response `201`** returns the whole sale, so the till can re-render the
+receipt from it.
+
 ### 5.5 `POST /api/v1/sales/{id}/void`
 
 **Permission:** `sales.void`
@@ -1002,6 +1019,17 @@ recomputed from `SUM(sale_payments.amount)` on every write.
 Marks the sale `voided` and writes **reversing** `stock_movements` rows. The
 sale row itself is never edited — money is never edited. A sale with returns
 against it cannot be voided (`sale.not_voidable`).
+
+**Request**
+
+```json
+{ "reason": "Customer changed their mind" }
+```
+
+The reason is not optional: the stock comes back and the money goes back, so
+the void is recorded in the audit trail with its reason. The reversals are
+read from the **ledger** rather than recomputed from the sale lines, because
+the ledger holds what was actually taken, split across batches.
 
 ### 5.6 `POST /api/v1/sales/{id}/returns`
 
@@ -1033,7 +1061,17 @@ item approved as restockable. An unapproved return changes the money but not
 the stock (ACC-7).
 
 **Refund policy (DEC-18):** refund to the original method or to store credit.
-A **cash** refund requires `cash_refund_approved` and is audited.
+A **cash** refund requires `cash_refund_approved` and is audited
+(`sale.cash_refund_requires_approval`).
+
+The refund is bounded by the amount actually **paid** on the original sale,
+and a line cannot be returned more than it was sold. The sale's status moves
+to `partially_returned` or `returned`; its money does not change — the return
+is a separate document. A repeat of the same `Idempotency-Key` returns the
+original return with `200`.
+
+**Response `201`** returns the return with its lines, each carrying the
+**original** unit price, discount share and tax share.
 
 ### 5.7 Quotations
 
@@ -1767,7 +1805,7 @@ offline path produces something that looks like a final invoice.**
 | The Manager's discount ceiling above the group cap | DEC-6 settles the **authority**; the numeric maximum is a business setting, unset until the pilot sets it | `docs/decisions.md` |
 | Whether a purchase needs a second approver | `purchase_orders.approved_by` is single for now | Phase 6 |
 | Attachment storage | Backend filesystem or object storage. `prescription_attachments.stored_path` is the seam either way | Phase 6 |
-| The final permission catalogue | 61 keys in 8 groups after the Phase 2 corrections. The 41 in the current file are the starting point | Phase 2 (F-07) |
+| The final permission catalogue | 62 keys in 14 groups after the Phase 2 corrections and the Phase 4 batch override. The 41 in the current file are the starting point | Phase 2 (F-07) |
 
 ---
 
