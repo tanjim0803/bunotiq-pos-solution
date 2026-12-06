@@ -2563,19 +2563,27 @@ expenses / income_entries ─── financial_transactions (register over source
 
 ## 12. Next step
 
-Phase 1 of the roadmap. The order of work:
+Phase 1 of the roadmap. The order of work — **all done**:
 
-1. Populate `backend/requirements.txt` (currently empty).
-2. Rewrite `backend/app/config.py` — JWT-based config becomes opaque
-   server-side sessions, and the committed secret is regenerated (F-124).
-3. Create the Phase 1 models in `backend/app/models/` — `number_sequences`,
-   `locations`, `business_settings`, `pharmacy_profile`, `audit_logs`.
-4. **Import every new model in `backend/alembic/env.py`** — autogenerate
-   silently misses models it cannot see.
-5. Generate and run the first Alembic migration against PostgreSQL 16.
-6. Write the idempotent seed for the Phase 1 tables plus the reference data.
-7. Prove the migration runs on a clean database **and** from the previous
-   schema version.
+1. ~~Populate `backend/requirements.txt` (currently empty).~~ **Done.**
+2. ~~Rewrite `backend/app/config.py` — JWT-based config becomes opaque
+   server-side sessions, and the committed secret is regenerated (F-124).~~
+   **Done.**
+3. ~~Create the Phase 1 models in `backend/app/models/` — `number_sequences`,
+   `locations`, `business_settings`, `pharmacy_profile`, `audit_logs`.~~
+   **Done**, except `audit_logs`: it foreign-keys `staff_members` and
+   `devices`, so it moves to Phase 2 with the tables it references rather
+   than shipping without them.
+4. ~~**Import every new model in `backend/alembic/env.py`** — autogenerate
+   silently misses models it cannot see.~~ **Done.**
+5. ~~Generate and run the first Alembic migration against PostgreSQL 16.~~
+   **Done** — `0001_initial_schema`.
+6. ~~Write the idempotent seed for the Phase 1 tables plus the reference
+   data.~~ **Done** — one pharmacy profile, one business settings row, one
+   default location and eighteen number sequences, per §6.
+7. ~~Prove the migration runs on a clean database **and** from the previous
+   schema version.~~ **Done** — upgrade, downgrade to base and upgrade again
+   run in CI against a `postgres:16` service container.
 
 The checkout transaction in §5 of the spec is the shape the Phase 4 tables are
 built for. Everything in the Sales and Stock groups is designed around it, and

@@ -65,20 +65,17 @@ services:
       # production. Set to 1 for a deliberate debug session.
       ENABLE_API_DOCS: ${ENABLE_API_DOCS:-0}
       TZ: Asia/Dhaka
-      # `app/config.py` still declares a JWT-based `SecuritySettings`, and
-      # `app/database/session.py` imports `app.config` — the database engine
-      # cannot be constructed without these. F-124 replaces them with
-      # server-side opaque sessions.
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
-      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
-      JWT_ACCESS_TOKEN_TIME_MIN: ${JWT_ACCESS_TOKEN_TIME_MIN:-15}
-      JWT_REFRESH_TOKEN_TIME_DAY: ${JWT_REFRESH_TOKEN_TIME_DAY:-7}
-      EMAIL_VERIFICATION_TOKEN_TIME_HOUR: ${EMAIL_VERIFICATION_TOKEN_TIME_HOUR:-1}
-      EMAIL_PASSWORD_RESET_TOKEN_HOUR: ${EMAIL_PASSWORD_RESET_TOKEN_HOUR:-2}
+      # The session secret. Sessions are opaque server-side tokens held in
+      # PostgreSQL: the server issues a random token and stores only its
+      # SHA-256 hash. This secret guards that store; it is not a signing key
+      # (spec §10).
+      SECRET: ${SECRET:?SECRET is required}
+      # The browser origins allowed to call the API. An explicit allowlist,
+      # never `*` (spec §10, security-review §6).
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
     # Bound to loopback only. The API is not directly reachable from the LAN;
     # LAN traffic arrives through the reverse proxy, which is the only place
-    # TLS is terminated. This also keeps the API unreachable while
-    # `allow_origins=["*"]` is still present (spec §16 defect 21).
+    # TLS is terminated.
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

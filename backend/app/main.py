@@ -1,44 +1,190 @@
-import os
+"""The application factory.
 
-from fastapi import FastAPI
+`create_app()` builds the FastAPI application: CORS from an explicit
+allowlist, the correlation-ID and security-header middleware, the exception
+handlers that produce the API error shape, and the `/media` mount.
+
+The interactive API docs are off in production. `/docs`, `/redoc` and
+`/openapi.json` enumerate every endpoint, parameter and error code — useful
+while developing, unnecessary on a pharmacy's machine (spec §10).
+"""
+
+import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.routes import master_router
+from app.config import app_settings, cors_settings
+from app.core.errors import ApiError, ErrorBody, ErrorDetail, ErrorResponse
+from app.core.logging import configure_logging, get_logger
+from app.core.middleware import CorrelationIdMiddleware, SecurityHeadersMiddleware
 
-# The interactive API docs and the raw OpenAPI schema describe every
-# endpoint, parameter and error code. They are useful while developing and
-# unnecessary in a production pharmacy install, so they are switched off
-# unless explicitly enabled (spec §10 — do not leak detail to unauthenticated
-# callers).
-_APP_ENV = os.getenv("APP_ENV", "development").lower()
-_ENABLE_DOCS = _APP_ENV != "production" or os.getenv("ENABLE_API_DOCS", "").lower() in {
-    "1",
-    "true",
-    "yes",
-}
-
-app = FastAPI(
-    title="App Title",
-    docs_url="/docs" if _ENABLE_DOCS else None,
-    redoc_url="/redoc" if _ENABLE_DOCS else None,
-    openapi_url="/openapi.json" if _ENABLE_DOCS else None,
-)
-
-app.mount("/media", StaticFiles(directory="media"), name="media")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+log = get_logger("bunotiq.app")
 
 
-@app.get("/")
-def root():
-    return {"message": "Welcome to the App API"}
+def _docs_enabled() -> bool:
+    """Whether the interactive docs are served.
+
+    Off in production unless explicitly re-enabled for a deliberate debug
+    session. The check reads the environment directly so that it works before
+    the settings object is built.
+    """
+    env = os.getenv("APP_ENV", "development").lower()
+    if env != "production":
+        return True
+    return os.getenv("ENABLE_API_DOCS", "").lower() in {"1", "true", "yes"}
 
 
-app.include_router(master_router)
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Configure logging on startup and flush it on shutdown."""
+    configure_logging()
+    log.info(
+        "app.started",
+        environment=app_settings.APP_ENV,
+        docs_enabled=_docs_enabled(),
+    )
+    yield
+    log.info("app.stopped")
+
+
+def create_app() -> FastAPI:
+    """Build the FastAPI application."""
+    application = FastAPI(
+        title="BunotiQ Pharmacy POS API",
+        version="0.1.0",
+        docs_url="/docs" if _docs_enabled() else None,
+        redoc_url="/redoc" if _docs_enabled() else None,
+        openapi_url="/openapi.json" if _docs_enabled() else None,
+        lifespan=lifespan,
+    )
+
+    # CORS is an explicit allowlist. Never `*`, never reflecting an arbitrary
+    # Origin with credentials enabled (spec §10, security-review §6).
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_settings.CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=cors_settings.CORS_ALLOW_METHODS,
+        allow_headers=cors_settings.CORS_ALLOW_HEADERS,
+        expose_headers=["X-Correlation-ID"],
+        max_age=600,
+    )
+    application.add_middleware(SecurityHeadersMiddleware)
+    application.add_middleware(CorrelationIdMiddleware)
+
+    _register_error_handlers(application)
+
+    # Prescription and document uploads. This directory is deliberately
+    # outside the frontend's public web root (spec §10).
+    media_root = app_settings.MEDIA_ROOT
+    os.makedirs(media_root, exist_ok=True)
+    application.mount("/media", StaticFiles(directory=media_root), name="media")
+
+    application.include_router(master_router)
+
+    @application.get("/", include_in_schema=False)
+    def root() -> dict[str, str]:
+        """A pointer to the API, not a health check.
+
+        `/api/v1/health` is the health check; `/api/v1/readiness` is the
+        readiness probe.
+        """
+        return {"service": "bunotiq-pos-api", "api": "/api/v1"}
+
+    return application
+
+
+def _register_error_handlers(application: FastAPI) -> None:
+    """Turn every error into the one API error shape (api-contracts §1.3)."""
+
+    @application.exception_handler(ApiError)
+    async def handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
+        """An error raised deliberately by a service."""
+        log.info(
+            "api.error",
+            code=exc.code,
+            status_code=exc.status_code,
+            path=request.url.path,
+        )
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=exc.to_response().model_dump(),
+        )
+
+    @application.exception_handler(RequestValidationError)
+    async def handle_validation_error(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        """A request body that failed schema validation.
+
+        The Pydantic errors are converted to `details` entries so that the
+        frontend can point at the offending field. The API never echoes the
+        submitted value back.
+        """
+        details = [
+            ErrorDetail(
+                code="validation.failed",
+                params={
+                    "field": ".".join(str(part) for part in error.get("loc", ())),
+                    "type": error.get("type", "value_error"),
+                },
+            )
+            for error in exc.errors()
+        ]
+        body = ErrorResponse(
+            error=ErrorBody(
+                code="validation.failed",
+                message="The request failed validation.",
+                details=details,
+            )
+        )
+        log.info(
+            "api.validation_failed",
+            path=request.url.path,
+            field_count=len(details),
+        )
+        return JSONResponse(status_code=422, content=body.model_dump())
+
+    @application.exception_handler(StarletteHTTPException)
+    async def handle_http_exception(
+        request: Request, exc: StarletteHTTPException
+    ) -> JSONResponse:
+        """A framework-raised HTTP error, in the same shape as everything else."""
+        code = "not_found" if exc.status_code == 404 else "internal.error"
+        if exc.status_code == 404:
+            message = "The requested resource was not found."
+        elif exc.status_code == 405:
+            code = "not_found"
+            message = "The requested resource was not found."
+        else:
+            message = str(exc.detail) if exc.detail else "The request failed."
+
+        body = ErrorResponse(error=ErrorBody(code=code, message=message))
+        return JSONResponse(status_code=exc.status_code, content=body.model_dump())
+
+    @application.exception_handler(Exception)
+    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        """An unexpected fault.
+
+        The body carries the code and nothing else. The traceback goes to the
+        log, never to the caller (api-contracts §1.3).
+        """
+        log.exception("api.unhandled_error", path=request.url.path)
+        body = ErrorResponse(
+            error=ErrorBody(
+                code="internal.error",
+                message="An unexpected server error occurred.",
+            )
+        )
+        return JSONResponse(status_code=500, content=body.model_dump())
+
+
+app = create_app()

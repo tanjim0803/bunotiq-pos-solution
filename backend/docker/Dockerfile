@@ -64,11 +64,13 @@ WORKDIR /app
 
 EXPOSE 8000
 
-# Probes the app root. The permanent target is `/api/v1/health`
-# (api-contracts §14.2), which lands with the Phase 1 foundation work
-# (backend to-do item 4 / F-122). Switch this then.
+# Probes the liveness endpoint (api-contracts §14.2). Liveness, not
+# readiness: the container is alive if the process can serve a request.
+# Whether the *dependencies* are healthy is the readiness check's job, and
+# Docker Compose gates the `api` service on the `db` service's own
+# healthcheck instead.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/', timeout=4).status == 200 else 1)"
+    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4).status == 200 else 1)"
 
 # No --reload and no debug. Access logs are emitted by the structured logger
 # (Phase 1), so uvicorn's plain access log is suppressed.

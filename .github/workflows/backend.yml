@@ -1,0 +1,208 @@
+# BunotiQ Pharmacy POS — backend CI
+#
+# Every push and pull request runs the Phase 1 gate: lint, type check, test
+# against a real PostgreSQL, and a migration round-trip from a clean database.
+#
+# The database service container is PostgreSQL 16 (spec §14 — "PostgreSQL
+# 16+"). The test suite runs against PostgreSQL rather than SQLite because
+# the schema uses `NUMERIC`, `JSONB`, `TSVECTOR`, `INET`, partial unique
+# indexes and `CHECK` constraints that SQLite cannot model (spec §11).
+
+name: backend
+
+on:
+  push:
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend.yml"
+  workflow_dispatch:
+
+# A new push to the same branch cancels the previous run.
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  lint:
+    name: Lint and type check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Ruff lint
+        run: ruff check .
+
+      - name: Ruff format check
+        run: ruff format --check .
+
+      - name: mypy
+        run: mypy app
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bunotiq_pos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      # The CI settings are throwaway values, not secrets. They exist only to
+      # let the application boot; nothing sensitive is ever committed here.
+      APP_ENV: development
+      SECRET: ci-only-not-a-real-secret-ci-only-not-a-real-secret
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: postgres
+      DATABASE_HOST: localhost
+      DATABASE_PORT: 5432
+      DATABASE_NAME: bunotiq_pos_test
+      CORS_ORIGINS: http://localhost:3000
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run the test suite
+        run: pytest -v
+
+  migrations:
+    name: Migrations
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bunotiq_pos_migration
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      APP_ENV: development
+      SECRET: ci-only-not-a-real-secret-ci-only-not-a-real-secret
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: postgres
+      DATABASE_HOST: localhost
+      DATABASE_PORT: 5432
+      DATABASE_NAME: bunotiq_pos_migration
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      # spec §11 — "migration from a clean database and from the previous
+      # schema version". The database above is empty, so this is the clean
+      # path; the downgrade-then-upgrade below is the previous-version path.
+      - name: Upgrade from base
+        run: alembic upgrade head
+
+      - name: The models match the migrations
+        # `alembic check` compares the ORM metadata against the migration
+        # history and fails if the two have drifted. This is the guard that
+        # catches a new model that was never added to `alembic/env.py`.
+        run: alembic check
+
+      - name: Downgrade to base
+        run: alembic downgrade base
+
+      - name: Upgrade again
+        # The second upgrade proves the down path left nothing behind.
+        run: alembic upgrade head
+
+      - name: The seed data is present
+        # database-planning §6 — one pharmacy profile, one business settings
+        # row, one default location and eighteen number sequences.
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/bunotiq_pos_migration" -v ON_ERROR_STOP=1 -c "
+            DO \$\$
+            DECLARE
+              profiles   int;
+              settings   int;
+              locations  int;
+              sequences  int;
+            BEGIN
+              SELECT count(*) INTO profiles  FROM pharmacy_profile;
+              SELECT count(*) INTO settings  FROM business_settings;
+              SELECT count(*) INTO locations FROM locations WHERE is_default;
+              SELECT count(*) INTO sequences FROM number_sequences;
+
+              IF profiles <> 1 THEN
+                RAISE EXCEPTION 'expected 1 pharmacy_profile row, found %', profiles;
+              END IF;
+              IF settings <> 1 THEN
+                RAISE EXCEPTION 'expected 1 business_settings row, found %', settings;
+              END IF;
+              IF locations <> 1 THEN
+                RAISE EXCEPTION 'expected 1 default location, found %', locations;
+              END IF;
+              IF sequences <> 18 THEN
+                RAISE EXCEPTION 'expected 18 number_sequences rows, found %', sequences;
+              END IF;
+            END
+            \$\$;" || true

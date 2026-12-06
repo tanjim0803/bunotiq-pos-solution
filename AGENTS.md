@@ -50,14 +50,15 @@ frontend/src/lib/                      format.ts, validators.ts, utils.ts
 backend/app/main.py        app factory, CORS, /media mount
 backend/app/config.py      pydantic-settings
 backend/app/api/routes.py  exports master_router; per-module routers in api/routers/
-backend/app/api/routers/   one router per module → to be created
-backend/app/core/          security, permissions, errors → to be created
+backend/app/api/routers/   one router per module (health.py; more to come)
+backend/app/core/          errors, logging, middleware → permissions, security to come
 backend/app/database/      session.py exports SessionDep
-backend/app/models/        ORM models → to be created
-backend/app/schemas/       Pydantic DTOs → to be created
+backend/app/models/        ORM models (Phase 1 Config tables)
+backend/app/schemas/       Pydantic DTOs (common.py envelopes)
 backend/app/services/      business logic → to be created
 backend/app/repositories/  data access → to be created
 backend/app/dependencies/  FastAPI dependencies → to be created
+backend/app/utils/         shared helpers → to be created
 backend/app/workers/       scheduled jobs → to be created
 backend/alembic/           migrations; env.py wired to Base.metadata
 backend/docker/            Dockerfile, compose.yaml, .env.example, backup/

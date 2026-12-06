@@ -1651,15 +1651,22 @@ offline path produces something that looks like a final invoice.**
 
 The contract is settled. The work it feeds:
 
-1. Populate `backend/requirements.txt`.
-2. Rewrite `backend/app/config.py` — the JWT config becomes opaque
-   server-side sessions, and the committed secret is regenerated.
-3. Create the Phase 1 models: `number_sequences`, `locations`,
-   `business_settings`, `pharmacy_profile`, `audit_logs`.
-4. **Import every new model in `backend/alembic/env.py`.**
-5. Generate and run the first Alembic migration against PostgreSQL 16.
-6. Prove the migration runs on a clean database **and** from the previous
-   schema version.
+1. ~~Populate `backend/requirements.txt`.~~ **Done.**
+2. ~~Rewrite `backend/app/config.py` — the JWT config becomes opaque
+   server-side sessions, and the committed secret is regenerated.~~ **Done.**
+3. ~~Create the Phase 1 models: `number_sequences`, `locations`,
+   `business_settings`, `pharmacy_profile`, `audit_logs`.~~ **Done**, except
+   `audit_logs`: it foreign-keys `staff_members` and `devices`, so it moves to
+   Phase 2 with the tables it references rather than shipping without them.
+4. ~~**Import every new model in `backend/alembic/env.py`.**~~ **Done** —
+   `alembic/env.py` imports `app.models`, and `alembic check` confirms the
+   models and the migrations have not drifted.
+5. ~~Generate and run the first Alembic migration against PostgreSQL 16.~~
+   **Done** — `0001_initial_schema`, hand-written to match the data
+   dictionary exactly.
+6. ~~Prove the migration runs on a clean database **and** from the previous
+   schema version.~~ **Done** — upgrade, downgrade to base and upgrade again
+   are exercised in CI against a `postgres:16` service container.
 
 The endpoint order follows the roadmap in `docs/product-specifications.md` §13.
 **Phase 4 (the online POS slice) is the gate** — §5 is the contract that must

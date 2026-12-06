@@ -113,7 +113,7 @@ bunotiq-pos-solution/
 │   ├── alembic.ini
 │   ├── tests/
 │   ├── requirements.txt         # runtime pins; requirements-dev.txt holds dev/test
-│   ├── .env                     # gitignored; contains a committed JWT secret
+│   ├── .env                     # gitignored; holds the session secret and database credentials
 │   └── docker/                  # backend deployment — see below
 │       ├── Dockerfile           # python:3.14-slim, non-root uid 10001
 │       ├── compose.yaml         # db (postgres:16-alpine) + api; no Redis/Celery
@@ -797,9 +797,12 @@ Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
   characters optional. All configurable.
 - Owner-controlled password reset. Reset link TTL **30 minutes**.
 
-> The existing `backend/app/config.py` is JWT-based and `backend/.env` contains a
-> committed secret. Both must change: sessions move to opaque server-side
-> tokens, and the secret is regenerated and kept out of Git.
+> **Resolved in Phase 1.** `backend/app/config.py` no longer holds a JWT
+> configuration: the opaque server-side session settings are in place, and
+> `SECRET` is a `SecretStr` with no default, so a missing secret is a startup
+> error rather than a silent fallback. `backend/.env` is gitignored and
+> `backend/.env.example` is the committed template. The session store itself
+> (the `staff_sessions` table and the login flow) lands with Phase 2.
 
 ### Authorization
 
@@ -997,7 +1000,7 @@ before proving the critical workflow.
 | Phase | Scope | Deliverable |
 |---|---|---|
 | **0 — Decisions** | ~~Resolve DEC-1..DEC-18.~~ **Done** — see §12 and `docs/decisions.md`. DEC-2 and DEC-7's rate remain provisional pending the pilot pharmacy. | Approved decisions, ERD, data dictionary, API conventions |
-| **1 — Backend foundation** | Populate `requirements.txt`. FastAPI structure, settings from env, PostgreSQL + SQLAlchemy 2.x, Alembic, structured logging, health/readiness, Docker Compose, pytest and CI. | Runnable API, first migration, pipeline |
+| **1 — Backend foundation** | ~~Populate `requirements.txt`. FastAPI structure, settings from env, PostgreSQL + SQLAlchemy 2.x, Alembic, structured logging, health/readiness, Docker Compose, pytest and CI.~~ **Done** — the API runs, migration `0001_initial_schema` is applied and proven against PostgreSQL, and CI runs ruff, mypy strict, pytest and a migration round-trip. | ~~Runnable API, first migration, pipeline~~ **Done** |
 | **2 — Auth & access** | Staff model, owner bootstrap, Argon2id, server-side sessions, roles and permissions, authorisation dependencies, audit events, device registration and approval. | Protected app with server-enforced RBAC |
 | **3 — Catalogue & inventory reads** | Categories, brands, units, forms, manufacturers, medicines, barcodes, batches, expiry, stock levels, ledger, seed reference data. | Inventory pages backed by real data |
 | **4 — Online POS slice** | Search and barcode lookup, FEFO batch selection, cart validation, transactional checkout, payments, stock movements, receipt, idempotency and concurrency tests. | Reliable online checkout: scan to receipt |
@@ -1131,8 +1134,8 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 19 | Catch-all renders "Coming soon" instead of 404 | `(dashboard)/[...slug]/page.tsx` |
 | 20 | Reference-data dropdowns are truncated subsets (6 of 10 categories, 5 of 6 brands, 5 of 8 units) | add-medicine/add-brand/add-unit modals |
 | 21 | ~~`backend/requirements.txt` is empty~~ — **fixed**; runtime pins in `requirements.txt`, dev/test pins in `requirements-dev.txt` | `backend/` |
-| 22 | `backend/app/main.py` uses `allow_origins=["*"]` with credentials | `backend/app/main.py` |
-| 23 | `backend/app/config.py` is JWT-based; `.env` holds a committed secret | `backend/` |
+| 22 | ~~`backend/app/main.py` uses `allow_origins=["*"]` with credentials~~ — **fixed**; an explicit `CORS_ORIGINS` allowlist, with `Idempotency-Key`, `X-CSRF-Token` and `X-Correlation-ID` allowed | `backend/app/main.py` |
+| 23 | ~~`backend/app/config.py` is JWT-based; `.env` holds a committed secret~~ — **fixed**; opaque session settings with a `SecretStr` secret that has no default, and `.env` is gitignored with `.env.example` as the committed template | `backend/` |
 | 24 | ~~`AGENTS.md` is empty~~ — **fixed** | repo root |
 | 25 | ~~`backend/app/api/routes.py` was empty~~ — **fixed**; `master_router` now exists, so `app.main` imports and the API boots | `backend/app/api/routes.py` |
 | 26 | ~~Interactive API docs exposed in production~~ — **fixed**; `/docs`, `/redoc` and `/openapi.json` are disabled when `APP_ENV=production` | `backend/app/main.py` |

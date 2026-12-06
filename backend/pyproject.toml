@@ -1,0 +1,59 @@
+# BunotiQ Pharmacy POS — backend tooling configuration
+#
+# Ruff and mypy are configured here so that CI and a local run behave
+# identically (spec §7: "pytest + HTTPX, Ruff, mypy"). There is no build
+# system here — the application is installed as a plain source tree.
+
+[tool.ruff]
+target-version = "py314"
+line-length = 88
+src = ["app", "tests", "alembic"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "UP",  # pyupgrade
+    "SIM", # flake8-simplify
+    "N",   # pep8-naming
+    "ASYNC", # flake8-async
+    "S",   # flake8-bandit
+    "RUF", # ruff-specific rules
+]
+ignore = [
+    # FastAPI's dependency-injection style uses long type annotations that
+    # exceed the line limit more often than is useful.
+    "E501",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests deliberately build apps and call private helpers. S106 is ignored
+# here because the test fixtures pass literal values on purpose — the point
+# of several of them is to prove the value never reaches a log line.
+"tests/*" = ["S101", "SLF001", "S106"]
+# Alembic's env.py and versions import at module scope by design.
+"alembic/*" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.mypy]
+python_version = "3.14"
+mypy_path = "."
+packages = ["app"]
+strict = true
+warn_unreachable = true
+show_error_codes = true
+pretty = true
+
+# Pydantic v2 ships its own type information. The plugin makes mypy
+# understand the decorator-generated model signatures.
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false

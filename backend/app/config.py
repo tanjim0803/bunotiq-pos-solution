@@ -1,35 +1,271 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
+"""Application settings, read from the environment.
+
+Every setting is declared here and nowhere else. Nothing in the codebase reads
+`os.environ` directly, so this file is the single place to look when asking
+"what can be configured and how".
+
+The JWT configuration that used to live here is gone. Sessions are opaque
+server-side tokens stored in PostgreSQL, not self-signed JWTs (spec §10). The
+`SECRET` below guards the session store; it signs nothing.
+
+Secrets are never given a default value. A missing secret is a startup error,
+not a silent fallback to a well-known string.
+"""
+
+import os
+from functools import lru_cache
+from typing import Annotated, Literal
+
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+AppEnv = Literal["development", "test", "production"]
 
 _base_config = SettingsConfigDict(
-    env_file="./.env", env_ignore_empty=True, extra="ignore"
+    env_file="./.env",
+    env_file_encoding="utf-8",
+    env_ignore_empty=True,
+    extra="ignore",
 )
 
 
-class DatabaseSettings(BaseSettings):
-    DATABASE_USER: str
-    DATABASE_PASSWORD: str
-    DATABASE_HOST: str
-    DATABASE_PORT: int
-    DATABASE_NAME: str
+class AppSettings(BaseSettings):
+    """Process-level settings: environment name, debug flag, docs visibility."""
+
+    APP_ENV: AppEnv = "development"
+    DEBUG: bool = False
+
+    # `/docs`, `/redoc` and `/openapi.json` enumerate every endpoint, parameter
+    # and error code. They are off in production unless explicitly re-enabled
+    # for a deliberate debug session (spec §10).
+    ENABLE_API_DOCS: bool = False
+
+    # Absolute path to the directory that holds prescription and document
+    # uploads. Mounted at `/media` — deliberately outside the public web root
+    # of the frontend (spec §10).
+    MEDIA_ROOT: str = "./media"
 
     model_config = _base_config
 
     @property
-    def DATABASE_URL(self):
-        return f"postgresql+asyncpg://{self.DATABASE_USER}:{self.DATABASE_PASSWORD}@{self.DATABASE_HOST}:{self.DATABASE_PORT}/{self.DATABASE_NAME}"
+    def is_production(self) -> bool:
+        return self.APP_ENV == "production"
 
 
-class SecuritySettings(BaseSettings):
-    JWT_SECRET: str
-    JWT_ALGORITHM: str
-    JWT_ACCESS_TOKEN_TIME_MIN: int
-    JWT_REFRESH_TOKEN_TIME_DAY: int
+class DatabaseSettings(BaseSettings):
+    """PostgreSQL connection settings.
 
-    EMAIL_VERIFICATION_TOKEN_TIME_HOUR: int
-    EMAIL_PASSWORD_RESET_TOKEN_HOUR: int
+    PostgreSQL is never published to the LAN; only the API connects to it
+    (spec §10). The URL is assembled here rather than being read whole from
+    the environment so the credentials stay out of logs and process listings.
+    """
+
+    DATABASE_USER: str
+    DATABASE_PASSWORD: SecretStr
+    DATABASE_HOST: str
+    DATABASE_PORT: int = 5432
+    DATABASE_NAME: str
+
+    # Applied to every pooled connection. Keeps the session timezone on UTC so
+    # that TIMESTAMPTZ reads are unambiguous; business dates are computed in
+    # Asia/Dhaka in the application layer (spec §4).
+    DATABASE_POOL_SIZE: int = 5
+    DATABASE_MAX_OVERFLOW: int = 10
+    DATABASE_POOL_TIMEOUT: int = 30
+    DATABASE_ECHO: bool = False
 
     model_config = _base_config
 
+    @property
+    def DATABASE_URL(self) -> str:  # noqa: N802 — matches the settings surface
+        """The async SQLAlchemy URL."""
+        password = self.DATABASE_PASSWORD.get_secret_value()
+        return (
+            f"postgresql+asyncpg://{self.DATABASE_USER}:{password}"
+            f"@{self.DATABASE_HOST}:{self.DATABASE_PORT}/{self.DATABASE_NAME}"
+        )
 
-db_settings = DatabaseSettings()
-security_settings = SecuritySettings()
+
+class SecuritySettings(BaseSettings):
+    """Session and secret settings.
+
+    `SECRET` guards the opaque session store. It is not a signing key: the
+    server issues a random token, stores only its SHA-256 hash, and compares
+    hashes on every request (spec §10).
+    """
+
+    SECRET: SecretStr
+
+    # Session lifetimes, in minutes. The inactivity timeout is enforced
+    # server-side against `staff_sessions.last_seen_at`, not by a cookie
+    # lifetime (spec §10).
+    SESSION_IDLE_TIMEOUT_MIN: int = 30
+    SESSION_ABSOLUTE_TIMEOUT_MIN: int = 720
+
+    # Cookie flags. `Secure` is forced on in production even if the environment
+    # forgot to set it, because a session cookie without it is exposed on any
+    # plaintext hop.
+    SESSION_COOKIE_NAME: str = "bunotiq_session"
+    SESSION_COOKIE_SECURE: bool = False
+    SESSION_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
+
+    # The cookie is also scoped to the API's own path so that it is not sent on
+    # every request to the static frontend.
+    SESSION_COOKIE_PATH: str = "/"
+
+    # CSRF double-submit token. The header name is not fixed by the API
+    # contract (api-contracts §1.1), so it is named here and used consistently.
+    CSRF_HEADER_NAME: str = "X-CSRF-Token"
+
+    # Password policy (spec §10). All configurable.
+    PASSWORD_MIN_LENGTH: int = 8
+    PASSWORD_REQUIRE_UPPERCASE: bool = True
+    PASSWORD_REQUIRE_DIGIT: bool = True
+    PASSWORD_REQUIRE_SPECIAL: bool = False
+
+    # Login rate limiting. The lockout must not permanently lock the owner out
+    # of a local installation (spec §10).
+    LOGIN_MAX_ATTEMPTS: int = 5
+    LOGIN_LOCKOUT_MINUTES: int = 15
+
+    # Owner-controlled password reset link lifetime.
+    PASSWORD_RESET_TTL_MIN: int = 30
+
+    model_config = _base_config
+
+    @model_validator(mode="after")
+    def _secure_cookie_in_production(self) -> SecuritySettings:
+        # The settings classes stay independent of each other, so the
+        # production check reads the environment directly.
+        if os.getenv("APP_ENV", "development").lower() == "production":
+            object.__setattr__(self, "SESSION_COOKIE_SECURE", True)
+        return self
+
+
+class CorsSettings(BaseSettings):
+    """Explicit CORS allowlist.
+
+    CORS is never `*` and never reflects an arbitrary Origin with credentials
+    enabled (spec §10, security-review §6). The frontend is a separate origin
+    on a different port, and the session cookie is `SameSite=Lax`, so the
+    allowlist must name it explicitly.
+    """
+
+    # Comma-separated in the environment: `CORS_ORIGINS=http://localhost:3000`
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
+    # Headers the browser may send on a cross-origin request. `Idempotency-Key`
+    # is required on the mutating endpoints (api-contracts §1.5) and the CSRF
+    # header on cookie-authenticated writes (spec §10).
+    CORS_ALLOW_HEADERS: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: [
+            "Accept",
+            "Authorization",
+            "Content-Type",
+            "Idempotency-Key",
+            "X-CSRF-Token",
+            "X-Correlation-ID",
+        ]
+    )
+
+    CORS_ALLOW_METHODS: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: [
+            "GET",
+            "POST",
+            "PATCH",
+            "PUT",
+            "DELETE",
+            "OPTIONS",
+        ]
+    )
+
+    model_config = _base_config
+
+    @field_validator(
+        "CORS_ORIGINS", "CORS_ALLOW_HEADERS", "CORS_ALLOW_METHODS", mode="before"
+    )
+    @classmethod
+    def _split_csv(cls, value: object) -> object:
+        """Accept a comma-separated string or a real list.
+
+        `NoDecode` stops pydantic-settings from JSON-decoding these fields
+        before validation runs, which is what lets a plain
+        `CORS_ORIGINS=http://localhost:3000` in `.env` work. A value that is
+        already a JSON list still works.
+        """
+        if isinstance(value, str):
+            stripped = value.strip()
+            if stripped.startswith("["):
+                import json
+
+                return json.loads(stripped)
+            return [item.strip() for item in stripped.split(",") if item.strip()]
+        return value
+
+
+class LoggingSettings(BaseSettings):
+    """Structured logging configuration.
+
+    `LOG_JSON=true` emits one JSON object per line, which is what the
+    container runtime and the log collector want. `false` emits a
+    human-readable console line for a developer's terminal.
+    """
+
+    LOG_LEVEL: Literal["debug", "info", "warning", "error", "critical"] = "info"
+    LOG_JSON: bool = True
+
+    # Name of the request header carrying a correlation ID. The API contract
+    # records `correlation_id` on every audit row (api-contracts §14.1) but
+    # does not fix the header name, so it is named here.
+    CORRELATION_ID_HEADER: str = "X-Correlation-ID"
+
+    model_config = _base_config
+
+    @field_validator("LOG_LEVEL", mode="before")
+    @classmethod
+    def _lowercase_level(cls, value: object) -> object:
+        """Accept `INFO` as well as `info`.
+
+        Environment variables are conventionally uppercase, and the level is
+        compared against lowercase names internally.
+        """
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
+
+class Settings(BaseSettings):
+    """The composed application settings.
+
+    Each section is a `BaseSettings` of its own because each one reads a
+    different set of environment variables. They are composed here as plain
+    attributes rather than as nested model fields, so that a single import
+    gives access to everything: `from app.config import settings`.
+    """
+
+    model_config = _base_config
+
+    app: AppSettings = Field(default_factory=AppSettings)
+    database: DatabaseSettings = Field(default_factory=DatabaseSettings)
+    security: SecuritySettings = Field(default_factory=SecuritySettings)
+    cors: CorsSettings = Field(default_factory=CorsSettings)
+    logging: LoggingSettings = Field(default_factory=LoggingSettings)
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Build the settings once and cache them.
+
+    Cached so that the engine, the CORS middleware and the logger all read the
+    same instance. `get_settings.cache_clear()` is the test seam.
+    """
+    return Settings()
+
+
+settings = get_settings()
+
+app_settings = settings.app
+db_settings = settings.database
+security_settings = settings.security
+cors_settings = settings.cors
+logging_settings = settings.logging
