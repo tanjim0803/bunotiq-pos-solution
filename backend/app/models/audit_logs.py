@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, Text, text
+from sqlalchemy import DateTime, Index, String, Text, text
 from sqlalchemy.dialects.postgresql import INET, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -37,9 +37,14 @@ class AuditLog(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     )
 
     # Who acted. NULL for a system action.
-    actor_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("staff_members.id", ondelete="SET NULL"), nullable=True
-    )
+    #
+    # This is a **soft reference**, deliberately not a foreign key. The
+    # table is append-only, and the FK's `ON DELETE SET NULL` would
+    # implement a staff-member delete as an UPDATE on this table — which
+    # the append-only trigger forbids, and which would rewrite evidence
+    # besides. An audit row must survive its actor exactly as it was
+    # written; the actor's role is captured alongside it for that reason.
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     # The role at the time of the action.
     actor_role: Mapped[str | None] = mapped_column(String(50))
 
@@ -59,9 +64,7 @@ class AuditLog(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     ip_address: Mapped[str | None] = mapped_column(INET)
     user_agent: Mapped[str | None] = mapped_column(Text)
 
-    device_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("devices.id", ondelete="SET NULL"), nullable=True
-    )
+    device_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
 
     # Ties related log lines together.
     correlation_id: Mapped[str | None] = mapped_column(String(64), index=True)

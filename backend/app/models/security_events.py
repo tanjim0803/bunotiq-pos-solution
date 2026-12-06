@@ -12,7 +12,6 @@ from typing import Any
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
-    ForeignKey,
     Index,
     String,
     Text,
@@ -53,13 +52,15 @@ class SecurityEvent(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     event_type: Mapped[str] = mapped_column(String(40), nullable=False)
 
     # The subject of the event.
-    staff_member_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("staff_members.id", ondelete="SET NULL"), nullable=True
-    )
+    #
+    # Soft references, deliberately not foreign keys: this table is
+    # append-only, and an FK's `ON DELETE SET NULL` would implement a
+    # staff-member delete as an UPDATE here — which the append-only
+    # trigger forbids, and which would rewrite evidence besides. A
+    # security event must survive its subject exactly as it was written.
+    staff_member_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     # Who triggered it, when that is somebody else.
-    actor_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("staff_members.id", ondelete="SET NULL"), nullable=True
-    )
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
 
     severity: Mapped[str] = mapped_column(
         String(20), nullable=False, server_default="info"
@@ -71,9 +72,7 @@ class SecurityEvent(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     ip_address: Mapped[str | None] = mapped_column(INET)
     user_agent: Mapped[str | None] = mapped_column(Text)
 
-    device_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("devices.id", ondelete="SET NULL"), nullable=True
-    )
+    device_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
 
     # The column is named `metadata` in the data dictionary, but `metadata` is
     # reserved by SQLAlchemy's declarative base. The attribute is therefore

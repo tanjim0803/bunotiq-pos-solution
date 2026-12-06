@@ -2718,12 +2718,12 @@ Append-only audit trail. Written for every financial, stock, prescription and pe
 
 ### 13.5 `audit_logs`
 
-15 columns · 2 foreign keys
+15 columns · 0 foreign keys
 
 | Column | Type | Null | Constraints | Values | Purpose |
 |---|---|---|---|---|---|
 | `id` | `UUID` | No | PK |  | Row identity |
-| `actor_id` | `UUID` | Yes | REFERENCES `staff_members`(`id`) · NULLABLE |  | Who acted. NULL for a system action |
+| `actor_id` | `UUID` | Yes | NULLABLE |  | Who acted. NULL for a system action. A **soft reference** — see the note below |
 | `actor_role` | `VARCHAR(50)` | Yes | NULLABLE |  | The role at the time of the action |
 | `action` | `VARCHAR(80)` | No | NOT NULL · INDEXED |  | e.g. sale.posted, role.permission_granted, batch.override |
 | `entity_type` | `VARCHAR(40)` | No | NOT NULL · INDEXED |  | The kind of entity acted on |
@@ -2733,19 +2733,23 @@ Append-only audit trail. Written for every financial, stock, prescription and pe
 | `reason` | `TEXT` | Yes | NULLABLE |  | The stated reason, e.g. a batch override |
 | `ip_address` | `INET` | Yes | NULLABLE |  | Client IP |
 | `user_agent` | `TEXT` | Yes | NULLABLE |  | Client user agent |
-| `device_id` | `UUID` | Yes | REFERENCES `devices`(`id`) · NULLABLE |  | The terminal |
+| `device_id` | `UUID` | Yes | NULLABLE |  | The terminal. A **soft reference** — see the note below |
 | `correlation_id` | `VARCHAR(64)` | Yes | NULLABLE · INDEXED |  | Ties related log lines together |
 | `occurred_at` | `TIMESTAMPTZ` | No | NOT NULL · INDEXED |  | When the action happened |
 | `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
 
 **Indexes:** IDX (actor_id, occurred_at DESC); IDX (entity_type, entity_id, occurred_at DESC); IDX (action, occurred_at DESC); IDX (occurred_at DESC).
 
-**References**
-
-- → `actor_id` references `staff_members`(`id`)
-- → `device_id` references `devices`(`id`)
-
 **Notes:** Append-only at the application and database level (F-127). No UPDATE, no DELETE. A batch override writes a row with the actor, the batch chosen, the batch skipped and the reason (F-13).
+
+`actor_id` and `device_id` are **soft references** — plain UUIDs with no
+foreign key. An `ON DELETE SET NULL` foreign key would implement a
+staff-member delete as an **UPDATE** on this table, which the append-only
+trigger forbids (`Table audit_logs is append-only; UPDATE is not
+permitted`) and which would rewrite evidence besides. An audit row must
+survive its actor exactly as it was written; the actor's role is captured
+alongside it for that reason. `stock_movements`.`reference_id` gets the
+same treatment, its referenced document living in another module.
 
 ---
 
@@ -2753,19 +2757,19 @@ Authentication and security event log.
 
 ### 13.6 `security_events`
 
-12 columns · 3 foreign keys
+12 columns · 0 foreign keys
 
 | Column | Type | Null | Constraints | Values | Purpose |
 |---|---|---|---|---|---|
 | `id` | `UUID` | No | PK |  | Row identity |
 | `event_type` | `VARCHAR(40)` | No | NOT NULL · INDEXED | `login_success` · `login_failed` · `logout` · `session_revoked` · `password_changed` · `password_reset` · `permission_changed` · `two_factor_enabled` · `two_factor_failed` · `device_registered` · `device_approved` · `device_revoked` · `rate_limit_hit` |  |
-| `staff_member_id` | `UUID` | Yes | REFERENCES `staff_members`(`id`) · NULLABLE |  | The subject |
-| `actor_id` | `UUID` | Yes | REFERENCES `staff_members`(`id`) · NULLABLE |  | Who triggered it, when different |
+| `staff_member_id` | `UUID` | Yes | NULLABLE |  | The subject. A **soft reference** — see the note below |
+| `actor_id` | `UUID` | Yes | NULLABLE |  | Who triggered it, when different. A **soft reference** — see the note below |
 | `severity` | `VARCHAR(20)` | No | NOT NULL · INDEXED · DEFAULT 'info' | `info` · `warning` · `critical` |  |
 | `identifier` | `VARCHAR(255)` | Yes | NULLABLE |  | The identifier submitted, for a failed login |
 | `ip_address` | `INET` | Yes | NULLABLE |  | Client IP |
 | `user_agent` | `TEXT` | Yes | NULLABLE |  | Client user agent |
-| `device_id` | `UUID` | Yes | REFERENCES `devices`(`id`) · NULLABLE |  | The terminal |
+| `device_id` | `UUID` | Yes | NULLABLE |  | The terminal. A **soft reference** — see the note below |
 | `metadata` | `JSONB` | No | NOT NULL · DEFAULT '{}' |  | Event-specific detail |
 | `occurred_at` | `TIMESTAMPTZ` | No | NOT NULL · INDEXED |  | When it happened |
 | `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
@@ -2774,13 +2778,11 @@ Authentication and security event log.
 
 **Indexes:** IDX (event_type, occurred_at DESC); IDX (staff_member_id, occurred_at DESC); IDX (ip_address, occurred_at DESC).
 
-**References**
-
-- → `staff_member_id` references `staff_members`(`id`)
-- → `actor_id` references `staff_members`(`id`)
-- → `device_id` references `devices`(`id`)
-
 **Notes:** Append-only. Separate from audit_logs because security events carry a different retention and alerting rule — a security event should page someone; an audit row is evidence.
+
+`staff_member_id`, `actor_id` and `device_id` are **soft references** for
+the same reason as `audit_logs`: the append-only trigger forbids the
+UPDATE that an `ON DELETE SET NULL` foreign key would perform.
 
 ---
 

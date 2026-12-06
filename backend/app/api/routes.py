@@ -9,7 +9,7 @@ is applied here rather than on each module router so that it is stated once.
 
 from fastapi import APIRouter
 
-from app.api.routers import audit, auth, devices, health, roles, staff
+from app.api.routers import audit, auth, catalogue, devices, health, roles, staff, stock
 
 master_router = APIRouter(prefix="/api/v1")
 
@@ -19,3 +19,5 @@ master_router.include_router(staff.router)
 master_router.include_router(roles.router)
 master_router.include_router(devices.router)
 master_router.include_router(audit.router)
+master_router.include_router(catalogue.router)
+master_router.include_router(stock.router)

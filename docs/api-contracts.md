@@ -608,11 +608,19 @@ Returns the batches for a medicine, **expiry ascending**, with
 | Method | Path | Permission |
 |---|---|---|
 | `GET` | `/api/v1/barcodes?barcode=` | `inventory.barcode_management` |
+| `GET` | `/api/v1/barcodes/lookup?barcode=` | `inventory.view_medicines` |
 | `POST` | `/api/v1/medicines/{id}/barcodes` | `inventory.edit_medicine` |
 | `DELETE` | `/api/v1/barcodes/{id}` | `inventory.edit_medicine` |
 
 `GET /barcodes?barcode=…` is the **exact** lookup the POS scanner uses. A
 barcode is unique server-wide across all medicines.
+
+`GET /barcodes/lookup?barcode=…` answers the same question in the shape
+the scanner needs — the medicine behind the code, not a row of the barcode
+table — and is guarded by `inventory.view_medicines`, because a cashier
+resolving a scan needs to read the medicine, not administer the barcodes.
+An unknown barcode is `404 barcode.not_found`, never a partial match that
+would sell the wrong thing.
 
 ### 3.7 Reference data
 
@@ -625,7 +633,9 @@ barcode is unique server-wide across all medicines.
 | `GET`/`POST` | `/api/v1/units` | `inventory.manage_categories` / `inventory.manage_categories` |
 | `PATCH`/`DELETE` | `/api/v1/units/{id}` | `inventory.manage_categories` / `inventory.manage_categories` |
 | `GET`/`POST` | `/api/v1/medicine-forms` | `inventory.manage_categories` / `inventory.manage_categories` |
+| `PATCH`/`DELETE` | `/api/v1/medicine-forms/{id}` | `inventory.manage_categories` / `inventory.manage_categories` |
 | `GET`/`POST` | `/api/v1/manufacturers` | `inventory.manage_categories` / `inventory.manage_categories` |
+| `PATCH`/`DELETE` | `/api/v1/manufacturers/{id}` | `inventory.manage_categories` / `inventory.manage_categories` |
 
 Every reference list returns **all** rows. The frontend currently shows
 truncated subsets — 6 of 10 categories, 5 of 6 brands, 5 of 8 units — and the
