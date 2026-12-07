@@ -1,83 +1,37 @@
+import Link from "next/link";
 import { MoreHorizontal } from "lucide-react";
 import { SectionCard } from "@/components/dashboard/section-card";
+import { useDashboard } from "@/components/dashboard/dashboard-provider";
+import { formatCurrency, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type SaleStatus = "Paid" | "Partial" | "Unpaid";
+/**
+ * The most recent sales.
+ *
+ * The rows are the server's, newest first. A sale with no customer is
+ * shown as **"Walk-in"** rather than as an empty cell, because a blank
+ * reads as "the name did not load" and "walk-in" is what it means.
+ */
 
-type Sale = {
-  invoice: string;
-  customer: string;
-  date: string;
-  amount: string;
-  status: SaleStatus;
+const statusStyles: Record<string, string> = {
+  paid: "border-positive/25 bg-positive/10 text-positive",
+  partial: "border-warning/25 bg-warning/10 text-warning",
+  unpaid: "border-negative/25 bg-negative/10 text-negative",
+  refunded: "border-info/25 bg-info/10 text-info",
 };
 
-const sales: Sale[] = [
-  {
-    invoice: "PH2401-0001",
-    customer: "John Smith",
-    date: "Dec 2, 2026",
-    amount: "$156.80",
-    status: "Paid",
-  },
-  {
-    invoice: "PH2401-0002",
-    customer: "Emily Davis",
-    date: "Dec 2, 2026",
-    amount: "$89.50",
-    status: "Paid",
-  },
-  {
-    invoice: "PH2401-0003",
-    customer: "Robert Wilson",
-    date: "Dec 1, 2026",
-    amount: "$234.00",
-    status: "Partial",
-  },
-  {
-    invoice: "PH2401-0004",
-    customer: "Maria Garcia",
-    date: "Dec 1, 2026",
-    amount: "$67.25",
-    status: "Paid",
-  },
-  {
-    invoice: "PH2401-0005",
-    customer: "David Brown",
-    date: "Nov 30, 2026",
-    amount: "$312.00",
-    status: "Unpaid",
-  },
-  {
-    invoice: "PH2401-0006",
-    customer: "Sarah Johnson",
-    date: "Nov 30, 2026",
-    amount: "$45.75",
-    status: "Paid",
-  },
-  {
-    invoice: "PH2401-0007",
-    customer: "Michael Lee",
-    date: "Nov 29, 2026",
-    amount: "$178.50",
-    status: "Paid",
-  },
-  {
-    invoice: "PH2401-0008",
-    customer: "Jennifer White",
-    date: "Nov 29, 2026",
-    amount: "$92.00",
-    status: "Partial",
-  },
-];
-
-const statusStyles: Record<SaleStatus, string> = {
-  Paid: "border-positive/25 bg-positive/10 text-positive",
-  Partial: "border-warning/25 bg-warning/10 text-warning",
-  Unpaid: "border-negative/25 bg-negative/10 text-negative",
+const statusLabels: Record<string, string> = {
+  paid: "Paid",
+  partial: "Partial",
+  unpaid: "Unpaid",
+  refunded: "Refunded",
 };
 
 export function RecentSales() {
+  const { data } = useDashboard();
+
+  const sales = data?.recent_sales ?? [];
+
   return (
     <SectionCard className="h-full overflow-hidden">
       <div className="px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
@@ -85,68 +39,73 @@ export function RecentSales() {
           Recent sales
         </h2>
         <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-          Latest transactions across the counter
+          The latest transactions across the counter
         </p>
       </div>
 
-      <div className="scrollbar-thin overflow-x-auto">
-        <table className="w-full min-w-[620px] border-collapse">
-          <thead>
-            <tr className="border-y border-line-soft bg-surface-soft text-left text-[11px] font-medium text-subtle">
-              <th className="py-2.5 pr-2 pl-4 font-medium sm:pl-5">
-                Invoice
-              </th>
-              <th className="px-2 py-2.5 font-medium">Customer</th>
-              <th className="px-2 py-2.5 font-medium">Date</th>
-              <th className="px-2 py-2.5 text-right font-medium">Amount</th>
-              <th className="px-2 py-2.5 text-center font-medium">Status</th>
-              <th className="py-2.5 pr-4 pl-2 text-right font-medium sm:pr-5">
-                Actions
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {sales.map((sale) => (
-              <tr
-                key={sale.invoice}
-                className="border-b border-line-soft transition-colors last:border-b-0 hover:bg-surface-hover"
-              >
-                <td className="py-3 pr-2 pl-4 text-[12.5px] font-medium whitespace-nowrap text-strong sm:pl-5">
-                  {sale.invoice}
-                </td>
-                <td className="px-2 py-3 text-[12.5px] whitespace-nowrap text-body">
-                  {sale.customer}
-                </td>
-                <td className="px-2 py-3 text-[12px] whitespace-nowrap text-faint">
-                  {sale.date}
-                </td>
-                <td className="px-2 py-3 text-right text-[12.5px] font-semibold whitespace-nowrap text-strong tabular-nums">
-                  {sale.amount}
-                </td>
-                <td className="px-2 py-3 text-center">
-                  <span
-                    className={cn(
-                      "inline-flex h-[20px] items-center rounded-sm border px-2 text-[10.5px] font-medium",
-                      statusStyles[sale.status]
-                    )}
-                  >
-                    {sale.status}
-                  </span>
-                </td>
-                <td className="py-2.5 pr-4 pl-2 text-right sm:pr-5">
-                  <button
-                    type="button"
-                    className="grid size-8 place-items-center rounded-sm text-faint transition-colors hover:bg-surface-hover hover:text-foreground"
-                    aria-label={`Actions for ${sale.invoice}`}
-                  >
-                    <MoreHorizontal className="size-4" />
-                  </button>
-                </td>
+      {sales.length === 0 ? (
+        <p className="px-5 pb-6 text-[12.5px] text-faint">
+          No sales have been posted yet.
+        </p>
+      ) : (
+        <div className="scrollbar-thin overflow-x-auto">
+          <table className="w-full min-w-[620px] border-collapse">
+            <thead>
+              <tr className="border-y border-line-soft bg-surface-soft text-left text-[11px] font-medium text-subtle">
+                <th className="py-2.5 pr-2 pl-4 font-medium sm:pl-5">Invoice</th>
+                <th className="px-2 py-2.5 font-medium">Customer</th>
+                <th className="px-2 py-2.5 font-medium">Date</th>
+                <th className="px-2 py-2.5 text-right font-medium">Amount</th>
+                <th className="px-2 py-2.5 text-center font-medium">Status</th>
+                <th className="py-2.5 pr-4 pl-2 text-right font-medium sm:pr-5">
+                  Actions
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {sales.map((sale) => (
+                <tr
+                  key={sale.sale_id}
+                  className="border-b border-line-soft transition-colors last:border-b-0 hover:bg-surface-hover"
+                >
+                  <td className="py-3 pr-2 pl-4 text-[12.5px] font-medium whitespace-nowrap text-strong sm:pl-5">
+                    {sale.sale_number}
+                  </td>
+                  <td className="px-2 py-3 text-[12.5px] whitespace-nowrap text-body">
+                    {sale.customer_name ?? "Walk-in"}
+                  </td>
+                  <td className="px-2 py-3 text-[12px] whitespace-nowrap text-faint">
+                    {formatDateTime(sale.posted_at)}
+                  </td>
+                  <td className="px-2 py-3 text-right text-[12.5px] font-semibold whitespace-nowrap text-strong tabular-nums">
+                    {formatCurrency(sale.grand_total)}
+                  </td>
+                  <td className="px-2 py-3 text-center">
+                    <span
+                      className={cn(
+                        "inline-flex h-[20px] items-center rounded-sm border px-2 text-[10.5px] font-medium",
+                        statusStyles[sale.payment_status] ??
+                          "border-line bg-surface-soft text-subtle"
+                      )}
+                    >
+                      {statusLabels[sale.payment_status] ?? sale.payment_status}
+                    </span>
+                  </td>
+                  <td className="py-2.5 pr-4 pl-2 text-right sm:pr-5">
+                    <Link
+                      href={`/sales/${sale.sale_id}`}
+                      className="inline-grid size-8 place-items-center rounded-sm text-faint transition-colors hover:bg-surface-hover hover:text-foreground"
+                      aria-label={`Open sale ${sale.sale_number}`}
+                    >
+                      <MoreHorizontal className="size-4" />
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </SectionCard>
   );
 }

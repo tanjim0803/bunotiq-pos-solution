@@ -1,0 +1,144 @@
+# BunotiQ Pharmacy POS — LAN stack
+#
+# The proxy, the frontend, and the backend's two services, in one compose
+# file. The shop computer runs this and nothing else (spec §14, DEC-3).
+#
+#   cp infra/.env.example infra/.env        # then edit it
+#   cp backend/docker/.env.example backend/docker/.env
+#   cp infra/Caddyfile.example infra/Caddyfile
+#
+#   docker compose -f infra/compose.yaml up -d --build
+#
+# **Why the backend has its own compose file.** The API and the database
+# are one unit with a named volume and a healthcheck-gated start order;
+# they are developed and tested without the proxy in front of them. This
+# file **extends** that one rather than duplicating it, so there is still
+# only one definition of the API service.
+#
+# The three things that must be true of the finished stack:
+#
+#   1. PostgreSQL is **not** reachable from the LAN. No `ports:` on it.
+#   2. The API is reachable **only** through the proxy. Loopback only.
+#   3. TLS is terminated at the proxy, and nowhere else.
+
+name: bunotiq
+
+services:
+  # --- The reverse proxy ------------------------------------------------------
+  #
+  # The only service with a published port. It is the shop's front door:
+  # it terminates TLS, routes `/api/*` to the API and everything else to
+  # the frontend.
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      frontend:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    environment:
+      # The hostname the shop's terminals use. It has to match the
+      # certificate Caddy obtains, and it has to resolve to the shop
+      # computer — see `docs/installation-guide.md`.
+      SITE_ADDRESS: ${SITE_ADDRESS:-pos.bunotiq.local}
+    ports:
+      - "80:80"
+      - "443:443"
+      # Caddy's own admin API is on loopback only. It is how the operator
+      # reloads the configuration without dropping the connections.
+      - "127.0.0.1:2019:2019"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificates live in a named volume, so they survive a
+      # container rebuild. A volume that is wiped on every restart would
+      # have the proxy obtaining a fresh certificate every morning.
+      - bunotiq_caddy_data:/data
+      - bunotiq_caddy_config:/config
+    networks:
+      - bunotiq_lan
+
+  # --- The frontend -----------------------------------------------------------
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      # The frontend calls the API with a **relative** path (`/api/v1`), so
+      # the proxy is the one that routes it. There is no API URL to
+      # configure here, and no CORS to arrange: the browser sees a single
+      # origin, which is what keeps the session cookie first-party.
+      TZ: Asia/Dhaka
+    volumes:
+      # The service worker is served from `public/`, which is baked into the
+      # image. It is mounted read-only over the copy in the image so that a
+      # new service worker takes effect on the next build rather than
+      # being pinned by the image's layer.
+      - ../frontend/public:/app/public:ro
+    networks:
+      - bunotiq_lan
+
+  # --- The API and the database -----------------------------------------------
+  #
+  # `extends` pulls in the backend's own definition, so the API service is
+  # defined **once**, in `backend/docker/compose.yaml`.
+  api:
+    extends:
+      file: ../backend/docker/compose.yaml
+      service: api
+    restart: unless-stopped
+    environment:
+      # The API is now reachable by the **service name** on the LAN
+      # network, not by the database's name on the internal one. The
+      # database stays on the backend's own network and is not published.
+      DATABASE_HOST: db
+      # The browser's origin is the **proxy's** origin, because the
+      # frontend calls `/api/v1` relatively and the proxy routes it. The
+      # allowlist must name that origin, or every cross-origin call the
+      # browser makes is refused.
+      #
+      # `https://` is used even when the proxy is reached over plain
+      # HTTP, because the browser sends the **Origin** header of the page
+      # it is on — and the page was loaded over HTTPS.
+      CORS_ORIGINS: https://${SITE_ADDRESS:-pos.bunotiq.local}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - bunotiq_lan
+      - bunotiq_internal
+
+  db:
+    extends:
+      file: ../backend/docker/compose.yaml
+      service: db
+    restart: unless-stopped
+    # **No `ports:`.** The database is reachable only from the API over
+    # `bunotiq_internal`. Publishing 5432 would put every patient record
+    # on the LAN behind a password (spec §10, DEC-12).
+    networks:
+      - bunotiq_internal
+
+networks:
+  # The LAN-facing network. The proxy, the frontend and the API are on it.
+  bunotiq_lan:
+    driver: bridge
+  # The backend's private network. The database is on it, and it is the
+  # only network the database belongs to.
+  bunotiq_internal:
+    driver: bridge
+
+volumes:
+  # The backend's own volumes. `extends` copies a service's *configuration*
+  # but not the top-level `volumes:` declarations, so they are repeated
+  # here. The names match the backend compose file's exactly, so the same
+  # data volume is used whether the stack is started from this file or from
+  # the backend's own.
+  bunotiq_pgdata:
+  bunotiq_media:
+  bunotiq_backups:
+  # The proxy's certificates and its own configuration.
+  bunotiq_caddy_data:
+  bunotiq_caddy_config:

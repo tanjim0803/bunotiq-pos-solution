@@ -49,6 +49,7 @@ ERROR_CODES: dict[str, int] = {
     "auth.password_weak": 422,
     "auth.password_mismatch": 422,
     "auth.csrf_failed": 403,
+    "auth.origin_refused": 403,
     # Authorisation
     "permission.denied": 403,
     "permission.phi_denied": 403,

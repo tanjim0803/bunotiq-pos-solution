@@ -1,112 +1,35 @@
 import {
-  ArrowDownRight,
-  ArrowUpRight,
   ChartNoAxesCombined,
   ClipboardList,
   Clock,
-  DollarSign,
-  Minus,
   PackageX,
-  Pill,
   ShoppingBag,
   TriangleAlert,
+  Wallet,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useDashboard } from "@/components/dashboard/dashboard-provider";
+import { formatCurrency, formatQuantity } from "@/lib/format";
 import { cn } from "@/lib/utils";
+
+/**
+ * The dashboard's headline figures.
+ *
+ * Every number here comes from the server's answer. There is no
+ * hardcoded figure anywhere in this file, and there is no comparison
+ * against "last month" — the server does not compute one, and a delta
+ * invented on the client is a delta nobody can check.
+ */
 
 type Stat = {
   title: string;
   value: string;
-  delta: string;
-  direction: "up" | "down" | "flat";
-  polarity: "good" | "bad" | "neutral";
   note: string;
   icon: LucideIcon;
   tone: "lime" | "green" | "blue" | "amber" | "rose";
+  /** Whether the figure is one that needs somebody's attention. */
+  attention?: boolean;
 };
-
-const stats: Stat[] = [
-  {
-    title: "Today's sales",
-    value: "$4,280",
-    delta: "12.5%",
-    direction: "up",
-    polarity: "good",
-    note: "vs yesterday",
-    icon: ShoppingBag,
-    tone: "lime",
-  },
-  {
-    title: "Revenue this month",
-    value: "$128,450",
-    delta: "8.2%",
-    direction: "up",
-    polarity: "good",
-    note: "vs last month",
-    icon: DollarSign,
-    tone: "green",
-  },
-  {
-    title: "Purchases this month",
-    value: "$89,320",
-    delta: "3.1%",
-    direction: "down",
-    polarity: "good",
-    note: "vs last month",
-    icon: ChartNoAxesCombined,
-    tone: "blue",
-  },
-  {
-    title: "Medicines listed",
-    value: "1,248",
-    delta: "5 new",
-    direction: "up",
-    polarity: "good",
-    note: "this month",
-    icon: Pill,
-    tone: "lime",
-  },
-  {
-    title: "Low stock",
-    value: "23",
-    delta: "15%",
-    direction: "up",
-    polarity: "bad",
-    note: "needs attention",
-    icon: TriangleAlert,
-    tone: "amber",
-  },
-  {
-    title: "Expiring soon",
-    value: "18",
-    delta: "5%",
-    direction: "down",
-    polarity: "good",
-    note: "vs last week",
-    icon: Clock,
-    tone: "amber",
-  },
-  {
-    title: "Out of stock",
-    value: "7",
-    delta: "2%",
-    direction: "up",
-    polarity: "bad",
-    note: "new items",
-    icon: PackageX,
-    tone: "rose",
-  },
-  {
-    title: "Pending purchase orders",
-    value: "5",
-    delta: "0%",
-    direction: "flat",
-    polarity: "neutral",
-    note: "no change",
-    icon: ClipboardList,
-    tone: "blue",
-  },
-];
 
 const tones: Record<Stat["tone"], string> = {
   lime: "bg-signal/25 text-[#546f17] dark:bg-signal/15 dark:text-signal",
@@ -116,33 +39,97 @@ const tones: Record<Stat["tone"], string> = {
   rose: "bg-negative/12 text-negative",
 };
 
-function DeltaIcon({ direction }: { direction: Stat["direction"] }) {
-  if (direction === "flat") {
-    return <Minus className="size-3" strokeWidth={2.4} />;
-  }
-  if (direction === "down") {
-    return <ArrowDownRight className="size-3" strokeWidth={2.4} />;
-  }
-  return <ArrowUpRight className="size-3" strokeWidth={2.4} />;
-}
-
 export function StatCards() {
+  const { data, loading } = useDashboard();
+
+  if (!data) {
+    return (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 8 }, (_, index) => (
+          <div
+            key={index}
+            aria-hidden="true"
+            className="h-[132px] animate-pulse rounded-lg border border-line bg-panel"
+          />
+        ))}
+        {loading ? (
+          <p className="sr-only" role="status">
+            Loading the dashboard figures…
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  const stats = data.stats;
+
+  const cards: Stat[] = [
+    {
+      title: "Today's sales",
+      value: formatCurrency(stats.today_sales),
+      note: `${formatQuantity(stats.today_sales_count)} sale${stats.today_sales_count === 1 ? "" : "s"}`,
+      icon: ShoppingBag,
+      tone: "lime",
+    },
+    {
+      title: "Average sale today",
+      value: formatCurrency(stats.today_average_ticket),
+      note: "per transaction",
+      icon: ChartNoAxesCombined,
+      tone: "green",
+    },
+    {
+      title: "Revenue this month",
+      value: formatCurrency(stats.month_sales),
+      note: `${formatQuantity(stats.month_sales_count)} sale${stats.month_sales_count === 1 ? "" : "s"}`,
+      icon: Wallet,
+      tone: "green",
+    },
+    {
+      title: "Outstanding balance",
+      value: formatCurrency(stats.outstanding_balance),
+      note: "credit given, not revenue",
+      icon: ChartNoAxesCombined,
+      tone: "blue",
+    },
+    {
+      title: "Low stock",
+      value: formatQuantity(stats.low_stock_count),
+      note: "at or below reorder level",
+      icon: TriangleAlert,
+      tone: "amber",
+      attention: stats.low_stock_count > 0,
+    },
+    {
+      title: "Expiring within 7 days",
+      value: formatQuantity(stats.expiring_soon),
+      note: `${formatQuantity(stats.expiring_batches)} within 30 days`,
+      icon: Clock,
+      tone: "amber",
+      attention: stats.expiring_soon > 0,
+    },
+    {
+      title: "Out of stock",
+      value: formatQuantity(stats.out_of_stock_count),
+      note: "nothing on the shelf",
+      icon: PackageX,
+      tone: "rose",
+      attention: stats.out_of_stock_count > 0,
+    },
+    {
+      title: "Pending purchase orders",
+      value: formatQuantity(stats.pending_purchase_orders),
+      note: "waiting for review",
+      icon: ClipboardList,
+      tone: "blue",
+    },
+  ];
+
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {stats.map((stat, index) => {
+      {cards.map((stat, index) => {
         const Icon = stat.icon;
         const featured = index === 0;
-        const deltaClass = featured
-          ? stat.polarity === "good"
-            ? "text-signal"
-            : stat.polarity === "bad"
-              ? "text-[#f3b4ae]"
-              : "text-[#b9cfb2]"
-          : stat.polarity === "good"
-            ? "text-positive"
-            : stat.polarity === "bad"
-              ? "text-negative"
-              : "text-muted-foreground";
 
         return (
           <article
@@ -184,23 +171,23 @@ export function StatCards() {
               {stat.value}
             </p>
 
-            <p className="mt-3.5 flex items-center gap-1.5 text-[11.5px]">
-              <span
-                className={cn(
-                  "inline-flex items-center gap-0.5 font-medium",
-                  deltaClass
-                )}
-              >
-                <DeltaIcon direction={stat.direction} />
-                {stat.direction === "up"
-                  ? `+${stat.delta}`
-                  : stat.direction === "down"
-                    ? `-${stat.delta}`
-                    : stat.delta}
-              </span>
-              <span className={featured ? "text-[#a9bca6]" : "text-faint"}>
-                {stat.note}
-              </span>
+            <p
+              className={cn(
+                "mt-3.5 flex items-center gap-1.5 text-[11.5px]",
+                featured ? "text-[#a9bca6]" : "text-faint"
+              )}
+            >
+              {stat.attention ? (
+                <TriangleAlert
+                  className={cn(
+                    "size-3.5 shrink-0",
+                    featured ? "text-[#f3b4ae]" : "text-warning"
+                  )}
+                  strokeWidth={2.2}
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span>{stat.note}</span>
             </p>
           </article>
         );

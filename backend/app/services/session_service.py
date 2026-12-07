@@ -112,6 +112,20 @@ async def create_session(
     return row, token
 
 
+async def get_session_by_id(
+    session: AsyncSession, session_id: uuid.UUID
+) -> StaffSession | None:
+    """One session row by its id.
+
+    The row is returned whether or not it is live — the caller decides
+    what a revoked row means for what it is doing.
+    """
+    result = await session.execute(
+        select(StaffSession).where(StaffSession.id == session_id)
+    )
+    return result.scalar_one_or_none()
+
+
 async def resolve_session(session: AsyncSession, token: str) -> StaffSession | None:
     """Find the live session for a raw token.
 

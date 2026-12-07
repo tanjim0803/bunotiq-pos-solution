@@ -4,6 +4,13 @@ Each request gets a correlation ID, which is bound to the logging context for
 the duration of the request and echoed back on the response. The ID comes from
 the `X-Correlation-ID` header when the client supplies one, so that a trace
 spans the frontend, the API and the reverse proxy.
+
+The `OriginCheckMiddleware` is the second layer of the CSRF defence. The
+double-submit token proves the request came from a page that could read the
+cookie; this proves it came from a page on **this** site. CORS does not do
+that job — a browser will happily send a same-site request with an
+`Origin` the server does not like, and simply refuse to let the *other*
+side read the answer.
 """
 
 import time
@@ -13,7 +20,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
-from app.config import logging_settings
+from app.config import cors_settings, logging_settings
 from app.core.logging import (
     get_logger,
     new_correlation_id,
@@ -118,3 +125,51 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             policy,
         )
         return response
+
+
+class OriginCheckMiddleware(BaseHTTPMiddleware):
+    """Refuse a state-changing request from an origin we do not serve.
+
+    A browser sends `Origin` on every cross-origin request and on every
+    same-origin **write** (`POST`, `PUT`, `PATCH`, `DELETE`). A request
+    that carries an `Origin` outside the allowlist came from a page on
+    another site, and the answer is no.
+
+    A request with **no** `Origin` is let through: a native client, a
+    server-to-server call, and `curl` all omit it, and refusing those
+    would break the offline terminal's own sync. The CSRF token is what
+    protects those callers — it is a header a cross-site page cannot set
+    without a pre-flight, which the CORS allowlist refuses.
+
+    The allowlist is the same one CORS uses, so there is one answer to
+    "which sites are ours" rather than two.
+    """
+
+    #: The methods that change something. A `GET` cannot.
+    STATE_CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        if request.method in self.STATE_CHANGING_METHODS:
+            origin = request.headers.get("origin")
+            allowed = cors_settings.CORS_ORIGINS
+            if origin and allowed and origin not in allowed:
+                get_logger("bunotiq.security").warning(
+                    "request.origin_refused",
+                    origin=origin,
+                    path=request.url.path,
+                )
+                return Response(
+                    content=(
+                        '{"error":{"code":"auth.origin_refused",'
+                        '"message":"The request came from a site this pharmacy '
+                        'does not serve."}}'
+                    ),
+                    status_code=403,
+                    media_type="application/json",
+                )
+
+        return await call_next(request)

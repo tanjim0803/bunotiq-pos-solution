@@ -43,7 +43,7 @@ from app.schemas.sales import (
     SaleValidateRequest,
     SaleVoidRequest,
 )
-from app.services import sale_adjustment_service, sale_service
+from app.services import receipt_service, sale_adjustment_service, sale_service
 from app.services.pricing_service import money_str, percent_str, quantity_str, rate_str
 
 router = APIRouter(tags=["sales"])
@@ -53,6 +53,10 @@ _view_sales = RequirePermission("sales.view")
 _record_payments = RequirePermission("finance.record_payments")
 _void_sales = RequirePermission("sales.void")
 _process_returns = RequirePermission("sales.process_returns")
+
+#: The right to open the point-of-sale screen. The till needs it to
+#: read the tenders the shop accepts.
+_access_sales = RequirePermission("sales.access")
 
 #: The permission a batch override needs (DEC-5). Pharmacist and Manager.
 BATCH_OVERRIDE_PERMISSION = "sales.batch.override"
@@ -464,8 +468,52 @@ async def get_sale(
 
 
 @router.get(
+    "/sales/{sale_id}/receipt",
+    dependencies=[Depends(_view_sales)],
+    summary="The receipt for a sale",
+)
+async def get_sale_receipt(
+    sale_id: uuid.UUID,
+    session: SessionDep,
+    user: CurrentUser,
+    reprint: bool = Query(
+        default=False,
+        description="Whether this receipt is a reprint, which is marked as one.",
+    ),
+) -> dict[str, Any]:
+    """The receipt for a sale — the payload the receipt prints.
+
+    **Everything here is the server's own figures.** The line totals,
+    the discount, the tax, the grand total and the tenders are read back
+    from the posted sale, so the receipt cannot disagree with the ledger
+    (spec §5.9). The paper size and the receipt's toggles come from the
+    business settings, because they are the shop's decisions and not the
+    client's.
+
+    The endpoint is **read-only**. Nothing here writes, and nothing here
+    changes the sale. Reading a receipt is not an audit event — there
+    is nothing to audit about a document that was already on the server.
+
+    `?reprint=true` marks the receipt as a reprint. The staff guide
+    requires it: the shop has to be able to tell the difference between
+    a receipt a customer has and a receipt somebody printed twice.
+    """
+    sale = await sale_service.get_sale(session, sale_id)
+    if sale is None:
+        raise ApiError(
+            "sale.not_found",
+            "The sale was not found.",
+            params={"sale_id": str(sale_id)},
+        )
+
+    payload = await receipt_service.build_receipt(session, sale, is_reprint=reprint)
+    return {"data": payload.model_dump(mode="json")}
+
+
+@router.get(
     "/payment-methods",
     response_model=list[PaymentMethodSummary],
+    dependencies=[Depends(_access_sales)],
     summary="The tenders the till accepts",
 )
 async def list_payment_methods(
@@ -477,6 +525,11 @@ async def list_payment_methods(
     **"Mixed" and "Online" are not methods.** "Mixed" is a derived display
     value for a sale that took more than one tender; it has no row and is
     never seeded (DEC-10).
+
+    The tenders are the shop's own configuration — how it takes money —
+    so they are read by the till, and the till is gated by
+    `sales.access`. A staff member who may not open the point of sale
+    has no business asking what tenders the shop accepts.
     """
     from sqlalchemy import select
 

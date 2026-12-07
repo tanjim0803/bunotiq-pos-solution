@@ -9,11 +9,18 @@ import {
 import { cn } from "@/lib/utils";
 import { BrandLogo } from "@/components/auth/brand-logo";
 
-type AuthRoute = "login" | "register" | "forgot-password";
+type AuthRoute = "login" | "forgot-password";
 
+/**
+ * The tabs above the form.
+ *
+ * There is **no "create account" tab**, deliberately. Accounts are
+ * created by the shop's owner (the CLI) and by a manager (the staff
+ * screen); there is no self-registration, because an account that
+ * anybody can create is an account that anybody can create.
+ */
 const tabs: { key: AuthRoute; href: string; label: string }[] = [
   { key: "login", href: "/login", label: "Sign in" },
-  { key: "register", href: "/register", label: "Create account" },
 ];
 
 type AuthShellProps = {

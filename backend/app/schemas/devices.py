@@ -31,6 +31,19 @@ class DeviceRevocationRequest(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
 
 
+class DeviceBulkRevocationRequest(BaseModel):
+    """The body for revoking several terminals at once.
+
+    The reason is **required** here, unlike the single-device request. A
+    bulk revocation kills several terminals at the same moment — a
+    stolen till area, a shop being wound down — and the reason is the
+    only record of why.
+    """
+
+    device_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
+    reason: str = Field(min_length=8, max_length=500)
+
+
 class DeviceSummary(BaseModel):
     """A device as the devices list shows them."""
 
@@ -49,6 +62,26 @@ class DeviceSummary(BaseModel):
     created_at: datetime
 
 
+class DeviceBulkRevocationResult(BaseModel):
+    """What a bulk revocation did."""
+
+    #: How many devices were newly revoked.
+    revoked_count: int
+
+    #: How many staff sessions were killed with them.
+    sessions_revoked: int
+
+    #: The devices that were revoked.
+    devices: list[DeviceSummary]
+
+
+class DeviceOfflineRequest(BaseModel):
+    """The body for turning offline operation on or off."""
+
+    is_offline_enabled: bool
+    reason: str | None = Field(default=None, max_length=500)
+
+
 class DeviceRegistered(DeviceSummary):
     """The registration response.
 
@@ -57,3 +90,17 @@ class DeviceRegistered(DeviceSummary):
     """
 
     device_key: str
+
+
+class DeviceKeyRotated(DeviceSummary):
+    """The key-rotation response.
+
+    `device_key` appears **here and nowhere else**, exactly as it does
+    at registration. The old key is dead the moment this response is
+    written.
+    """
+
+    device_key: str
+
+
+DeviceBulkRevocationResult.model_rebuild()

@@ -273,3 +273,46 @@ async def get_current_device(request: Request, session: SessionDep) -> Device:
 
 
 CurrentDevice = Annotated[Device, Depends(get_current_device)]
+
+
+async def bind_session_to_device(
+    user: CurrentUser, device: CurrentDevice, session: SessionDep
+) -> AuthContext:
+    """Bind the calling session to the device it is talking through.
+
+    A session that has never been bound to a device cannot be revoked
+    along with one. That is the gap this closes: a member signs in on
+    a shop terminal, the terminal is later stolen, and the revocation
+    sweeps the device's sessions — but the stolen terminal's session was
+    never *its* session, so it stayed alive.
+
+    The binding is written on the first sync through a device and kept
+    thereafter. It is not re-bound to a different device: a session
+    that moves to another terminal is a different thing, and letting it
+    wander would let one stolen terminal's revocation be dodged by
+    moving to another.
+
+    The binding is **flushed, not committed**. Committing inside a
+    dependency would persist the binding even when the request it was
+    made for failed, and the codebase's rule is that the router owns
+    the transaction boundary. The route commits the binding along with
+    its own work — the sync routes do, and the read-only ones commit
+    the binding explicitly.
+    """
+    row = await session_service.get_session_by_id(session, user.session_id)
+    if row is None:
+        raise ApiError(
+            "auth.session_expired",
+            "This session is no longer valid.",
+        )
+
+    if row.device_id is None:
+        row.device_id = device.id
+        await session.flush()
+    elif row.device_id != device.id:
+        raise ApiError(
+            "sync.device_mismatch",
+            "This session is bound to a different device.",
+        )
+
+    return user

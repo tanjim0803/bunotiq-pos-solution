@@ -147,6 +147,17 @@ export function useAction(): {
   error: ApiError | null;
   clearError: () => void;
   run: <T>(action: () => Promise<T>) => Promise<ApiError | null>;
+  /**
+   * Run an action and **return its result**.
+   *
+   * The sibling of `run`, for the actions whose response carries
+   * something the caller needs — the registration response carries the
+   * device key, and it is the only time that key is available.
+   *
+   * On failure the result is `null` and the error is set, exactly as
+   * `run` does.
+   */
+  runForResult: <T>(action: () => Promise<T>) => Promise<T | null>;
 } {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -171,5 +182,22 @@ export function useAction(): {
     }
   }, []);
 
-  return { busy, error, clearError, run };
+  const runForResult = useCallback(async <T,>(action: () => Promise<T>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      return await action();
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught
+          : new ApiError(0, "unknown", "The request failed."),
+      );
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  return { busy, error, clearError, run, runForResult };
 }

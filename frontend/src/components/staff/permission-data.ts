@@ -135,6 +135,7 @@ export const permissionGroups: PermissionGroup[] = [
     permissions: [
       { id: "settings.general_settings", label: "General Settings", description: "Change the pharmacy's general settings.", isSensitive: false },
       { id: "settings.manage_staff", label: "Manage Staff", description: "Create, edit, disable staff and assign their roles.", isSensitive: true },
+      { id: "settings.view_roles", label: "View Roles", description: "Read the roles and the permission catalogue.", isSensitive: true },
       { id: "settings.manage_roles", label: "Manage Roles", description: "Create roles and change what each role may do.", isSensitive: true },
       { id: "settings.payment_settings", label: "Payment Settings", description: "Change the payment methods and their configuration.", isSensitive: false },
       { id: "settings.invoice_settings", label: "Invoice Settings", description: "Change the invoice and receipt settings.", isSensitive: false },
@@ -188,6 +189,7 @@ export const permissionGroups: PermissionGroup[] = [
     label: "Devices",
     icon: MonitorSmartphone,
     permissions: [
+      { id: "devices.view", label: "View Devices", description: "Read the list of registered terminals and their status.", isSensitive: true },
       { id: "devices.approve", label: "Approve Devices", description: "Approve a registered terminal and let it operate.", isSensitive: true },
       { id: "devices.revoke", label: "Revoke Devices", description: "Revoke a registered terminal.", isSensitive: true },
     ],
@@ -198,6 +200,7 @@ export const permissionGroups: PermissionGroup[] = [
     icon: ScrollText,
     permissions: [
       { id: "audit_logs.view", label: "View Audit Log", description: "Read the audit trail and the security event log.", isSensitive: true },
+      { id: "audit_logs.verify", label: "Verify Audit Log", description: "Check the audit trail's hash chain for tampering and rebuild it.", isSensitive: true },
     ],
   },
   {
@@ -229,6 +232,7 @@ export const permissionGroups: PermissionGroup[] = [
  */
 export const rolePermissionDefaults: Record<string, string[]> = {
   "administrator": [
+    "audit_logs.verify",
     "audit_logs.view",
     "customers.add_customer",
     "customers.edit_customer",
@@ -238,6 +242,7 @@ export const rolePermissionDefaults: Record<string, string[]> = {
     "dashboard.view",
     "devices.approve",
     "devices.revoke",
+    "devices.view",
     "finance.cash_register",
     "finance.manage_expenses",
     "finance.record_payments",
@@ -287,6 +292,7 @@ export const rolePermissionDefaults: Record<string, string[]> = {
     "settings.manage_roles",
     "settings.manage_staff",
     "settings.payment_settings",
+    "settings.view_roles",
     "stock.adjust",
     "stock.count",
     "stock.transfer",
@@ -376,9 +382,12 @@ export const rolePermissionDefaults: Record<string, string[]> = {
     "sync.pull",
   ],
   "manager": [
+    "audit_logs.verify",
+    "audit_logs.view",
     "customers.view_customers",
     "customers.view_transactions",
     "dashboard.view",
+    "devices.view",
     "finance.view_payments",
     "finance.view_transactions",
     "inventory.stock_adjustments",
@@ -401,6 +410,7 @@ export const rolePermissionDefaults: Record<string, string[]> = {
     "sales.view",
     "sales.void",
     "settings.general_settings",
+    "settings.view_roles",
     "stock.adjust",
     "stock.count",
     "stock.transfer",

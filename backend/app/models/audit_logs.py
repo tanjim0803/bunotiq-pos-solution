@@ -72,3 +72,19 @@ class AuditLog(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )
+
+    # --- the tamper-evident hash chain (Phase 8) -------------------------------
+    #
+    # The append-only trigger stops an UPDATE and a DELETE. It cannot stop
+    # a TRUNCATE, a `DROP TRIGGER` by a superuser, or a row written with a
+    # false story. The hash chain makes that tampering **detectable**.
+    #
+    # Each row carries the SHA-256 of its own contents together with the
+    # previous row's hash. Change or remove any row and every hash after
+    # it stops matching.
+    #
+    # The hash is computed by a database trigger, not by the application.
+    # An application that computed its own hash could be asked to compute
+    # a different one; the trigger cannot be.
+    prev_hash: Mapped[str | None] = mapped_column(String(64))
+    row_hash: Mapped[str | None] = mapped_column(String(64), index=True)

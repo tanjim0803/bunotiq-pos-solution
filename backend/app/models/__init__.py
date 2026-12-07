@@ -19,6 +19,7 @@ Finance group's remaining three tables — `expenses`, `income_entries` and
 financial ledger the reports read.
 """
 
+from app.models.audit_chain_state import AuditChainState
 from app.models.audit_logs import AuditLog
 from app.models.base import (
     Base,
@@ -88,6 +89,7 @@ from app.models.tax_rules import TaxRule
 from app.models.units import Unit
 
 __all__ = [
+    "AuditChainState",
     "AuditLog",
     "Base",
     "Brand",

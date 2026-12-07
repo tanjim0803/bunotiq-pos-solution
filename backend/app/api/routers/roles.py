@@ -35,6 +35,14 @@ log = get_logger("bunotiq.roles")
 # needs it to decide what to show. Changing it needs the permission.
 _manage_roles = RequirePermission("settings.manage_roles")
 
+#: The right to **read** the role and permission catalogue.
+#:
+#: The catalogue is the shop's own vocabulary — which roles exist and
+#: what each of them may do. Reading it is not changing it, but it is
+#: still the map of who can do what in this pharmacy, so it is gated
+#: separately from the right to change a role's permissions.
+_view_roles = RequirePermission("settings.view_roles")
+
 
 def _client_ip(request: Request) -> str | None:
     client = request.client
@@ -71,6 +79,7 @@ async def _summarise(
 @router.get(
     "/roles",
     response_model=list[RoleSummary],
+    dependencies=[Depends(_view_roles)],
     summary="List roles",
 )
 async def list_roles(
@@ -90,6 +99,7 @@ async def list_roles(
 @router.get(
     "/permissions",
     response_model=list[PermissionSummary],
+    dependencies=[Depends(_view_roles)],
     summary="The permission catalogue",
 )
 async def list_permissions(
@@ -114,6 +124,7 @@ async def list_permissions(
 @router.get(
     "/roles/{role_id}",
     response_model=RoleDetail,
+    dependencies=[Depends(_view_roles)],
     summary="Read one role",
 )
 async def read_role(

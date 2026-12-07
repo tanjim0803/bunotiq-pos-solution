@@ -233,6 +233,61 @@ class CorsSettings(BaseSettings):
         return value
 
 
+class BackupSettings(BaseSettings):
+    """Backup, retention and restore-drill settings.
+
+    A backup is only worth having if it can be **restored**, so the
+    settings here are the ones the drill and the backup job need
+    (spec §14, ACC-10, F-126).
+
+    `BACKUP_ENCRYPTION_KEY` is **deliberately not** `SECRET`. `SECRET`
+    guards the session store and is rotated when the operator wants it to
+    be; if the backup archives were sealed with it, a routine rotation
+    would make every archived generation unreadable. A backup key that
+    outlives its backups is a different key with its own copy held off the
+    shop computer.
+
+    The key is never given a default. A missing key is a startup error for
+    the backup job, not a silent fallback to a well-known string — an
+    archive sealed with a published key is not encrypted at all.
+    """
+
+    #: Where the backup generations are written. The default sits beside the
+    #: Docker stack's `backups/` directory, which is gitignored.
+    BACKUP_ROOT: str = "./docker/backups"
+
+    #: The key the backup archives are sealed with. A passphrase of any
+    #: length; it is stretched with PBKDF2 into a Fernet key.
+    BACKUP_ENCRYPTION_KEY: SecretStr | None = None
+
+    #: How many generations to keep on the shop computer. Seven daily
+    #: generations is a week of history, which is enough to survive a
+    #: "the disk died" incident.
+    BACKUP_RETENTION_COUNT: int = 7
+
+    #: How long a generation is kept, in days. The count and the age are
+    #: both applied, and a generation is removed when **either** limit is
+    #: passed — the older limit wins.
+    BACKUP_RETENTION_DAYS: int = 30
+
+    #: Where the attachment bytes live, for the media half of a backup.
+    #: The database and the filesystem are two separate things to copy
+    #: (spec §14): the rows reference the bytes, and neither is useful
+    #: without the other.
+    BACKUP_MEDIA_ROOT: str = "./media/attachments"
+
+    #: The scratch database the restore drill writes into. It is created
+    #: and dropped by the drill; it is never the live database.
+    BACKUP_DRILL_DATABASE: str = "bunotiq_restore_drill"
+
+    #: The directory a generation is copied into when it is taken off the
+    #: shop computer. Empty means "no off-machine copy" — which the
+    #: operations runbook treats as a gap to close, not as a default.
+    BACKUP_OFFSITE_ROOT: str = ""
+
+    model_config = _base_config
+
+
 class LoggingSettings(BaseSettings):
     """Structured logging configuration.
 
@@ -280,6 +335,7 @@ class Settings(BaseSettings):
     security: SecuritySettings = Field(default_factory=SecuritySettings)
     cors: CorsSettings = Field(default_factory=CorsSettings)
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
+    backup: BackupSettings = Field(default_factory=BackupSettings)
 
 
 @lru_cache(maxsize=1)
@@ -299,3 +355,4 @@ db_settings = settings.database
 security_settings = settings.security
 cors_settings = settings.cors
 logging_settings = settings.logging
+backup_settings = settings.backup

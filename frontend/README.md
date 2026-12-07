@@ -10,9 +10,11 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The sign-in screen is a
-demo: any valid email and password opens the workspace. No account backend,
-payment provider or patient record store is connected.
+Open [http://localhost:3000](http://localhost:3000). The frontend calls the API
+on `/api/v1`, so the **backend must be running** and the reverse proxy must be
+routing `/api/*` to it — the frontend does not talk to the API directly and has
+no server-side fallback. See `docs/installation-guide.md` §4 for the whole
+stack.
 
 Other scripts:
 
@@ -20,9 +22,35 @@ Other scripts:
 npm run lint
 npm run build
 npm run start
-npm run test            # vitest — the offline and i18n suites
+npm run test            # vitest
 npm run check:messages  # the two catalogues must carry identical keys
 ```
+
+## Signing in
+
+The sign-in screen talks to the **real** API. It posts
+`POST /api/v1/auth/login` and the server answers with an opaque session token
+in an `HttpOnly` cookie.
+
+- `src/lib/api/auth.ts` — the auth client: sign in, sign out, who am I, the
+  password flows.
+- `src/components/auth/session-provider.tsx` — holds the signed-in staff
+  member for the tree below it, and exposes `can(permission)`.
+- `src/components/auth/login-form.tsx` — the sign-in form. A failure shows
+  the reason and **stays** on the screen; it never opens the workspace.
+- `src/components/auth/forgot-password-form.tsx` — the password reset. There
+  is **no email** in this system, so the reset token is minted by a manager on
+  the shop computer (`python -m app.cli issue-reset-token`) and typed in here.
+
+**There is no self-registration.** The owner account is created by a command,
+on the machine, by the person who owns it (`python -m app.cli create-owner`);
+every other account is created by a manager on the **Staff** screen. An account
+that anybody can create is an account that anybody can create.
+
+> The permissions the frontend holds are a **UI aid** — they decide whether to
+> draw a button. The server re-checks every request regardless, and the
+> server's decision is the one that counts. Hiding a button is not access
+> control.
 
 ## Offline support
 
@@ -64,6 +92,10 @@ a browser.
 - `tests/offline-sync.test.ts` — the outbox invariants and the sync engine.
 - `tests/offline-ui.test.tsx` — the provisional receipt and the locale.
 - `tests/i18n.test.ts` — the catalogue's key sets and placeholders.
+- `tests/api-client.test.ts` — the API client, including the CSRF cookie name.
+- `tests/login-form.test.tsx` — the sign-in screen.
+- `tests/phase6-pages.test.tsx` — the goods-received and purchase pages.
+- `tests/devices-page.test.tsx` — the devices screen and the one-time key.
 
 ## Design notes
 
@@ -88,9 +120,6 @@ The design tokens live in `src/app/globals.css`. Shared primitives are in
 
 ## Security notes
 
-This is a front-end demo. It deliberately does **not** implement authentication
-or route protection yet. What it does include:
-
 - No credentials, API keys or secrets in client source.
 - No `dangerouslySetInnerHTML`; the small theme bootstrap lives in
   `public/theme-init.js`.
@@ -101,7 +130,7 @@ or route protection yet. What it does include:
   password visibility toggles.
 - Security headers (`CSP`, `frame-ancestors`, `nosniff`, referrer and
   permissions policy) are configured in `next.config.ts`.
-
-Before this becomes a production product, add a real server-side session,
-authorisation for every dashboard route, CSRF protection, audit logging and
-server-side validation. Do not put real patient or payment data into this build.
+- The session token is an `HttpOnly` cookie. The client never sees it, so
+  there is nothing in JavaScript's reach to steal. The CSRF token **is**
+  readable — it has to be, because it is echoed back in a header — and the
+  server checks it against the cookie it set.

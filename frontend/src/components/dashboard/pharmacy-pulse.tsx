@@ -1,3 +1,5 @@
+"use client";
+
 import {
   RefreshCw,
   ShieldCheck,
@@ -6,21 +8,50 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { MedicineArt } from "@/components/sales/medicine-art";
+import { useDashboard } from "@/components/dashboard/dashboard-provider";
+import { useBusinessSettings } from "@/components/settings/business-settings-provider";
+import { formatQuantity } from "@/lib/format";
 
-type Metric = {
-  label: string;
-  value: string;
-  icon: LucideIcon;
-};
-
-const metrics: Metric[] = [
-  { label: "Rx dispensed", value: "42", icon: Stethoscope },
-  { label: "Pending refills", value: "7", icon: RefreshCw },
-  { label: "Controlled register", value: "Verified", icon: ShieldCheck },
-  { label: "On duty", value: "S. Mitchell", icon: UserCheck },
-];
+/**
+ * The dispensary at a glance.
+ *
+ * The shop's name comes from the **business settings** — the same name
+ * that is printed on the receipt — so the banner cannot call the shop
+ * something the receipt does not.
+ *
+ * The figures come from the dashboard's one answer, so they cannot
+ * disagree with the tiles below.
+ */
 
 export function PharmacyPulse() {
+  const { data } = useDashboard();
+  const { settings } = useBusinessSettings();
+
+  const metrics: { label: string; value: string; icon: LucideIcon }[] = [
+    {
+      label: "Prescriptions waiting",
+      value: formatQuantity(data?.stats.pending_prescriptions ?? 0),
+      icon: Stethoscope,
+    },
+    {
+      label: "Batches expiring soon",
+      value: formatQuantity(data?.stats.expiring_soon ?? 0),
+      icon: RefreshCw,
+    },
+    {
+      label: "Items out of stock",
+      value: formatQuantity(data?.stats.out_of_stock_count ?? 0),
+      icon: ShieldCheck,
+    },
+    {
+      label: "Business date",
+      value: data?.business_date ?? "—",
+      icon: UserCheck,
+    },
+  ];
+
+  const name = settings?.business_name ?? "Your pharmacy";
+
   return (
     <section className="relative overflow-hidden rounded-xl border border-[#0d3b27] text-[#eef3e6] shadow-[0_16px_40px_-26px_rgba(0,0,0,0.7)]">
       {/* Layered emerald background */}
@@ -40,15 +71,15 @@ export function PharmacyPulse() {
         <div className="min-w-0">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-signal/30 bg-signal/15 px-2.5 py-1 text-[10.5px] font-medium text-signal">
             <span className="size-1.5 rounded-full bg-signal" />
-            Open now · Closes 9:00 PM
+            {data?.business_date ?? "Today"}
           </span>
 
           <h2 className="mt-3 font-display text-[27px] leading-tight font-medium tracking-tight text-[#f3f7ec] sm:text-[30px]">
-            Green Cross Pharmacy
+            {name}
           </h2>
           <p className="mt-1 max-w-[46ch] text-[12.5px] leading-relaxed text-[#a9c7b4]">
-            Your dispensary at a glance — 42 prescriptions filled today, 7 refills
-            waiting, and the controlled register is verified.
+            Your dispensary at a glance. Every figure here is computed from
+            the shop&rsquo;s own transactions.
           </p>
 
           <dl className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">

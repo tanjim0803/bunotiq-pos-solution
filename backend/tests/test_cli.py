@@ -225,3 +225,81 @@ def test_the_password_can_come_from_the_environment() -> None:
     from app.cli import OWNER_PASSWORD_ENV
 
     assert OWNER_PASSWORD_ENV == "BUNOTIQ_OWNER_PASSWORD"  # noqa: S105 — a name
+
+
+class TestTheBackupCommands:
+    """The backup commands exist, and they refuse when they cannot work.
+
+    The commands are how the shop's cron runs the backup, so the parser
+    has to know about them. What is checked here is the **refusal**: a
+    backup that cannot be encrypted must fail rather than write an
+    unencrypted archive.
+    """
+
+    def test_the_parser_knows_the_backup_command(self) -> None:
+        """`backup` is a command."""
+        from app.cli import _build_parser
+
+        parser = _build_parser()
+        args = parser.parse_args(["backup"])
+
+        assert args.command == "backup"
+
+    def test_the_parser_knows_the_restore_drill_command(self) -> None:
+        """`restore-drill` is a command."""
+        from app.cli import _build_parser
+
+        parser = _build_parser()
+        args = parser.parse_args(["restore-drill"])
+
+        assert args.command == "restore-drill"
+
+    def test_the_parser_knows_the_verify_command(self) -> None:
+        """`verify-backup` is a command."""
+        from app.cli import _build_parser
+
+        parser = _build_parser()
+        args = parser.parse_args(["verify-backup"])
+
+        assert args.command == "verify-backup"
+
+    async def test_the_backup_refuses_without_an_encryption_key(
+        self, monkeypatch, tmp_path, capsys
+    ) -> None:
+        """No key means no backup.
+
+        An unencrypted archive of patient records is not an acceptable
+        resting place, so the command fails loudly rather than writing
+        one.
+        """
+        from app.cli import take_backup
+        from app.services import backup_service
+
+        monkeypatch.setattr(
+            backup_service.backup_settings, "BACKUP_ENCRYPTION_KEY", None
+        )
+
+        code = await take_backup(str(tmp_path))
+
+        assert code == 1
+        assert "BACKUP_ENCRYPTION_KEY" in capsys.readouterr().err
+
+    async def test_the_verify_command_fails_with_no_generations(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        """Verifying nothing is a failure, not a success."""
+        from app.cli import verify_backup
+
+        code = await verify_backup(str(tmp_path))
+
+        assert code == 1
+
+    async def test_the_drill_command_fails_with_no_generations(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        """A drill with nothing to restore is a failure."""
+        from app.cli import run_restore_drill
+
+        code = await run_restore_drill(str(tmp_path))
+
+        assert code == 1

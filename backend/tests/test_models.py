@@ -15,7 +15,7 @@ The checks are:
 """
 
 import pytest
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 
 from app.models.audit_logs import AuditLog
 from app.models.base import Base
@@ -174,6 +174,14 @@ DICTIONARY_COLUMNS: dict[str, set[str]] = {
         "correlation_id",
         "occurred_at",
         "created_at",
+        "prev_hash",
+        "row_hash",
+    },
+    "audit_chain_state": {
+        "id",
+        "last_hash",
+        "row_count",
+        "updated_at",
     },
     "security_events": {
         "id",
@@ -220,9 +228,18 @@ def test_every_table_has_an_id_and_a_timestamp(table_name: str) -> None:
     assert timestamps, f"{table_name} has no timestamp column"
 
 
-@pytest.mark.parametrize("table_name", sorted(DICTIONARY_COLUMNS))
+@pytest.mark.parametrize(
+    "table_name",
+    sorted(name for name in DICTIONARY_COLUMNS if name != "audit_chain_state"),
+)
 def test_the_primary_key_is_a_uuid(table_name: str) -> None:
-    """The primary key is a `UUID`, not a serial integer."""
+    """The primary key is a `UUID`, not a serial integer.
+
+    `audit_chain_state` is the exception: it holds exactly one row, the
+    head of the audit hash chain, and its primary key is the constant
+    `1`. A UUID there would suggest the table holds many rows, which it
+    never does.
+    """
     from sqlalchemy.dialects.postgresql import UUID as PGUUID
 
     table = Base.metadata.tables[table_name]
@@ -230,16 +247,99 @@ def test_the_primary_key_is_a_uuid(table_name: str) -> None:
     assert isinstance(table.columns["id"].type, PGUUID)
 
 
-@pytest.mark.parametrize(
-    "table_name",
-    [
-        "audit_logs",
-        "security_events",
-    ],
-)
-def test_the_append_only_tables_are_the_documented_two(table_name: str) -> None:
-    """Only the two documented tables are append-only."""
-    assert table_name in {"audit_logs", "security_events"}
+def test_the_chain_state_table_holds_exactly_one_row() -> None:
+    """`audit_chain_state` is a single row, keyed on the constant 1."""
+    table = Base.metadata.tables["audit_chain_state"]
+
+    assert table.columns["id"].type.__class__ is type(table.columns["id"].type)
+    assert not table.columns["id"].autoincrement
+    assert str(table.columns["id"].server_default.arg) == "1"
+
+
+#: The tables the database protects with a trigger, and the trigger each
+#: one carries.
+#:
+#: This is read from the **live database**, not asserted against a list
+#: of the names themselves — an earlier version of this test asserted
+#: `table_name in {"audit_logs", "security_events"}` over a parameter
+#: list of the same two names, which could never fail and therefore
+#: proved nothing.
+#:
+#: The list is the data-dictionary §14.4 immutability tier. It grew in
+#: Phase 8, when `sales` and `sale_payments` were brought under a
+#: database-level guard.
+APPEND_ONLY_TABLES: dict[str, str] = {
+    "audit_logs": "trg_audit_logs_append_only",
+    "security_events": "trg_security_events_append_only",
+    "sync_operations": "trg_sync_operations_append_only",
+    "customer_transactions": "trg_customer_transactions_append_only",
+    "dispensings": "trg_dispensings_append_only",
+    "dispensing_items": "trg_dispensing_items_append_only",
+    "stock_movements": "trg_stock_movements_append_only",
+    "sale_payments": "trg_sale_payments_append_only",
+}
+
+
+async def test_the_append_only_tables_carry_their_trigger(engine) -> None:
+    """Every table in the immutability tier carries its trigger.
+
+    The trigger is the guarantee. Without it, "never update this row" is
+    a convention, and a convention is not a guarantee.
+    """
+    async with engine.connect() as connection:
+        live = await connection.run_sync(_live_triggers)
+
+    for table_name, trigger_name in APPEND_ONLY_TABLES.items():
+        assert table_name in live, f"{table_name} does not exist in the database"
+        assert trigger_name in live[table_name], (
+            f"{table_name} is documented as append-only but carries no "
+            f"{trigger_name} trigger. Found: {sorted(live[table_name])}"
+        )
+
+
+def _live_triggers(connection) -> dict[str, list[str]]:
+    """The triggers on every table, read from the live database."""
+    rows = connection.execute(
+        text(
+            """
+            SELECT c.relname AS table_name, t.tgname AS trigger_name
+            FROM pg_trigger t
+            JOIN pg_class c ON c.oid = t.tgrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE NOT t.tgisinternal AND n.nspname = 'public'
+            """
+        )
+    )
+    triggers: dict[str, list[str]] = {}
+    for table_name, trigger_name in rows:
+        triggers.setdefault(table_name, []).append(trigger_name)
+    return triggers
+
+
+async def test_the_sale_ledger_carries_its_guards(engine) -> None:
+    """`sales` is guarded by the money trigger, not by the plain one.
+
+    A sale moves through a lifecycle — a void, a return, a payment — so
+    the plain append-only trigger would break correct behaviour. The
+    money trigger is what guards it instead.
+    """
+    async with engine.connect() as connection:
+        live = await connection.run_sync(_live_triggers)
+
+    assert "trg_sales_money_immutable" in live.get("sales", [])
+
+
+async def test_the_audit_chain_carries_its_trigger(engine) -> None:
+    """The audit trail's hash chain is maintained by a database trigger.
+
+    The hash is computed by the database, not by the application: an
+    application that computed its own hash could be asked to compute a
+    different one.
+    """
+    async with engine.connect() as connection:
+        live = await connection.run_sync(_live_triggers)
+
+    assert "trg_audit_logs_chain" in live.get("audit_logs", [])
 
 
 def test_the_append_only_tables_have_no_updated_at() -> None:

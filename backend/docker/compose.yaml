@@ -80,16 +80,45 @@ services:
       CSRF_COOKIE_SAMESITE: ${CSRF_COOKIE_SAMESITE:-lax}
       # The header a registered terminal presents its credential in.
       DEVICE_KEY_HEADER_NAME: ${DEVICE_KEY_HEADER_NAME:-X-Device-Key}
+      # --- Backups (spec §14, F-126) ---------------------------------------
+      # The key the backup generations are sealed with. It is **not** the
+      # session secret: `SECRET` is rotated when the operator chooses to
+      # rotate it, and a rotation would make every archived generation
+      # unreadable. Keep a copy of this key off the shop computer —
+      # without it, the backups cannot be restored anywhere.
+      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:-}
+      # Where the generations are written inside the container. The
+      # `bunotiq_backups` volume carries them onto the host, so an
+      # operator can copy them off the machine without entering the
+      # container.
+      BACKUP_ROOT: /app/backups
+      BACKUP_RETENTION_COUNT: ${BACKUP_RETENTION_COUNT:-7}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      # The attachment bytes, which are backed up with the database
+      # references (spec §14).
+      BACKUP_MEDIA_ROOT: /app/media/attachments
+      # The scratch database the restore drill writes into. It is created
+      # and dropped by the drill; it is never the live database.
+      BACKUP_DRILL_DATABASE: ${BACKUP_DRILL_DATABASE:-bunotiq_restore_drill}
+      # A directory a generation is copied into, so a copy exists off the
+      # shop computer. Point this at a mounted disk or a synced folder.
+      BACKUP_OFFSITE_ROOT: ${BACKUP_OFFSITE_ROOT:-}
     # Bound to loopback only. The API is not directly reachable from the LAN;
     # LAN traffic arrives through the reverse proxy, which is the only place
     # TLS is terminated.
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
-      # Prescription and document uploads. `app/main.py` mounts this as
-      # `/media`. These are backed up with the database references
-      # (spec §14) and must stay outside the public web root.
+      # Prescription and document uploads. These are backed up with the
+      # database references (spec §14) and must stay outside the public
+      # web root. The bytes are served only through
+      # `GET /attachments/{id}/content`, which checks `prescriptions.view`
+      # and writes an audit row on every access (DEC-24).
       - bunotiq_media:/app/media
+      # The backup generations. A named volume, so the generations survive
+      # a container rebuild — a backup that vanishes with the container is
+      # not a backup.
+      - bunotiq_backups:/app/backups
     networks:
       - bunotiq_internal
 
@@ -100,3 +129,4 @@ networks:
 volumes:
   bunotiq_pgdata:
   bunotiq_media:
+  bunotiq_backups:

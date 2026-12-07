@@ -131,21 +131,40 @@ async def _create_role(role_key: str, *, permission_keys: list[str]) -> uuid.UUI
 # --- The basics ---------------------------------------------------------------
 
 
-async def test_a_signed_in_member_may_read_the_permission_catalogue(
+async def test_a_signed_in_member_may_not_read_the_permission_catalogue(
     client: AsyncClient,
 ) -> None:
-    """Reading the catalogue is open to any signed-in member.
+    """The catalogue is a management view, not a till view.
 
-    The frontend needs it to decide what to show, and it names no
-    patient data.
+    The catalogue is the shop's own vocabulary — which roles exist and
+    what each of them may do. It names no patient data, but it is the
+    map of who can do what in this pharmacy, so reading it needs
+    `settings.view_roles`.
+
+    The frontend does not need the route: its copy of the catalogue is
+    compiled in by `python -m app.core.generate_frontend_catalogue`,
+    which is a build step, not a runtime fetch.
     """
     email = await _make_staff_with_role("cashier")
     await _sign_in(client, email)
 
     response = await client.get("/api/v1/permissions")
 
+    assert response.status_code == 403, response.text
+    assert response.json()["error"]["code"] == "permission.denied"
+
+
+async def test_a_manager_may_read_the_permission_catalogue(
+    client: AsyncClient,
+) -> None:
+    """A Manager supervises what the staff may do, so a Manager may read it."""
+    email = await _make_staff_with_role("manager")
+    await _sign_in(client, email)
+
+    response = await client.get("/api/v1/permissions")
+
     assert response.status_code == 200, response.text
-    assert len(response.json()) == 66
+    assert len(response.json()) == 69
 
 
 async def test_an_anonymous_caller_may_not_read_the_catalogue(
@@ -220,7 +239,7 @@ async def test_the_owner_holds_every_permission(client: AsyncClient) -> None:
     """The owner can do anything.
 
     The owner bypasses the catalogue entirely, so the permission set is
-    all 66 keys.
+    all 69 keys.
     """
     email = await _make_staff_with_role("administrator", is_owner=True)
     await _sign_in(client, email)
@@ -228,7 +247,7 @@ async def test_the_owner_holds_every_permission(client: AsyncClient) -> None:
     response = await client.get("/api/v1/auth/session")
 
     assert response.status_code == 200, response.text
-    assert len(response.json()["permissions"]) == 66
+    assert len(response.json()["permissions"]) == 69
 
 
 async def test_the_owner_may_list_staff(client: AsyncClient) -> None:

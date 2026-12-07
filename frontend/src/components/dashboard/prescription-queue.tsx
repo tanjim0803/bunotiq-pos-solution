@@ -1,100 +1,39 @@
 import Link from "next/link";
-import { Pill, PillBottle, Stethoscope, Tablets } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { Pill, Stethoscope } from "lucide-react";
 import { SectionCard } from "@/components/dashboard/section-card";
+import { useDashboard } from "@/components/dashboard/dashboard-provider";
+import { formatDate, formatQuantity } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type RxStatus = "Ready" | "Preparing" | "Verifying" | "Waiting";
+/**
+ * The prescriptions waiting to be dispensed.
+ *
+ * The **count** in the corner is the server's count of every waiting
+ * prescription, not of the rows on screen. The urgent ones are listed
+ * first, and the patient name is shown — this is the dispensary's
+ * queue, and the pharmacist works down it.
+ *
+ * The **clinical notes are not here.** They need the
+ * `prescriptions.clinical_notes.view` permission, which a cashier does
+ * not hold, and a dashboard is not the place to leak them.
+ */
 
-type Prescription = {
-  id: string;
-  patient: string;
-  medicine: string;
-  doctor: string;
-  items: number;
-  time: string;
-  status: RxStatus;
-  icon: LucideIcon;
-  tone: string;
+const statusStyles: Record<string, string> = {
+  received: "border-info/25 bg-info/10 text-info",
+  partially_dispensed: "border-warning/25 bg-warning/10 text-warning",
 };
 
-const prescriptions: Prescription[] = [
-  {
-    id: "RX-2026-1042",
-    patient: "Emily Davis",
-    medicine: "Amoxicillin 500mg",
-    doctor: "Dr. A. Rahman",
-    items: 3,
-    time: "2 min ago",
-    status: "Ready",
-    icon: Pill,
-    tone: "bg-info/12 text-info",
-  },
-  {
-    id: "RX-2026-1041",
-    patient: "Robert Wilson",
-    medicine: "Amlodipine 5mg",
-    doctor: "Dr. L. Chen",
-    items: 1,
-    time: "8 min ago",
-    status: "Preparing",
-    icon: Tablets,
-    tone: "bg-warning/12 text-warning",
-  },
-  {
-    id: "RX-2026-1039",
-    patient: "Maria Garcia",
-    medicine: "Omeprazole 20mg",
-    doctor: "Dr. S. Ahmed",
-    items: 2,
-    time: "15 min ago",
-    status: "Verifying",
-    icon: PillBottle,
-    tone: "bg-positive/12 text-positive",
-  },
-  {
-    id: "RX-2026-1037",
-    patient: "David Brown",
-    medicine: "Metformin 850mg",
-    doctor: "Dr. A. Rahman",
-    items: 4,
-    time: "22 min ago",
-    status: "Waiting",
-    icon: Tablets,
-    tone: "bg-brand/10 text-brand-strong",
-  },
-  {
-    id: "RX-2026-1035",
-    patient: "Sarah Johnson",
-    medicine: "Cetirizine 10mg",
-    doctor: "Dr. P. Nair",
-    items: 2,
-    time: "31 min ago",
-    status: "Preparing",
-    icon: Pill,
-    tone: "bg-negative/12 text-negative",
-  },
-  {
-    id: "RX-2026-1032",
-    patient: "Michael Lee",
-    medicine: "Salbutamol Inhaler",
-    doctor: "Dr. L. Chen",
-    items: 1,
-    time: "45 min ago",
-    status: "Ready",
-    icon: PillBottle,
-    tone: "bg-info/12 text-info",
-  },
-];
-
-const statusStyles: Record<RxStatus, string> = {
-  Ready: "border-positive/25 bg-positive/10 text-positive",
-  Preparing: "border-info/25 bg-info/10 text-info",
-  Verifying: "border-brand/30 bg-brand/10 text-brand-strong",
-  Waiting: "border-warning/25 bg-warning/10 text-warning",
+const statusLabels: Record<string, string> = {
+  received: "Waiting",
+  partially_dispensed: "Part dispensed",
 };
 
 export function PrescriptionQueue() {
+  const { data } = useDashboard();
+
+  const prescriptions = data?.pending_prescriptions ?? [];
+  const total = data?.stats.pending_prescriptions ?? 0;
+
   return (
     <SectionCard className="overflow-hidden">
       <div className="flex items-center gap-3 px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
@@ -110,35 +49,39 @@ export function PrescriptionQueue() {
           </p>
         </div>
         <span className="ml-auto rounded-sm border border-brand/25 bg-brand/10 px-2.5 py-1 text-[11px] font-medium text-brand-strong">
-          7 waiting
+          {formatQuantity(total)} waiting
         </span>
       </div>
 
-      <ul className="scrollbar-thin max-h-[292px] overflow-y-auto border-t border-line-soft">
-        {prescriptions.map((prescription) => {
-          const Icon = prescription.icon;
-
-          return (
+      {prescriptions.length === 0 ? (
+        <p className="px-5 py-8 text-center text-[12.5px] text-faint">
+          Nothing is waiting to be dispensed.
+        </p>
+      ) : (
+        <ul className="scrollbar-thin max-h-[292px] overflow-y-auto border-t border-line-soft">
+          {prescriptions.map((prescription) => (
             <li
-              key={prescription.id}
+              key={prescription.prescription_id}
               className="flex items-center gap-3 border-b border-line-soft px-4 py-3 transition-colors last:border-b-0 hover:bg-surface-hover sm:px-5"
             >
               <span
                 className={cn(
                   "grid size-8 shrink-0 place-items-center rounded-sm",
-                  prescription.tone
+                  prescription.priority === "urgent"
+                    ? "bg-negative/12 text-negative"
+                    : "bg-info/12 text-info"
                 )}
               >
-                <Icon className="size-[15px]" strokeWidth={1.9} />
+                <Pill className="size-[15px]" strokeWidth={1.9} />
               </span>
 
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-medium text-strong">
-                  {prescription.patient}
+                  {prescription.patient_name}
                 </p>
                 <p className="mt-0.5 truncate text-[11px] text-faint">
-                  {prescription.medicine} · {prescription.items} items ·{" "}
-                  {prescription.doctor}
+                  {prescription.prescription_number} · issued{" "}
+                  {formatDate(prescription.issue_date)}
                 </p>
               </div>
 
@@ -146,19 +89,22 @@ export function PrescriptionQueue() {
                 <span
                   className={cn(
                     "inline-flex h-[20px] items-center rounded-sm border px-2 text-[10.5px] font-medium",
-                    statusStyles[prescription.status]
+                    statusStyles[prescription.status] ??
+                      "border-line bg-surface-soft text-subtle"
                   )}
                 >
-                  {prescription.status}
+                  {statusLabels[prescription.status] ?? prescription.status}
                 </span>
-                <p className="mt-1 text-[10.5px] whitespace-nowrap text-faint">
-                  {prescription.time}
-                </p>
+                {prescription.priority === "urgent" ? (
+                  <p className="mt-1 text-[10.5px] whitespace-nowrap text-negative">
+                    Urgent
+                  </p>
+                ) : null}
               </div>
             </li>
-          );
-        })}
-      </ul>
+          ))}
+        </ul>
+      )}
 
       <div className="border-t border-line-soft px-4 py-2.5 sm:px-5">
         <Link

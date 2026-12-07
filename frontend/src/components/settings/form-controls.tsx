@@ -134,10 +134,16 @@ export function SelectField({
   inputClassName,
   id,
   defaultValue,
+  value,
   ...props
 }: SelectFieldProps) {
   const autoId = useId();
   const fieldId = id ?? autoId;
+
+  // The select is controlled when it is given a `value` and
+  // uncontrolled when it is given a `defaultValue`. Passing both is a
+  // React error, so exactly one of them is applied.
+  const controlled = value !== undefined;
 
   return (
     <div className={cn("min-w-0", className)}>
@@ -145,7 +151,8 @@ export function SelectField({
       <span className="relative block">
         <select
           id={fieldId}
-          defaultValue={defaultValue}
+          value={controlled ? value : undefined}
+          defaultValue={controlled ? undefined : defaultValue}
           className={cn(
             controlClass,
             "cursor-pointer appearance-none pr-9",

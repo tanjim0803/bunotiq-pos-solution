@@ -14,6 +14,7 @@ from app.api.routers import (
     auth,
     catalogue,
     customers,
+    dashboard,
     devices,
     finance,
     health,
@@ -22,6 +23,7 @@ from app.api.routers import (
     reports,
     roles,
     sales,
+    settings,
     staff,
     stock,
     sync,
@@ -44,3 +46,5 @@ master_router.include_router(prescriptions.router)
 master_router.include_router(finance.router)
 master_router.include_router(reports.router)
 master_router.include_router(sync.router)
+master_router.include_router(settings.router)
+master_router.include_router(dashboard.router)

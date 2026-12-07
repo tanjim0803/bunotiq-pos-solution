@@ -29,7 +29,12 @@ from app.api.routes import master_router
 from app.config import app_settings, cors_settings
 from app.core.errors import ApiError, ErrorBody, ErrorDetail, ErrorResponse
 from app.core.logging import configure_logging, get_logger
-from app.core.middleware import CorrelationIdMiddleware, SecurityHeadersMiddleware
+from app.core.middleware import (
+    CorrelationIdMiddleware,
+    OriginCheckMiddleware,
+    SecurityHeadersMiddleware,
+)
+from app.core.version import APP_VERSION, SchemaStatus
 
 log = get_logger("bunotiq.app")
 
@@ -49,15 +54,99 @@ def _docs_enabled() -> bool:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Configure logging on startup and flush it on shutdown."""
+    """Configure logging on startup and check the schema matches the code.
+
+    **The schema is checked here, and a mismatch is fatal.** A build
+    whose code expects a column the database does not have will fail
+    every request that touches it — at the moment the owner believes
+    they are upgrading, and on the shop's live till. Failing at startup
+    turns that into a clear message at the point where the operator can
+    still do something about it.
+
+    The application **refuses to serve** on a mismatch. It does not
+    crash: the process stays up so that `/health` answers and the
+    container's logs carry the reason, and `/readiness` reports the
+    mismatch as an unavailable dependency. A container that crash-loops
+    tells the operator nothing; a container that is up and refusing to
+    serve tells them exactly what is wrong.
+
+    A database with **no** schema at all is not a fatal error — it is a
+    database the migrations have never been run against, and the
+    operator may be about to run them. The check warns.
+    """
     configure_logging()
     log.info(
         "app.started",
         environment=app_settings.APP_ENV,
+        version=APP_VERSION,
         docs_enabled=_docs_enabled(),
     )
+
+    status = await _check_schema()
+    _schema_state["status"] = status
+
+    if status is not None and not status.matches:
+        log.error(
+            "app.schema_mismatch",
+            actual=status.actual or "(none)",
+            expected=status.expected,
+            ahead=status.ahead,
+            detail=status.describe(),
+        )
+
     yield
     log.info("app.stopped")
+
+
+#: What the startup schema check found.
+#:
+#: The readiness probe reads this to decide whether the application is
+#: serving. It is a module-level dict rather than a global because
+#: `app.state` is not reachable from the router, and a router that
+#: could not see it would have to reach through the request object.
+_schema_state: dict[str, object] = {"status": None}
+
+
+def schema_status() -> SchemaStatus | None:
+    """The `SchemaStatus` the startup check found, or `None`."""
+    return _schema_state.get("status")  # type: ignore[return-value]
+
+
+async def _check_schema() -> SchemaStatus | None:
+    """Compare the live schema with the one this build expects.
+
+    Returns `None` when the database could not be reached or the
+    comparison could not be made. A database that is merely *down* is
+    the readiness probe's business, not the startup's — refusing to
+    serve because the database is restarting would turn a brief outage
+    into a crash loop.
+    """
+    from app.core.version import compare_schema
+    from app.database.session import AsyncSessionLocal
+    from app.services import schema_service
+
+    try:
+        async with AsyncSessionLocal() as session:
+            actual = await schema_service.live_revision(session)
+    except Exception as exc:
+        log.warning("app.schema_unchecked", error=str(exc))
+        return None
+
+    status = compare_schema(actual)
+
+    if status.matches:
+        log.info("app.schema_ok", revision=status.actual)
+    elif not actual:
+        # Not fatal. The migrations may be about to be run.
+        log.warning(
+            "app.schema_absent",
+            expected=status.expected,
+            detail=status.describe(),
+        )
+    else:
+        log.error("app.schema_mismatch", detail=status.describe())
+
+    return status
 
 
 def create_app() -> FastAPI:
@@ -83,6 +172,7 @@ def create_app() -> FastAPI:
         max_age=600,
     )
     application.add_middleware(SecurityHeadersMiddleware)
+    application.add_middleware(OriginCheckMiddleware)
     application.add_middleware(CorrelationIdMiddleware)
 
     _register_error_handlers(application)

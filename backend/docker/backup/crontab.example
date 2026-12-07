@@ -1,0 +1,52 @@
+# BunotiQ Pharmacy POS — cron entries
+#
+# Copy the lines you want into the shop computer's crontab:
+#
+#     crontab -e
+#
+# The crontab runs on the **host**, not inside a container, because
+# containers do not have their own cron (DEC-3: the scheduler is kept out
+# of the API request path entirely).
+#
+# Two jobs:
+#
+#   1. the **nightly backup** — encrypted, with the retention policy
+#      applied and a copy taken off the shop computer;
+#   2. the **monthly restore drill** — a backup restored into a scratch
+#      database and verified, because a backup that has never been
+#      restored is not a verified backup (ACC-10).
+#
+# The drill is monthly rather than nightly on purpose: it restores a
+# whole database, and doing that every night would cost more than it is
+# worth. The cheap nightly check — that the newest generation still
+# opens with the key — is the `verify-backup` job below.
+
+# --- The nightly backup -------------------------------------------------------
+# 02:17 rather than 02:00: a shop's backups should not all land on the
+# hour, when every other cron on the machine fires at once.
+#
+# The key comes from the environment file rather than the crontab, so it
+# does not sit in the user's crontab in plain sight.
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+17 2 * * * . /path/to/backend/docker/.env && cd /path/to/backend && /usr/local/bin/docker compose -f docker/compose.yaml exec -T api python -m app.cli backup >> /var/log/bunotiq-backup.log 2>&1
+
+# --- The nightly verification -------------------------------------------------
+# Opens the newest generation and checks it against its manifest. This is
+# the cheap daily proof that the key still works and the newest
+# generation is intact.
+#
+# 17 3 * * * . /path/to/backend/docker/.env && cd /path/to/backend && /usr/local/bin/docker compose -f docker/compose.yaml exec -T api python -m app.cli verify-backup >> /var/log/bunotiq-backup.log 2>&1
+
+# --- The monthly restore drill ------------------------------------------------
+# Restores the newest generation into a scratch database and verifies the
+# result: the row counts, the schema version, the audit trail's hash
+# chain, and the rows a login depends on. It never touches the live
+# database.
+#
+# The 12th of the month at 03:23 — after the nightly backup has run, so
+# the drill exercises a generation that is a day old rather than the one
+# taken an hour earlier.
+#
+# 23 3 12 * * . /path/to/backend/docker/.env && cd /path/to/backend && /usr/local/bin/docker compose -f docker/compose.yaml exec -T api python -m app.cli restore-drill >> /var/log/bunotiq-drill.log 2>&1

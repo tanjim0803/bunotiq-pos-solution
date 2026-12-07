@@ -4,6 +4,12 @@
 backend/docker/.env
 backend/docker/backups/
 
+# The reverse proxy's own configuration. `infra/Caddyfile.example` is the
+# committed template; `infra/Caddyfile` is the shop's copy, which names
+# the installation's hostname.
+infra/.env
+infra/Caddyfile
+
 # Uploaded prescription attachments. These are patient files — protected
 # health information — and they are written to the filesystem at runtime
 # (`ATTACHMENT_ROOT`, `./media/attachments` under the backend). They must

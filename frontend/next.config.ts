@@ -49,6 +49,14 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactCompiler: true,
+  // The standalone output is what the production Docker image runs
+  // (`frontend/Dockerfile`): a self-contained server with only the files
+  // it actually loads. It is switched on **only** for the production
+  // build, so that `next dev` is unaffected — the development server
+  // does not produce a standalone bundle and asks for one to be missing.
+  ...(process.env.NEXT_OUTPUT === "standalone"
+    ? { output: "standalone" as const }
+    : {}),
   async headers() {
     return [
       {

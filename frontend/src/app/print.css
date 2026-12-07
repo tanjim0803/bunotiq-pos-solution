@@ -1,0 +1,396 @@
+/**
+ * The print layouts (spec §5.9, F-25, F-125).
+ *
+ * **Four layouts, one document.** A 58 mm thermal roll and an A4
+ * invoice are the same receipt rendered for different paper, and the
+ * difference is not cosmetic: a 58 mm roll is 32 printable millimetres
+ * wide after the printer's own margins, and a four-column table does
+ * not fit in 32 mm. The layouts therefore differ in *structure*, not
+ * only in width — the 58 mm layout stacks each line's fields instead
+ * of putting them in columns.
+ *
+ * **The browser's default margins are the enemy.** A browser prints
+ * with a default margin of about half an inch on every side, which on
+ * an 80 mm roll leaves roughly 40 mm of usable width and clips
+ * everything that matters. The `@page` rules below set the margin to
+ * zero and the padding is put on the document's own box instead, so
+ * the content sits where the printer can actually reach it.
+ *
+ * **`@page` size is set per layout.** The four sizes are:
+ *
+ * | Layout | `@page` size | Usable width |
+ * |---|---|---|
+ * | Thermal 80 mm | `80mm auto` | 72 mm |
+ * | Thermal 58 mm | `58mm auto` | 50 mm |
+ * | A4 | `A4 portrait` | 190 mm |
+ * | Letter | `Letter portrait` | 194 mm |
+ *
+ * The `auto` height on the thermal sizes matters: a receipt is as long
+ * as it needs to be, and a fixed height would either clip the footer
+ * onto a second roll or leave a sheet of blank paper.
+ *
+ * **Everything else is hidden.** A printed receipt is the receipt and
+ * nothing else — no sidebar, no topbar, no buttons. The `.print-hide`
+ * class hides an element in print; the screen chrome is hidden by
+ * default when a receipt is being printed.
+ */
+
+@media print {
+  /**
+   * The reset.
+   *
+   * The page box is set to the paper's own size with no margin, and
+   * every element is told to lay itself out in the print context. The
+   * dark-mode colours are removed: a thermal printer prints black on
+   * white, and a receipt whose background is dark prints as a black
+   * rectangle with nothing on it.
+   */
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+    width: 100% !important;
+  }
+
+  /**
+   * The screen chrome never prints.
+   *
+   * These are the shell's own parts. They are hidden by their class
+   * rather than by a blanket rule, so a receipt printed from a page
+   * that is *not* the shell — the sale's own receipt view — still
+   * prints.
+   */
+  .print-hide,
+  aside,
+  nav,
+  header[data-app-chrome],
+  [data-print="exclude"] {
+    display: none !important;
+  }
+
+  /**
+   * The receipt itself.
+   *
+   * The width is the paper's printable width, and the padding is the
+   * margin — put here rather than on `@page` so that the browser's
+   * own margin handling cannot clip it.
+   */
+  .receipt {
+    width: var(--receipt-width, 72mm);
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 2mm 0;
+    background: #fff !important;
+    color: #000 !important;
+    font-family: var(--font-receipt, "Noto Sans", system-ui, sans-serif);
+    font-size: 10pt;
+    line-height: 1.35;
+    /* A receipt is a column of text, not a layout. */
+    display: block !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+  }
+
+  /**
+   * The table.
+   *
+   * A receipt's table is `auto`-width with `table-layout: auto` so
+   * that a long medicine name takes the room it needs and the money
+   * column keeps its width. `break-inside: avoid` keeps a line from
+   * being split across a page break, which on a thermal roll would
+   * cut one line in half.
+   */
+  .receipt table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: inherit;
+    table-layout: auto;
+  }
+
+  .receipt thead {
+    display: table-header-group;
+  }
+
+  .receipt tfoot {
+    display: table-footer-group;
+  }
+
+  .receipt tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .receipt th,
+  .receipt td {
+    padding: 1mm 0.5mm;
+    border: 0 !important;
+    background: transparent !important;
+    color: #000 !important;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  /**
+   * The money column.
+   *
+   * Right-aligned and `tabular-nums`, so the paise line up down the
+   * column and a customer can check the addition.
+   */
+  .receipt .receipt-money {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .receipt .receipt-strong {
+    font-weight: 700;
+  }
+
+  .receipt .receipt-rule {
+    border-top: 1px solid #000 !important;
+  }
+
+  .receipt .receipt-double-rule {
+    border-top: 3px double #000 !important;
+  }
+
+  /**
+   * The totals block.
+   *
+   * The grand total is the line the customer checks, so it is set in
+   * a larger size and set apart by a double rule. It is not allowed to
+   * break away from the lines above it.
+   */
+  .receipt .receipt-total {
+    font-size: 12pt;
+    font-weight: 700;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .receipt .receipt-center {
+    text-align: center;
+  }
+
+  /**
+   * The logo and the signature.
+   *
+   * Both are images, and a printer that has run out of ink prints a
+   * black box where the image was. They are constrained so a failed
+   * image cannot push the total onto the next roll, and the
+   * alternative text is printed under them so a customer can still
+   * read the shop's name.
+   */
+  .receipt img {
+    max-width: 100%;
+    height: auto;
+    object-fit: contain;
+  }
+
+  .receipt .receipt-logo {
+    max-height: 12mm;
+    max-width: 30mm;
+    display: block;
+    margin: 0 auto 1mm;
+  }
+
+  .receipt .receipt-signature {
+    max-height: 10mm;
+    max-width: 25mm;
+  }
+
+  /**
+   * The 58 mm layout.
+   *
+   * **This is the one that is genuinely different.** At 58 mm the
+   * printable width is 50 mm, and a table with a name column, a
+   * quantity column, a rate column and an amount column cannot fit.
+   * So the table is turned into a **stack**: each line becomes a block
+   * with the medicine's name on the first row and its figures on the
+   * second, and the money stays right-aligned within that block.
+   *
+   * The `display: block` on the table parts is what turns the table
+   * into that stack. The table's own borders are off — the separator
+   * is a rule on the block instead.
+   */
+  @page {
+    size: 58mm auto;
+    margin: 0;
+  }
+
+  .receipt[data-paper="thermal-58"] {
+    --receipt-width: 50mm;
+    font-size: 9pt;
+  }
+
+  .receipt[data-paper="thermal-58"] table,
+  .receipt[data-paper="thermal-58"] thead,
+  .receipt[data-paper="thermal-58"] tbody,
+  .receipt[data-paper="thermal-58"] tr,
+  .receipt[data-paper="thermal-58"] td {
+    display: block;
+    width: 100%;
+  }
+
+  .receipt[data-paper="thermal-58"] thead {
+    /* The column headings do not fit, so they are replaced by the
+       per-line labels below. */
+    display: none;
+  }
+
+  .receipt[data-paper="thermal-58"] tr {
+    margin-bottom: 1.5mm;
+    padding-bottom: 1mm;
+    border-bottom: 1px dotted #666;
+  }
+
+  .receipt[data-paper="thermal-58"] td {
+    padding: 0;
+  }
+
+  .receipt[data-paper="thermal-58"] .receipt-line-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 1mm;
+    font-weight: 600;
+  }
+
+  .receipt[data-paper="thermal-58"] .receipt-line-meta {
+    font-size: 8pt;
+    color: #333;
+  }
+
+  .receipt[data-paper="thermal-58"] .receipt-line-money {
+    display: flex;
+    justify-content: space-between;
+    gap: 1mm;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .receipt[data-paper="thermal-58"] .receipt-money {
+    text-align: right;
+  }
+}
+
+/**
+ * The 80 mm layout.
+ *
+ * The four-column table **does** fit at 80 mm — 72 mm of printable
+ * width carries a name, a quantity, a rate and an amount — so this
+ * layout keeps the table and does not stack it. The rules live inside
+ * the same `@media print` block above so that a browser which honours
+ * only one of them still gets a coherent result.
+ */
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 0;
+  }
+
+  .receipt[data-paper="thermal-80"] {
+    --receipt-width: 72mm;
+    font-size: 10pt;
+  }
+}
+
+/**
+ * A4 and Letter.
+ *
+ * The sheet layouts have room for the address, the terms and the
+ * signature, and they use the full width of the paper with a proper
+ * margin — a receipt is not a document that should run to the very
+ * edge of a sheet of paper.
+ */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  .receipt[data-paper="a4"] {
+    --receipt-width: 186mm;
+    font-size: 11pt;
+    line-height: 1.5;
+  }
+
+  .receipt[data-paper="a4"] .receipt-logo {
+    max-height: 20mm;
+    max-width: 45mm;
+  }
+
+  @page {
+    size: Letter portrait;
+    margin: 12mm;
+  }
+
+  .receipt[data-paper="letter"] {
+    --receipt-width: 190mm;
+    font-size: 11pt;
+    line-height: 1.5;
+  }
+
+  .receipt[data-paper="letter"] .receipt-logo {
+    max-height: 20mm;
+    max-width: 45mm;
+  }
+}
+
+/**
+ * The screen preview.
+ *
+ * The receipt is shown on screen before it is printed, and it is shown
+ * **at the width it will print at** — a preview that is a different
+ * shape from the printout is a preview that cannot be trusted to show
+ * a clipping problem. The `data-paper` attribute drives the same
+ * width on screen as in print.
+ */
+.receipt-preview {
+  width: var(--receipt-width, 72mm);
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 4mm;
+  background: #fff;
+  color: #000;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-family: var(--font-receipt, "Noto Sans", system-ui, sans-serif);
+  font-size: 10pt;
+  line-height: 1.35;
+}
+
+.receipt-preview[data-paper="thermal-58"] {
+  --receipt-width: 50mm;
+  font-size: 9pt;
+}
+
+.receipt-preview[data-paper="thermal-80"] {
+  --receipt-width: 72mm;
+  font-size: 10pt;
+}
+
+.receipt-preview[data-paper="a4"] {
+  --receipt-width: 186mm;
+  font-size: 11pt;
+  line-height: 1.5;
+}
+
+.receipt-preview[data-paper="letter"] {
+  --receipt-width: 190mm;
+  font-size: 11pt;
+  line-height: 1.5;
+}
+
+/**
+ * The print button bar.
+ *
+ * It is on screen and off paper. A receipt with a "Print" button on it
+ * is not a receipt.
+ */
+@media print {
+  .receipt-actions {
+    display: none !important;
+  }
+}

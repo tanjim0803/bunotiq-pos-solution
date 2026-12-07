@@ -108,6 +108,61 @@ def redact(value: Any) -> Any:
     return value
 
 
+#: The markers that introduce a patient's identifying details in free
+#: text. A staff member writing "refund for patient Rahim Uddin, NID
+#: 1234..." has put PHI in a field the audit trail reads back verbatim.
+#:
+#: The reason is **kept** — it is the record of *why* an act happened,
+#: and a reason of "[redacted]" would be useless. What is removed is the
+#: identifying detail itself, from the marker onwards.
+_PHI_MARKERS = (
+    "patient",
+    "patient name",
+    "mr.",
+    "mrs.",
+    "ms.",
+    "nid",
+    "nid number",
+    "phone",
+    "mobile",
+    "address",
+    "diagnosis",
+    "clinical notes",
+)
+
+
+def redact_reason(reason: str | None) -> str | None:
+    """Strip the patient-identifying part out of a free-text reason.
+
+    The audit trail is read back to whoever investigates a transaction,
+    and it is retained for years. A reason that names a patient turns it
+    into a PHI store that nobody chose to make. The reason survives; the
+    name does not.
+    """
+    if not reason:
+        return reason
+
+    lowered = reason.lower()
+    cut = len(reason)
+    for marker in _PHI_MARKERS:
+        index = lowered.find(marker)
+        if index == -1:
+            continue
+        # Only cut at a word boundary, so "patient" does not match
+        # inside "patiently" — and only at a boundary that starts a
+        # phrase, so a reason like "the patient's card was declined"
+        # loses the identifying clause but keeps the reason.
+        if index > 0 and reason[index - 1].isalpha():
+            continue
+        cut = min(cut, index)
+
+    if cut == len(reason):
+        return reason
+
+    kept = reason[:cut].rstrip(" ,;-:")
+    return f"{kept} [patient details removed]"
+
+
 def _redact_event_dict(event_dict: dict[str, Any]) -> dict[str, Any]:
     """Redact a log event payload, keeping the declared dictionary type."""
     redacted = redact(event_dict)

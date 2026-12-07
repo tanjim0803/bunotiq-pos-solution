@@ -38,6 +38,7 @@ from app.models.roles import Role
 from app.models.sales import Sale
 from app.models.staff_members import StaffMember
 from app.models.staff_roles import StaffRole
+from app.models.staff_sessions import StaffSession
 from app.models.sync_operations import SyncOperation
 from app.services.sync_service import canonical_payload_hash
 
@@ -145,6 +146,31 @@ async def _register_device(
     return device_id, device_key
 
 
+async def _owner_session_id(email: str) -> uuid.UUID:
+    """The id of the newest session belonging to a staff member.
+
+    The newest is looked for whether or not it is live — a revocation
+    test needs to find the session that the revocation killed.
+    """
+    async with AsyncSessionLocal() as session:
+        member = (
+            await session.execute(select(StaffMember).where(StaffMember.email == email))
+        ).scalar_one()
+        row = (
+            (
+                await session.execute(
+                    select(StaffSession)
+                    .where(StaffSession.staff_member_id == member.id)
+                    .order_by(StaffSession.issued_at.desc())
+                )
+            )
+            .scalars()
+            .first()
+        )
+        assert row is not None
+        return row.id
+
+
 async def _sale_payload(
     *,
     quantity: str = "2.000",
@@ -217,18 +243,41 @@ async def _push(
     *,
     headers: dict[str, str] | None = None,
 ) -> dict:
-    """Push a batch of operations."""
+    """Push a batch of operations.
+
+    The push is a write on a cookie-authenticated route, so it needs the
+    double-submit CSRF token. The token is read from the cookie the
+    server set at login, which is what the browser does.
+    """
+    csrf = read_cookie(client, CSRF_COOKIE_NAME)
     response = await client.post(
         "/api/v1/sync/push",
         json={"operations": operations},
         headers={
             "X-Device-Key": device_key,
             "Idempotency-Key": str(uuid.uuid4()),
+            "X-CSRF-Token": csrf,
             **(headers or {}),
         },
     )
     assert response.status_code == 202, response.text
     return response.json()["data"]
+
+
+#: The name of the CSRF cookie the server sets.
+CSRF_COOKIE_NAME = "bunotiq_csrf"
+
+
+def read_cookie(client: AsyncClient, name: str) -> str:
+    """The value of a cookie the client is holding.
+
+    The CSRF cookie is deliberately readable by the browser — it is not a
+    credential, it is the proof that the page could read the cookie.
+    """
+    for cookie in client.cookies.jar:
+        if cookie.name == name:
+            return cookie.value or ""
+    return ""
 
 
 # --- the payload hash --------------------------------------------------------
@@ -568,7 +617,11 @@ async def test_a_revoked_device_is_rejected_at_the_door(owner_client) -> None:
     response = await client.post(
         "/api/v1/sync/push",
         json={"operations": [_operation(payload)]},
-        headers={"X-Device-Key": device_key, "Idempotency-Key": str(uuid.uuid4())},
+        headers={
+            "X-Device-Key": device_key,
+            "Idempotency-Key": str(uuid.uuid4()),
+            "X-CSRF-Token": read_cookie(client, CSRF_COOKIE_NAME),
+        },
     )
 
     assert response.status_code == 403
@@ -587,6 +640,7 @@ async def test_an_unregistered_device_is_rejected(owner_client) -> None:
         headers={
             "X-Device-Key": hash_secret("never-registered"),
             "Idempotency-Key": str(uuid.uuid4()),
+            "X-CSRF-Token": read_cookie(client, CSRF_COOKIE_NAME),
         },
     )
 
@@ -606,7 +660,11 @@ async def test_a_device_without_offline_enabled_may_not_push(owner_client) -> No
     response = await client.post(
         "/api/v1/sync/push",
         json={"operations": [_operation(payload)]},
-        headers={"X-Device-Key": device_key, "Idempotency-Key": str(uuid.uuid4())},
+        headers={
+            "X-Device-Key": device_key,
+            "Idempotency-Key": str(uuid.uuid4()),
+            "X-CSRF-Token": read_cookie(client, CSRF_COOKIE_NAME),
+        },
     )
 
     assert response.status_code == 403
@@ -623,7 +681,10 @@ async def test_a_push_without_an_idempotency_key_is_refused(owner_client) -> Non
     response = await client.post(
         "/api/v1/sync/push",
         json={"operations": [_operation(payload)]},
-        headers={"X-Device-Key": device_key},
+        headers={
+            "X-Device-Key": device_key,
+            "X-CSRF-Token": read_cookie(client, CSRF_COOKIE_NAME),
+        },
     )
 
     assert response.status_code == 422
@@ -814,3 +875,86 @@ async def test_the_conflicts_are_listed_for_a_manager(owner_client) -> None:
     assert conflicts[0]["device_id"] == device_id
     assert "client_created_at" in conflicts[0]
     assert "processed_at" in conflicts[0]
+
+
+# --- the session-to-device binding ------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_syncing_binds_the_session_to_the_device(owner_client, owner) -> None:
+    """The first sync through a terminal makes the session that terminal's.
+
+    Without the binding, a revocation had nothing to sweep: the stolen
+    terminal's sessions were never the device's sessions.
+    """
+    client, headers = owner_client
+    device_id, device_key = await _register_device(client, headers)
+
+    response = await client.get(
+        "/api/v1/sync/status", headers={"X-Device-Key": device_key}
+    )
+    assert response.status_code == 200, response.text
+
+    session_id = await _owner_session_id(owner["email"])
+    async with AsyncSessionLocal() as session:
+        row = (
+            await session.execute(
+                select(StaffSession).where(StaffSession.id == session_id)
+            )
+        ).scalar_one()
+        assert row.device_id == uuid.UUID(device_id)
+
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_revoked_device_takes_its_syncing_session_with_it(
+    owner_client, owner
+) -> None:
+    """Revoking the terminal ends the session that was signed in on it."""
+    client, headers = owner_client
+    device_id, device_key = await _register_device(client, headers)
+
+    await client.get("/api/v1/sync/status", headers={"X-Device-Key": device_key})
+
+    revoke = await client.post(
+        f"/api/v1/devices/{device_id}/revoke",
+        json={"reason": "Terminal stolen from the counter."},
+        headers=headers,
+    )
+    assert revoke.status_code == 200, revoke.text
+
+    session_id = await _owner_session_id(owner["email"])
+    async with AsyncSessionLocal() as session:
+        row = (
+            await session.execute(
+                select(StaffSession).where(StaffSession.id == session_id)
+            )
+        ).scalar_one()
+        assert row.revoked_at is not None
+        assert row.revoked_reason == "device_revoked"
+
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_session_may_not_sync_through_a_second_device(owner_client) -> None:
+    """A session is bound to one terminal and stays bound.
+
+    If it could wander, a stolen terminal's revocation could be dodged
+    by moving the session to another terminal.
+    """
+    client, headers = owner_client
+    _first_id, first_key = await _register_device(client, headers)
+    _second_id, second_key = await _register_device(client, headers)
+
+    await client.get("/api/v1/sync/status", headers={"X-Device-Key": first_key})
+
+    response = await client.get(
+        "/api/v1/sync/status", headers={"X-Device-Key": second_key}
+    )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "sync.device_mismatch"
+
+    await client.aclose()

@@ -1,4 +1,4 @@
-"""The mapping from the older contract permission names to the canonical 66.
+"""The mapping from the older contract permission names to the canonical 69.
 
 The api-contracts document was written before the catalogue settled. It
 named permissions in a camelCase style that the catalogue does not use.
@@ -22,8 +22,10 @@ CONTRACT_ALIASES: dict[str, str] = {
     "staff.reset_password": "settings.manage_staff",
     "staff.manageRoles": "settings.manage_staff",
     "staff.manage_roles": "settings.manage_staff",
-    # Roles.
-    "roles.view": "settings.manage_roles",
+    # Roles. Reading the catalogue and changing it are separate rights:
+    # `roles.view` is the right to see the catalogue, `roles.create` and
+    # the rest are the right to change what a role may do.
+    "roles.view": "settings.view_roles",
     "roles.create": "settings.manage_roles",
     "roles.edit": "settings.manage_roles",
     "roles.delete": "settings.manage_roles",
@@ -109,6 +111,7 @@ CONTRACT_ALIASES: dict[str, str] = {
     "settings.viewPaymentMethods": "settings.payment_settings",
     "settings.editInvoiceSettings": "settings.invoice_settings",
     "settings.manageDevices": "devices.approve",
+    "settings.viewDevices": "devices.view",
 }
 
 

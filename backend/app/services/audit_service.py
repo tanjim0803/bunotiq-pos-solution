@@ -25,6 +25,7 @@ from app.core.logging import (
     actor_id_context,
     get_correlation_id,
     redact,
+    redact_reason,
 )
 from app.models.audit_logs import AuditLog
 from app.models.security_events import SecurityEvent
@@ -88,7 +89,10 @@ async def record_audit(
         entity_id=entity_id,
         before_data=redact(before_data) if before_data else None,
         after_data=redact(after_data) if after_data else None,
-        reason=reason,
+        # The reason is free text typed by a staff member, so it can
+        # carry a patient's name. The reason itself is the record of
+        # *why*; the identifying detail inside it is not.
+        reason=redact_reason(reason),
         ip_address=ip_address,
         user_agent=user_agent,
         device_id=device_id,
@@ -97,6 +101,15 @@ async def record_audit(
     )
     session.add(row)
     await session.flush()
+
+    # The hash chain is computed by a `BEFORE INSERT` trigger, which
+    # modifies the row in the database. SQLAlchemy does not see that, so
+    # the in-memory object still carries `row_hash = None`. The row is
+    # refreshed so that a caller reading `row.row_hash` sees what the
+    # database actually stored — otherwise the application would believe
+    # the row is unchained when it is chained.
+    await session.refresh(row, attribute_names=["prev_hash", "row_hash"])
+
     return row
 
 

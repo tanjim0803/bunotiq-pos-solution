@@ -6,7 +6,7 @@ The **finalised** REST contract for `/api/v1`. Every endpoint, its permission,
 its request and response shape, and the machine-readable error codes it can
 return.
 
-**Status:** implemented for Phases 1–7. **149 endpoints** are live under
+**Status:** implemented for Phases 1–8. **151 endpoints** are live under
 `/api/v1`, covering the Access, Catalogue, Stock, Sales, Customers,
 Purchasing, Prescriptions, Finance, Reports, Devices, Sync and Audit groups.
 The Notifications group is **specified but not built** — it is Phase 8, and
@@ -280,7 +280,7 @@ renamed; a new code is added instead.
 | `sync.payload_hash_mismatch` | 409 | A retried operation's payload differs from the stored one — **a conflict, never auto-resolved** |
 | `sync.schema_version_unsupported` | 422 | The client's `schema_version` is newer than the server supports |
 | `sync.operation_unknown` | 422 | The `operation_type` is not recognised |
-| `sync.device_mismatch` | 403 | The operation was created on a different device |
+| `sync.device_mismatch` | 403 | The operation was created on a different device, **or** the calling session is bound to a different device |
 
 **Generic**
 
@@ -296,12 +296,17 @@ renamed; a new code is added instead.
 ## 2. Authentication and access
 
 Permission keys are the catalogue in `frontend/src/components/staff/permission-data.ts`,
-seeded into the `permissions` table. The catalogue is **66 permissions in
+seeded into the `permissions` table. The catalogue is **69 permissions in
 15 groups** (inventory 9, sales 10, purchases 5, customers 5, finance 5,
-reports 7, settings 5, prescriptions 6, sync 4, dashboard 1, stock 4,
-devices 2, audit_logs 1, notifications 1, help 1 = 66), with dotted
+reports 7, settings 6, prescriptions 6, sync 4, dashboard 1, stock 4,
+devices 3, audit_logs 2, notifications 1, help 1 = 69), with dotted
 snake_case keys. The four `sync` permissions came with Phase 5:
 `sync.push`, `sync.pull`, `sync.view_conflicts` and `sync.resolve_conflicts`.
+The `audit_logs.verify` key came with Phase 8, which added the audit
+trail's hash chain and the endpoints that verify it. Phase 8's security
+review added `devices.view` and `settings.view_roles`, so that reading the
+terminal list and reading the role catalogue are rights in their own right
+rather than a side effect of approving or changing something.
 
 The Python module `backend/app/core/permissions.py` is the **canonical**
 catalogue; the TypeScript file is generated from it by
@@ -318,26 +323,27 @@ two agree exactly — both the key set and each role's grant set.
 | customers (5) | `customers.view_customers` `customers.add_customer` `customers.edit_customer` `customers.manage_groups` `customers.view_transactions` |
 | finance (5) | `finance.view_payments` `finance.record_payments` `finance.manage_expenses` `finance.cash_register` `finance.view_transactions` |
 | reports (7) | `reports.sales_reports` `reports.purchase_reports` `reports.inventory_reports` `reports.profit_loss` `reports.tax_reports` `reports.customers.view` `reports.expiry.view` |
-| settings (5) | `settings.general_settings` `settings.manage_staff` `settings.manage_roles` `settings.payment_settings` `settings.invoice_settings` |
+| settings (6) | `settings.general_settings` `settings.manage_staff` `settings.manage_roles` `settings.view_roles` `settings.payment_settings` `settings.invoice_settings` |
 | prescriptions (6) | `prescriptions.view` `prescriptions.create` `prescriptions.dispense` `prescriptions.clinical_notes.view` `prescriptions.attach` `prescriptions.print` |
 | dashboard (1) | `dashboard.view` |
 | stock (4) | `stock.view` `stock.adjust` `stock.transfer` `stock.count` |
-| devices (2) | `devices.approve` `devices.revoke` |
-| audit_logs (1) | `audit_logs.view` |
+| devices (3) | `devices.approve` `devices.revoke` `devices.view` |
+| audit_logs (2) | `audit_logs.view` `audit_logs.verify` |
 | notifications (1) | `notifications.manage` |
 | help (1) | `help.view` |
 
 ### 2.0.2 Key mapping
 
 Earlier drafts of this document named permissions in a camelCase style that
-the catalogue does not use. Those names map onto the canonical 66 as follows.
+the catalogue does not use. Those names map onto the canonical 69 as follows.
 The machine-readable table is `backend/app/core/permission_aliases.py`.
 
 | Contract name (older draft) | Canonical key |
 |---|---|
 | `staff.view` · `staff.create` · `staff.edit` · `staff.disable` · `staff.resetPassword` · `staff.manageRoles` | `settings.manage_staff` |
-| `roles.view` · `roles.create` · `roles.edit` · `roles.delete` · `roles.grantPermission` | `settings.manage_roles` |
-| `devices.approve` · `devices.revoke` | unchanged |
+| `roles.view` | `settings.view_roles` |
+| `roles.create` · `roles.edit` · `roles.delete` · `roles.grantPermission` | `settings.manage_roles` |
+| `devices.approve` · `devices.revoke` · `devices.view` | unchanged |
 | `inventory.viewMedicines` | `inventory.view_medicines` |
 | `inventory.createMedicine` | `inventory.add_medicine` |
 | `inventory.editMedicine` | `inventory.edit_medicine` |
@@ -380,6 +386,7 @@ The machine-readable table is `backend/app/core/permission_aliases.py`.
 | `settings.editPaymentMethods` · `settings.viewPaymentMethods` | `settings.payment_settings` |
 | `settings.editInvoiceSettings` | `settings.invoice_settings` |
 | `settings.manageDevices` | `devices.approve` |
+| `settings.viewDevices` | `devices.view` |
 | `audit_logs.view` | unchanged |
 
 > `prescriptions.clinical_notes.view` is checked **separately** from
@@ -498,13 +505,24 @@ assignment routes require `settings.manage_staff`.
 
 | Method | Path | Permission |
 |---|---|---|
-| `GET` | `/api/v1/roles` | authenticated |
-| `GET` | `/api/v1/roles/{id}` | authenticated |
+| `GET` | `/api/v1/roles` | `settings.view_roles` |
+| `GET` | `/api/v1/roles/{id}` | `settings.view_roles` |
 | `POST` | `/api/v1/roles` | `settings.manage_roles` |
 | `PATCH` | `/api/v1/roles/{id}` | `settings.manage_roles` |
 | `DELETE` | `/api/v1/roles/{id}` | `settings.manage_roles` |
 | `PUT` | `/api/v1/roles/{id}/permissions` | `settings.manage_roles` |
-| `GET` | `/api/v1/permissions` | authenticated |
+| `GET` | `/api/v1/permissions` | `settings.view_roles` |
+
+**Reading the catalogue is not changing it.** `settings.view_roles` is
+the right to see which roles exist and what each of them may do;
+`settings.manage_roles` is the right to create a role or change what it
+may do. The two are separate because the catalogue is the map of who
+may do what in the pharmacy, and a Manager who supervises the staff
+needs to see it without being able to redraw it.
+
+The frontend's copy of the catalogue is **compiled in** by
+`python -m app.core.generate_frontend_catalogue`, not fetched at
+runtime, so this costs the browser nothing.
 
 `PUT /roles/{id}/permissions` takes the full permission set and is **audited**
 (`role.permission_granted` / `role.permission_revoked`). A toggle takes effect
@@ -514,27 +532,163 @@ on the **next request**, not after a re-login. A system role cannot be deleted.
 
 | Method | Path | Permission |
 |---|---|---|
-| `POST` | `/api/v1/devices` | authenticated |
-| `GET` | `/api/v1/devices` | authenticated |
-| `GET` | `/api/v1/devices/{id}` | authenticated |
+| `POST` | `/api/v1/devices` | `devices.approve` |
+| `GET` | `/api/v1/devices` | `devices.view` |
+| `GET` | `/api/v1/devices/{id}` | `devices.view` |
 | `POST` | `/api/v1/devices/{id}/approve` | `devices.approve` |
 | `POST` | `/api/v1/devices/{id}/revoke` | `devices.revoke` |
+| `POST` | `/api/v1/devices/revoke-bulk` | `devices.revoke` |
+| `POST` | `/api/v1/devices/{id}/rotate-key` | `devices.revoke` |
+| `POST` | `/api/v1/devices/{id}/offline` | `devices.approve` |
 
 The raw device key is returned **once**, in the registration response. Only
 its hash is stored. A device starts `pending` and must be approved before it
 may operate. A revoked device cannot be re-approved — it has to be registered
 again, so the revocation stays on the record.
 
+#### 2.11.1 `POST /api/v1/devices/{id}/revoke`
+
+**Permission:** `devices.revoke`
+
+**Body**
+
+| Field | Type | Notes |
+|---|---|---|
+| `reason` | string \| null | Optional. Recorded on the device |
+
+Revoking a device also revokes the **live staff sessions bound to it**, and
+turns its offline permission off. This is the whole point of revoking it: the
+terminal was lost, or stolen, or misplaced, and the person holding it must be
+locked out — not merely refused at the sync door. A revoked device that kept
+its sessions alive would still be a usable terminal.
+
+The sessions are **revoked, not deleted**. The row is the evidence that
+somebody was signed in on that terminal when it was pulled, and
+`revoked_reason` is set to `device_revoked` so that a reader of the trail can
+tell a device revocation apart from a password change. A session that was
+already revoked for another reason keeps its own reason.
+
+#### 2.11.2 `POST /api/v1/devices/revoke-bulk`
+
+**Permission:** `devices.revoke`
+
+**Body**
+
+| Field | Type | Notes |
+|---|---|---|
+| `device_ids` | uuid[] | 1–100 devices |
+| `reason` | string | **Required**, 8–500 characters |
+
+Revoke several terminals in one operation. This is for the case where
+revoking one terminal is not enough: a stolen till area, a shop being wound
+down, or a malware incident where every terminal has to be locked out before
+anyone thinks about the next step.
+
+Every device's live sessions are revoked with it.
+
+The reason is **required** here, unlike the single-device request. A bulk
+revocation kills several terminals at the same moment, and the reason is the
+only record of why.
+
+**Response**
+
+| Field | Type | Notes |
+|---|---|---|
+| `revoked_count` | int | How many devices were **newly** revoked |
+| `sessions_revoked` | int | How many staff sessions were killed with them |
+| `devices` | device[] | The devices that were revoked |
+
+A device that was **already** revoked is not counted as newly revoked, but
+its sessions are still swept — a device revoked in a hurry, before this
+operation existed, may still have live sessions on it.
+
+An unknown device id refuses the **whole** operation with `404 not_found`,
+naming the ids that were not found. Revoking half a list and failing on the
+rest is worse than refusing: the caller would not know what actually
+happened.
+
+#### 2.11.3 `POST /api/v1/devices/{id}/rotate-key`
+
+**Permission:** `devices.revoke`
+
+No body. Returns the device with a **new** `device_key`, exactly as the
+registration response does. The old key is dead the moment the response is
+written.
+
+This is the right operation when the **key** was exposed — a screenshot, a
+support call, a log — but the terminal itself is still legitimate. The device
+keeps its identity, its approval and its offline permission; only the
+credential changes.
+
+It is the **wrong** operation for a lost terminal, and the API refuses it for
+a revoked one with `403 device.revoked`. A lost terminal has to be revoked,
+because whoever holds it can still present the old key; rotating only
+invalidates the key the *server* knows, and the terminal would have to be
+re-keyed in person. Rotating the key also leaves the terminal's sessions
+alive, which is right for a legitimate terminal and wrong for a stolen one.
+
+#### 2.11.4 `POST /api/v1/devices/{id}/offline`
+
+**Permission:** `devices.approve`
+
+**Body**
+
+| Field | Type | Notes |
+|---|---|---|
+| `is_offline_enabled` | bool | |
+| `reason` | string \| null | Optional. Recorded in the audit trail |
+
+Turn offline trading on or off for one terminal.
+
+A device may only operate offline while it is **approved**; turning offline
+operation **on** for a pending device is `403 device.not_approved`. Turning it
+**off** is always allowed, on any device — stopping a terminal trading
+offline is never the wrong direction.
+
+Turning offline operation off does **not** revoke the device: the terminal
+stays online and usable, it just cannot trade while the connection is down.
+That is the difference between "this till should not take money offline" and
+"this till is gone".
+
+#### 2.11.5 The session-to-device binding
+
+The sync endpoints **bind the calling session to the device it is talking
+through**. The first sync through a terminal makes that session a session *of
+that terminal*, and it stays bound: a session that tries to sync through a
+second device is refused with `403 sync.device_mismatch`.
+
+The binding is what makes a revocation meaningful. Without it, a member signs
+in on a shop terminal, the terminal is later stolen, and the revocation sweeps
+the device's sessions — but the stolen terminal's sessions were never *its*
+sessions, so it swept nothing and the person holding the terminal stayed
+signed in.
+
+The binding is deliberately **not** re-bindable. A session that could wander
+to another terminal would let one stolen terminal's revocation be dodged by
+moving the session somewhere else.
+
 ### 2.12 Audit trail
 
 | Method | Path | Permission |
 |---|---|---|
 | `GET` | `/api/v1/audit-logs` | `audit_logs.view` |
+| `GET` | `/api/v1/audit-logs/verify` | `audit_logs.verify` |
+| `POST` | `/api/v1/audit-logs/verify/rebuild` | `audit_logs.verify` |
 | `GET` | `/api/v1/audit-logs/{id}` | `audit_logs.view` |
 
 `audit_logs` and `security_events` are **append-only at the database level**
 (F-127): a PostgreSQL trigger raises on `UPDATE` and `DELETE`, so somebody
 with database access cannot quietly rewrite the trail.
+
+Phase 8 adds the **hash chain** and the two endpoints that check it. The
+trigger cannot stop a `TRUNCATE`, a `DROP TRIGGER` by a superuser, or a row
+written with a false story, so each row also carries a SHA-256 of its own
+contents together with the previous row's hash — which makes that tampering
+*detectable*. See §14.1.1 and data-dictionary §14.5.
+
+`audit_logs.verify` is a permission of its own, separate from
+`audit_logs.view`: a staff member who may read the trail does not thereby
+gain the ability to re-hash it.
 
 ---
 
@@ -1000,6 +1154,113 @@ together.
 `location_id`, `from` / `to` (business dates), `source`, `search` (sale
 number), `sort` (`created_at` default, `grand_total`, `sale_number`).
 
+### 5.3a `GET /api/v1/sales/{id}/receipt`
+
+**Permission:** `sales.view` · **Response `200`**
+
+The receipt, as the **server's payload**. The client never assembles a
+receipt from the cart, from the sale row it happens to be holding, or from
+its own arithmetic: the figures on the paper are the figures the ledger
+holds, to the last paisa.
+
+**Query:** `reprint` (boolean, default `false`).
+
+A receipt requested with `reprint=true` is marked as a reprint on its face.
+A reprint is a second piece of paper for a sale that already has one, and
+the shop has to be able to tell the two apart (staff guide §9.2).
+
+**Response `200`**
+
+```json
+{
+  "data": {
+    "sale_id": "…",
+    "sale_number": "PH2601-0001",
+    "status": "posted",
+    "payment_status": "paid",
+    "source": "pos",
+    "is_reprint": false,
+    "currency_code": "BDT",
+    "currency_symbol": "৳",
+    "shop": {
+      "name": "BunotiQ Pharmacy",
+      "address": "12 Green Road, Dhaka",
+      "phone": "+8801700000000",
+      "email": null,
+      "license_number": "LIC-12345",
+      "logo_url": null,
+      "signature_url": null
+    },
+    "customer_name": "A Customer",
+    "customer_code": "CUS-001",
+    "location_name": "Main Store",
+    "items": [
+      {
+        "medicine_name": "Napa Extra 500mg",
+        "generic_name": "Paracetamol",
+        "batch_number": "B-1234",
+        "expiry_date": "2027-06-30",
+        "quantity": "10.000",
+        "unit_name": "BOX",
+        "unit_price": "12.50",
+        "discount_percent": "10.0000",
+        "discount_amount": "12.50",
+        "tax_rate": "0.0500",
+        "tax_amount": "5.63",
+        "line_total": "125.00",
+        "is_prescription_item": false
+      }
+    ],
+    "payments": [
+      {
+        "method_name": "Cash",
+        "amount": "200.00",
+        "applied_amount": "125.00",
+        "change_amount": "75.00",
+        "reference_number": null
+      }
+    ],
+    "subtotal": "125.00",
+    "line_discount_total": "12.50",
+    "invoice_discount_amount": "0.00",
+    "tax_total": "5.63",
+    "rounding_amount": "0.00",
+    "grand_total": "125.00",
+    "paid_amount": "200.00",
+    "change_amount": "75.00",
+    "balance_due": "0.00",
+    "posted_at": "2026-12-07T14:22:31+06:00",
+    "receipt_footer": "Thank you for choosing BunotiQ.",
+    "receipt_terms": "Goods once sold are not returnable.",
+    "paper_size": "thermal-80",
+    "show_logo": false,
+    "show_tax_breakdown": true,
+    "show_discount_lines": true,
+    "show_signature": false
+  }
+}
+```
+
+**Every money figure is a string.** `"125.00"` is printed as `125.00`. The
+value is never run through `parseFloat` and back on the client, because a
+float cannot hold every amount of money exactly, and a receipt that is a
+paisa out is a receipt the shop cannot defend.
+
+**The lines are the sale's snapshots, not the catalogue's.** `medicine_name`,
+`batch_number` and `unit_name` are the values as they were at the moment of
+the sale, so a receipt printed a year later still says what was sold.
+
+**The layout settings travel with the payload.** `paper_size` and the four
+`show_*` flags come from the business settings (§12.1) and are read by the
+print CSS, so the client is not deciding how the receipt looks.
+
+**Reading a receipt writes nothing.** A receipt is a document that already
+exists; printing one is not an audit event, and no audit row is written for
+it. The endpoint is a pure read.
+
+A sale that does not exist is `404` (`sale.not_found`). A sale that exists
+but the caller may not read is `403` (`permission.denied`).
+
 ### 5.4 `POST /api/v1/sales/{id}/payments`
 
 **Permission:** `finance.record_payments` · **`Idempotency-Key` required**
@@ -1102,12 +1363,17 @@ server-side — the quotation is never mutated into a sale.
 
 ### 5.8 `GET /api/v1/payment-methods`
 
-**Permission:** any authenticated staff member
+**Permission:** `sales.access`
 
 Returns the configured tenders with `code`, `name`, `is_cash`, `is_credit`,
 `requires_reference`, `is_online`, `sort_order`. `"Mixed"` is a **derived
 display value** for a sale with more than one tender — it has no row and is
 never seeded (DEC-10).
+
+The tenders are the shop's own configuration — how it takes money — so the
+route is gated on `sales.access`, the right to open the point of sale. A
+cashier passes; an Inventory Clerk does not need to know which tenders the
+till accepts.
 
 ---
 
@@ -1866,30 +2132,85 @@ would report a number that means nothing.
 
 **Permission:** `dashboard.view`
 
-The eight tiles, **computed from the database, not hardcoded**, each with a
-delta against a **documented** comparison window.
+Every figure the workspace shows, in **one response**, computed from the
+shop's own transactions. The client asks for it once and the screen reads
+from that one answer — so the tiles, the chart and the tables cannot
+disagree with each other, because they are the same figures.
+
+**Query:** `location_id` (optional) — restricts the figures to one
+location.
 
 ```json
 {
   "data": {
-    "today_sales": "48250.00",
-    "today_sales_delta_percent": "12.4",
-    "today_sales_comparison": "same period yesterday",
-    "month_sales": "1184000.00",
-    "month_sales_delta_percent": "4.1",
-    "month_sales_comparison": "same period last month",
-    "today_transactions": 38,
-    "average_sale_value": "1269.74",
-    "low_stock_count": 7,
-    "expiring_soon_count": 12,
-    "pending_prescriptions": 3,
-    "today_profit": "10420.00",
+    "generated_at": "2026-12-05T14:22:31+06:00",
+    "business_date": "2026-12-05",
+    "stats": {
+      "today_sales": "48250.00",
+      "today_sales_count": 38,
+      "today_average_ticket": "1269.74",
+      "month_sales": "1184000.00",
+      "month_sales_count": 291,
+      "month_average_ticket": "4068.73",
+      "outstanding_balance": "12500.00",
+      "payables": "84200.00",
+      "inventory_value": "612340.00",
+      "inventory_items": 1841,
+      "low_stock_count": 7,
+      "out_of_stock_count": 2,
+      "pending_prescriptions": 3,
+      "expiring_batches": 12,
+      "expiring_soon": 4,
+      "expiring_value": "18400.00",
+      "pending_purchase_orders": 1
+    },
+    "trend": [ { "date": "2026-11-22", "sales": "0.00", "count": 0 } ],
+    "top_medicines": [ { "…": "…" } ],
+    "low_stock": [ { "…": "…" } ],
+    "expiring": [ { "…": "…" } ],
     "recent_sales": [ { "…": "…" } ],
-    "top_selling": [ { "…": "…" } ]
-  },
-  "meta": { "currency_code": "BDT", "business_date": "2026-12-05" }
+    "pending_prescriptions": [ { "…": "…" } ],
+    "stock_by_category": [ { "…": "…" } ]
+  }
 }
 ```
+
+**Money arrives as a string.** The server sends `"48250.00"`, not
+`48250.0`. A float cannot hold every amount of money exactly, and a
+dashboard that adds a hundred floats and is a fraction of a taka out is
+a dashboard the shop cannot trust against the bank. Quantities keep the
+column's own scale — `"20.000"` is twenty, at three decimal places,
+and it is not shown as `21`.
+
+**There are no deltas.** An earlier draft of this contract promised a
+`today_sales_delta_percent` against "same period yesterday". There is
+none, because the server does not compute one, and a delta invented on
+the client is a delta nobody can check. The contract records what the
+endpoint actually returns.
+
+The rules the figures obey:
+
+- **The business day is Asia/Dhaka.** A sale made at 20:00 in Dhaka is
+  that evening's business, even though it is still the previous
+  calendar day in UTC.
+- **A voided sale is excluded entirely** — counted neither in the sales
+  nor in the average.
+- **A completed return comes back out.** The money went home.
+- **The outstanding balance is reported separately from revenue.** It
+  is credit the shop has extended, not money it has earned.
+- **A count covers every matching row,** not only the ones the screen
+  can show. A dashboard that says "3" because it could only show three
+  is lying about the shop's stock.
+- **The trend carries its empty days.** A chart that omits them draws a
+  line through them and makes a quiet Tuesday look like a Saturday.
+- **The stock's value is at cost,** not at the selling price, and the
+  category breakdown sums to the inventory figure.
+- **A medicine with no category is shown as "Uncategorised",** not
+  dropped. A medicine that vanishes from the chart is a medicine the
+  manager has stopped seeing.
+- **The clinical notes are not here.** They need the separate
+  `prescriptions.clinical_notes.view` permission, which a cashier does
+  not hold.
 
 ### 11.2 `GET /api/v1/notifications`
 
@@ -1917,20 +2238,74 @@ Reads and writes `staff_members.notification_preferences`.
 
 ## 12. Settings
 
-| Method | Path | Permission |
-|---|---|---|
-| `GET`/`PATCH` | `/api/v1/settings/pharmacy` | `settings.general_settings` |
-| `GET`/`PATCH` | `/api/v1/settings/business` | `settings.general_settings` |
-| `GET`/`POST` | `/api/v1/tax-rules` | `settings.viewTaxRules` / `settings.general_settings` |
-| `PATCH`/`DELETE` | `/api/v1/tax-rules/{id}` | `settings.general_settings` |
-| `GET`/`POST` | `/api/v1/payment-methods` | `settings.payment_settings` / `settings.payment_settings` |
-| `PATCH` | `/api/v1/payment-methods/{id}` | `settings.payment_settings` |
-| `GET`/`PATCH` | `/api/v1/settings/invoice` | `settings.invoice_settings` |
-| `GET`/`PATCH` | `/api/v1/settings/security` | `settings.general_settings` |
-| `GET`/`PATCH` | `/api/v1/settings/notifications` | `settings.general_settings` |
+| Method | Path | Permission | Built |
+|---|---|---|---|
+| `GET`/`PUT` | `/api/v1/settings/business` | `settings.general_settings` | **yes** |
+| `GET`/`POST` | `/api/v1/payment-methods` | `settings.payment_settings` | **yes** |
+| `PATCH` | `/api/v1/payment-methods/{id}` | `settings.payment_settings` | **yes** |
+| `GET`/`PATCH` | `/api/v1/settings/pharmacy` | `settings.general_settings` | no |
+| `GET`/`POST` | `/api/v1/tax-rules` | `settings.viewTaxRules` / `settings.general_settings` | no |
+| `PATCH`/`DELETE` | `/api/v1/tax-rules/{id}` | `settings.general_settings` | no |
+| `GET`/`PATCH` | `/api/v1/settings/invoice` | `settings.invoice_settings` | no |
+| `GET`/`PATCH` | `/api/v1/settings/security` | `settings.general_settings` | no |
+| `GET`/`PATCH` | `/api/v1/settings/notifications` | `settings.general_settings` | no |
 
 `pharmacy_profile.nid_number` is **never** exposed in a response. `tax_rules`
 carries `rate` as a ratio with `CHECK (rate >= 0 AND rate <= 1)`.
+
+> **The rows marked "no" are specified but not built.** They are the
+> Phase 9 settings screens. The **business** settings — the row the
+> receipt, the till and the printer read — **are** built, and they are
+> §12.1 below. The `settings/invoice` screen in particular is not
+> built yet, so the invoice format is changed through the business
+> settings rather than through a screen of its own. The **invoice
+> settings screen** in the frontend (`/settings/invoice`) is a view onto
+> the business settings row, not a second row of its own.
+
+### 12.1 `GET /api/v1/settings/business` · `PUT /api/v1/settings/business`
+
+**Permission:** `settings.general_settings` (both)
+
+**One row, read by everything.** The invoice prefix, the rounding rule,
+the currency and the receipt footer all live here, and every part of the
+system reads them from this one place. A second copy of the tax rate or
+the currency in some other table is a second copy that will disagree.
+
+The response is the **whole row**, every field named — the shop's name,
+the address, the phone, the invoice prefix and format, the rounding
+rule, the currency, the receipt footer and terms, and the timezone the
+business date is worked out in.
+
+**The receipt's paper and its contents are part of the same row.** Six
+fields decide what the paper looks like, and the server sends them with
+the receipt payload (§5.3a) so the client is never deciding:
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `paper_size` | `thermal-80` \| `thermal-58` \| `a4` \| `letter` | `thermal-80` | The paper the receipt prints on |
+| `receipt_show_logo` | boolean | `false` | Print the shop's logo |
+| `receipt_show_tax_breakdown` | boolean | `true` | Print the tax lines |
+| `receipt_show_discount_lines` | boolean | `true` | Print the discount lines |
+| `receipt_show_signature` | boolean | `false` | Print the pharmacist's signature |
+| `receipt_auto_print` | boolean | `false` | Print the receipt by itself when a sale is posted |
+
+`paper_size` is constrained by a **database `CHECK`**, so a bad value
+cannot be written by a migration, a console, or a hand-edited row — a
+receipt with an unknown paper size has no layout to fall back on.
+
+**Money is a string.** `rounding_amount` and `default_credit_limit` are
+sent as `"0.00"` and `"0.00"`, not as JSON numbers. A `Decimal` that
+becomes a JSON number becomes a float on the way to the client, and a
+float cannot hold every amount of money exactly.
+
+**A field that is omitted is left alone.** The whole row is rewritten on
+a `PUT`, so a partial update that sent `null` for everything would wipe
+the shop's name and its receipt footer. The `PUT` body carries only the
+fields being changed, and the server applies only those.
+
+The `PUT` is a state-changing request on a cookie-authenticated
+session, so it requires the **double-submit CSRF token** in the
+`X-CSRF-Token` header, like every other write.
 
 ---
 
@@ -2064,7 +2439,10 @@ defaults to `false` and is the enforcement point.
 
 ### 13.7 `GET /api/v1/sync/status`
 
-**Permission:** authenticated on a registered device
+**Permission:** `sync.pull` on a registered device
+
+The permission is the same right as a pull. A staff member who may not sync
+must not be able to ask what the sync was doing.
 
 ```json
 {
@@ -2128,7 +2506,68 @@ read-only reviewer must not be able to throw one away.
 
 The audit trail is **append-only**. A row records `actor_id`, `actor_role`,
 `action`, `entity_type`, `entity_id`, `before_data`, `after_data`, `reason`,
-`ip_address`, `device_id`, `correlation_id`, `occurred_at`.
+`ip_address`, `device_id`, `correlation_id`, `occurred_at`, and the two
+hash-chain columns `prev_hash` and `row_hash`.
+
+### 14.1.1 `GET /api/v1/audit-logs/verify`
+
+**Permission:** `audit_logs.verify`
+
+**Query:** `limit` (optional, 1–100000).
+
+Verifies the audit trail's **hash chain** and reports its health. The chain
+is what makes the trail tamper-*evident*: the append-only trigger stops an
+`UPDATE` and a `DELETE`, but it cannot stop a `TRUNCATE`, a `DROP TRIGGER`
+by a superuser, or a row written with a false story.
+
+Each row carries the SHA-256 of its own contents together with the previous
+row's hash. The verifier recomputes that hash for every row and compares it
+with what the database recorded.
+
+```json
+{
+  "intact": true,
+  "rows_checked": 412,
+  "break_count": 0,
+  "first_break": null,
+  "breaks": [],
+  "chain_head": "9ddffec148854a1fbc74e6622399ba9c…",
+  "chain_row_count": 412
+}
+```
+
+When the chain is broken, `first_break` names the row and says why:
+
+| `reason` | What it means |
+|---|---|
+| `chain_discontinuity` | A row was **removed** — the row's `prev_hash` does not match the previous row's `row_hash` |
+| `row_hash_mismatch` | A row was **edited** — the stored hash does not match the row's contents |
+| `chain_head_mismatch` | The recorded chain head does not match the last row |
+| `unverifiable_payload` | The row's free text makes its payload ambiguous to hash |
+
+The break list is **capped at 100 entries**; `break_count` is the exact
+number. A wholesale tamper breaks every row, and returning all of them
+would be a denial of service in its own right.
+
+### 14.1.2 `POST /api/v1/audit-logs/verify/rebuild`
+
+**Permission:** `audit_logs.verify` · **CSRF required**
+
+**Body:**
+
+```json
+{ "reason": "Investigated the break; it was the 2026-12-02 restore drill." }
+```
+
+`reason` is **required** and must be at least 8 characters. The rebuild
+recomputes the chain over the rows as they stand, so that the chain
+describes the trail that is actually there.
+
+It is not a repair that hides anything: the rebuild is itself audited, as
+an `audit.chain_rebuilt` event with the operator's reason attached. An
+operator who rebuilds a chain without saying why cannot.
+
+The response is the same shape as the verify response.
 
 ### 14.2 `GET /api/v1/health` · `GET /api/v1/readiness`
 
@@ -2137,6 +2576,57 @@ The audit trail is **append-only**. A row records `actor_id`, `actor_role`,
 `/health` returns `200` if the process is up. `/readiness` checks the
 database connection and returns `503` with a body that names the failing
 dependency, but **no credentials and no connection string**.
+
+`/readiness` also returns `503` when the **schema does not match the
+running code** — the body names `schema` as the failing dependency. The
+application checks this at startup and refuses to serve on a mismatch;
+the readiness probe is how the orchestrator finds out.
+
+**Neither endpoint carries the version.** A version number tells an
+attacker which advisories apply to this installation, and these two
+need no session, so anything on them is public. The version is on
+§14.3, which is behind a permission.
+
+### 14.3 `GET /api/v1/system/version`
+
+**Permission:** `settings.general_settings`
+
+What this installation is running. The **application** version and the
+**schema** version are two different numbers, and the operator needs
+both: the first to know which release they are on, the second to know
+whether the database matches it.
+
+```json
+{
+  "data": {
+    "app_version": "1.0.0",
+    "schema_version": "0011_audit_integrity_chain",
+    "expected_schema_version": "0011_audit_integrity_chain",
+    "schema_matches": true,
+    "detail": "Schema 0011_audit_integrity_chain matches this build."
+  }
+}
+```
+
+The comparison is made against the **live** database, not against the
+value found at startup — the operator is asking the question precisely
+when something is wrong, and the answer has to be current.
+
+The response is `503` when `schema_matches` is `false`, and the
+`detail` sentence names **which way round** they are wrong:
+
+- *"The database is at schema X, but this build expects Y. Run the
+  migrations before starting the application."* — the database is
+  behind.
+- *"The database is ahead of the application. Roll the application back
+  to the version that matches the database, or restore a backup."* —
+  the database is ahead.
+
+The two are opposite instructions, and an operator given the wrong one
+does the wrong thing to a pharmacy's records.
+
+The body carries the two versions and the comparison. It does **not**
+carry the connection string, the credential, or any dependency detail.
 
 ---
 

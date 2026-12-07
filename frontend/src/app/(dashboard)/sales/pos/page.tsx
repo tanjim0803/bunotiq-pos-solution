@@ -58,7 +58,9 @@ import {
   type MedicineForm,
   type MedicineTone,
 } from "@/components/sales/medicine-art";
+import { ReceiptPrintDialog } from "@/components/receipt/receipt-print-dialog";
 import { useMessages } from "@/components/offline/message-provider";
+import { useBusinessSettings } from "@/components/settings/business-settings-provider";
 import { useResource } from "@/hooks/use-resource";
 import { ApiError } from "@/lib/offline/api";
 import {
@@ -158,6 +160,12 @@ function doseFor(medicine: Medicine): string {
 export default function PointOfSalePage() {
   const { t } = useMessages();
 
+  // Whether a receipt prints by itself when the sale is posted. The
+  // shop sets this once, on the invoice settings screen, so that every
+  // till in the shop behaves the same way.
+  const { settings } = useBusinessSettings();
+  const autoPrint = settings?.receipt_auto_print ?? false;
+
   const [query, setQuery] = useState("");
   const [customerId, setCustomerId] = useState<string>("");
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -166,9 +174,11 @@ export default function PointOfSalePage() {
   /** The barcode the scanner read, and whether it resolved. */
   const [barcodeError, setBarcodeError] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
-  const [sale, setSale] = useState<{ sale_number: string; grand_total: string } | null>(
-    null,
-  );
+  const [sale, setSale] = useState<{
+    id: string;
+    sale_number: string;
+    grand_total: string;
+  } | null>(null);
   const [saleError, setSaleError] = useState<ApiError | null>(null);
 
   // The catalogue. The search is **debounced** — a cashier types fast,
@@ -433,6 +443,7 @@ export default function PointOfSalePage() {
       });
 
       setSale({
+        id: response.data.id,
         sale_number: response.data.sale_number,
         grand_total: response.data.grand_total,
       });
@@ -804,7 +815,13 @@ export default function PointOfSalePage() {
         </div>
       </aside>
 
-      {sale ? <SaleComplete sale={sale} onClose={() => setSale(null)} /> : null}
+      {sale ? (
+        <SaleComplete
+          sale={sale}
+          autoPrint={autoPrint}
+          onClose={() => setSale(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -836,12 +853,23 @@ const fallbackMedicine: Medicine = {
 /** The panel shown once the sale is posted. */
 function SaleComplete({
   sale,
+  autoPrint = false,
   onClose,
 }: {
-  sale: { sale_number: string; grand_total: string };
+  sale: { id: string; sale_number: string; grand_total: string };
+  /**
+   * Whether the receipt opens and prints by itself.
+   *
+   * When the shop has asked for automatic printing, the receipt is
+   * already on its way out by the time the cashier looks up — the
+   * panel is still shown, because the cashier needs the invoice
+   * number, but the paper is not waiting on a button.
+   */
+  autoPrint?: boolean;
   onClose: () => void;
 }) {
   const { t } = useMessages();
+  const [printing, setPrinting] = useState(autoPrint);
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
@@ -862,7 +890,15 @@ function SaleComplete({
           </div>
         </dl>
         <div className="mt-4 flex gap-2">
-          <ActionButton variant="outline" onClick={onClose} className="flex-1">
+          {/* The button opens the receipt, which is fetched from the
+              server. The receipt is not assembled from the cart — the
+              cart is what the cashier intended to sell, and the
+              receipt is what the customer was charged. */}
+          <ActionButton
+            variant="outline"
+            onClick={() => setPrinting(true)}
+            className="flex-1"
+          >
             <Printer className="size-4" strokeWidth={1.9} />
             {t("pos.printReceipt")}
           </ActionButton>
@@ -871,6 +907,17 @@ function SaleComplete({
           </ActionButton>
         </div>
       </div>
+
+      {printing ? (
+        <ReceiptPrintDialog
+          saleId={sale.id}
+          autoPrint={autoPrint}
+          onClose={() => {
+            setPrinting(false);
+            onClose();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

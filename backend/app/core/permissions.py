@@ -9,12 +9,16 @@ against it by a test.
 `prescriptions.clinical_notes.view`, `audit_logs.view`. The group is the first
 dotted segment, so `group_key` is always derivable from `permission_key`.
 
-The catalogue is **66 permissions in 15 groups** (spec §6): 41 that already
+The catalogue is **69 permissions in 15 groups** (spec §6): 41 that already
 existed, 6 for Prescriptions, 14 that were missing entirely,
-`sales.batch.override`, added in Phase 4 for DEC-5, and the four `sync.*`
-keys added in Phase 5 for the offline group. The earlier "8 groups" figure
-in the docs was arithmetically impossible — the keys span 15 distinct
-first segments — and has been corrected.
+`sales.batch.override`, added in Phase 4 for DEC-5, the four `sync.*`
+keys added in Phase 5 for the offline group, the `audit_logs.verify` key
+added in Phase 8 for the hash chain, and `devices.view` and
+`settings.view_roles` added in Phase 8's security review so that reading
+the terminal list and reading the role catalogue are rights in their own
+right rather than a side effect of approving or changing something. The
+earlier "8 groups" figure in the docs was arithmetically impossible — the
+keys span 15 distinct first segments — and has been corrected.
 
 Two permissions are deliberately separate:
 
@@ -315,7 +319,7 @@ _REPORTS: tuple[PermissionSpec, ...] = (
     ),
 )
 
-# --- Settings (5) ------------------------------------------------------------
+# --- Settings (6) ------------------------------------------------------------
 
 _SETTINGS: tuple[PermissionSpec, ...] = (
     _spec(
@@ -327,6 +331,12 @@ _SETTINGS: tuple[PermissionSpec, ...] = (
         "settings.manage_staff",
         "Manage Staff",
         "Create, edit, disable staff and assign their roles.",
+        sensitive=True,
+    ),
+    _spec(
+        "settings.view_roles",
+        "View Roles",
+        "Read the roles and the permission catalogue.",
         sensitive=True,
     ),
     _spec(
@@ -441,6 +451,12 @@ _MISC: tuple[PermissionSpec, ...] = (
         sensitive=True,
     ),
     _spec(
+        "devices.view",
+        "View Devices",
+        "Read the list of registered terminals and their status.",
+        sensitive=True,
+    ),
+    _spec(
         "devices.approve",
         "Approve Devices",
         "Approve a registered terminal and let it operate.",
@@ -456,6 +472,12 @@ _MISC: tuple[PermissionSpec, ...] = (
         "audit_logs.view",
         "View Audit Log",
         "Read the audit trail and the security event log.",
+        sensitive=True,
+    ),
+    _spec(
+        "audit_logs.verify",
+        "Verify Audit Log",
+        "Check the audit trail's hash chain for tampering and rebuild it.",
         sensitive=True,
     ),
     _spec(
@@ -637,11 +659,29 @@ MANAGER_PERMISSIONS: tuple[str, ...] = _permissions(
     "reports.customers.view",
     "reports.expiry.view",
     "settings.general_settings",
+    # The Manager supervises the shop's staff and what they may do.
+    # Reading the role and permission catalogue is part of that;
+    # changing a role's permissions is not.
+    "settings.view_roles",
     "prescriptions.view",
     "sync.push",
     "sync.pull",
     "sync.view_conflicts",
     "sync.resolve_conflicts",
+    # The Manager supervises the shop's terminals. Reading which
+    # terminals exist and whether they are approved is part of that;
+    # approving and revoking them is not — that stays with the
+    # Administrator, who owns the access decisions.
+    "devices.view",
+    # The Manager supervises the shop's records, and verifying the audit
+    # chain is part of that. Rebuilding it is a Manager-and-Administrator
+    # action because it rewrites the evidence's own hashes.
+    "audit_logs.verify",
+    # Rebuilding the chain also needs the right to **read** it. A Manager
+    # who may rewrite the hashes but not see a single audit row would be
+    # able to alter the evidence without being able to inspect it, which
+    # is the wrong way round.
+    "audit_logs.view",
 )
 
 #: What each system role may do, keyed by role key.

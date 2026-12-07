@@ -960,7 +960,7 @@ Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
 - [ ] Security headers retained on the frontend and proxy
 - [ ] Secrets excluded from Git and logs
 - [ ] Dependency and container image updates
-- [ ] Backup encryption and restore testing
+- [x] Backup encryption and restore testing — **Phase 8**: every generation is sealed with `BACKUP_ENCRYPTION_KEY`, and the restore drill restores the newest generation into a scratch database and verifies it (`tests/test_restore_drill.py`)
 - [ ] Defined data retention and deletion policy
 - [ ] Staff training for shared devices and logout
 - [ ] Threat review for offline device theft or loss
@@ -1214,6 +1214,117 @@ could not accept.
 report for the dates the user picked. It now applies a window, and the pages
 refetch.
 
+### 13.3 What shipped in Phase 8
+
+Phase 8 is the **hardening** phase. It adds no new business capability to the
+pharmacy's daily work; it makes the work that already exists **provable** —
+that the money was not altered, that the trail cannot be quietly rewritten,
+that a lost disk can be restored, and that the person on the till is the person
+who is supposed to be on the till.
+
+**Audit-log integrity.** The audit trail was append-only, which stops an
+`UPDATE` and a `DELETE`. It did not stop a `TRUNCATE`, a superuser dropping the
+trigger, or a row written with a false story. Every `audit_logs` row now
+carries `prev_hash` and `row_hash`: a SHA-256 of the row's own contents
+together with the previous row's hash. An edit or a removal in the middle of
+the chain breaks every hash after it, and `GET /api/v1/audit-logs/verify`
+recomputes the chain and reports the first break.
+
+**The hash is computed by the database.** A trigger, `bunotiq_audit_chain()`,
+computes it at INSERT time and takes a row lock on `audit_chain_state` so two
+concurrent inserts cannot land in the same chain position. An application that
+computed its own hash could be asked to compute a different one; the trigger
+cannot. The verification service is therefore a *reader* of the chain, not its
+author, and `tests/test_audit_integrity.py` proves the two renderings agree.
+
+**The sale ledger is guarded, but a posted sale is not static.** Voiding,
+returning and paying all update the `sales` row, so a blanket append-only
+trigger would have broken correct behaviour. `bunotiq_sales_money_immutable()`
+instead refuses **absolutely** any change to `subtotal`, `line_discount_total`,
+`invoice_discount_amount`, `tax_total`, `rounding_amount`, `grand_total` and
+`currency_code`, and permits an update only when it changes `status` or
+`payment_status`. A no-op update is refused too, so the guard cannot be used as
+a way to touch the row without changing anything. `sale_payments` and
+`stock_movements` get the plain append-only guard, because a payment row and a
+movement row really are static.
+
+**A rebuild is an audited act.** `POST /api/v1/audit-logs/verify/rebuild`
+recomputes the chain over the rows as they stand. It is not a repair that
+hides anything: it requires a reason of at least eight characters, it is
+recorded in the audit trail itself as `audit.chain_rebuilt`, and it needs the
+separate `audit_logs.verify` permission — which is **not** implied by
+`audit_logs.view`, because reading the trail and rewriting it are different
+acts.
+
+**What Phase 8 does not do.** It does not change the business rules. A sale is
+still voided by a reversal, a return is still a return, and the server is
+still the only authority on money. The guards make those rules enforceable by
+the database rather than by convention.
+
+**The backup, and the drill that proves it.** A pharmacy's records are worth
+nothing if they cannot be recovered, and a backup that has never been
+restored is not a verified backup (ACC-10). The scheduled backup is
+`python -m app.cli backup`, run from cron. It dumps the database in custom
+format, collects the attachment bytes, **seals the lot**, prunes the
+generations that fall outside the retention policy, and copies the generation
+off the shop computer.
+
+**Every generation is encrypted, and the key is not the session secret.**
+`BACKUP_ENCRYPTION_KEY` is a separate setting. `SECRET` guards the session
+store and is rotated when the operator chooses to rotate it; a routine
+rotation would make every archived generation unreadable. The dump never
+touches the disk in the clear — it is held in memory and sealed before
+anything is written. The key is never given a default: a missing key is a
+refusal, because an archive sealed with a well-known key is not encrypted.
+
+**The drill restores into a scratch database, never the live one.** It creates
+`BACKUP_DRILL_DATABASE`, restores the newest generation into it, and checks
+the result: the **row counts** against the manifest, the **schema version**,
+the **audit trail's hash chain** (a restore that quietly lost the evidence
+would have lost the most important thing), and the **rows a login depends
+on**. Then it drops the scratch database. A `pg_restore` that exits zero has
+restored *something*; it has not proved the something is right, and the drill
+is what proves it.
+
+**Retention is bounded by both a count and an age.** Seven generations by
+default, thirty days maximum, and a generation is removed when *either* limit
+is passed. An unbounded backup directory fills the disk, and a full disk takes
+the till down. The off-machine copy is a **copy**, not a move: the local
+generation stays, because the local one is what the next drill reads.
+
+**Revoking a terminal now means what it says.** Revoking a device is not a
+status change: it revokes the **live staff sessions bound to it** as well, and
+turns its offline permission off. The obvious implementation — set
+`status = 'revoked'`, refuse the device at the sync door — does not do what
+"revoke" means. The terminal was lost or stolen, and the person holding it can
+still open the POS and ring up a sale on a session that is still valid.
+Refusing its sync calls stops it trading *offline* and does nothing at all to
+a terminal with a working connection.
+
+**The sessions have to be bound to the terminal to be swept.** The sync
+endpoints now bind the calling session to the device it is talking through:
+the first sync through a terminal makes that session a session *of that
+terminal*, and it stays bound. Before this, a revocation swept the device's
+sessions and found none — the stolen terminal's session was somebody's
+session, just not the device's. A session that tries to sync through a second
+terminal is refused, so a stolen terminal's revocation cannot be dodged by
+moving the session somewhere else.
+
+**Three operations, because three things actually happen.** Revoke one
+terminal. Revoke many at once — a stolen till area, a shop being wound down —
+with a **mandatory reason**, since that reason is the only record of why
+several terminals died at the same moment. Or **rotate the key**, for the
+distinct case where the *key* leaked but the terminal is still legitimate: the
+device keeps its identity, its approval and its offline permission, and only
+the credential changes. A lost terminal must be revoked rather than re-keyed,
+because whoever holds it can still present the old key.
+
+**Turning offline trading off is not revoking.** A terminal that may not take
+money offline is still a working terminal on the counter. Only turning offline
+operation **on** requires an approved device; turning it **off** is always
+allowed, on any device, because stopping a terminal trading offline is never
+the wrong direction.
+
 ### Frontend integration sequence
 
 1. Typed API client and common error handler.
@@ -1260,16 +1371,30 @@ redis      Optional queue/cache, only if required
   `python:3.14-slim`, **non-root** uid 10001). The API is published on
   **loopback only**; LAN traffic reaches it through the reverse proxy, which
   is the only place TLS is terminated. `backend/docker/backup/` holds
-  `backup.sh` and `restore.sh` — the dump/restore path is exercised, but
-  scheduled generations, encryption and the off-machine copy remain Phase 8
-  work (F-126).
+  `backup.sh` and `restore.sh` — the raw dump and restore path — and
+  `crontab.example`, the scheduled-job entries.
+- **The backup is implemented (Phase 8).** `python -m app.cli backup` takes an
+  encrypted generation; `python -m app.cli verify-backup` opens the newest one
+  and checks it against its own manifest; `python -m app.cli restore-drill`
+  restores the newest generation into a **scratch** database and verifies the
+  result — the row counts, the schema version, the audit trail's hash chain and
+  the rows a login depends on — without ever touching the live database.
+  Every generation is sealed with `BACKUP_ENCRYPTION_KEY`, which is
+  deliberately **not** the session secret: `SECRET` is rotated when the
+  operator chooses to rotate it, and a rotation would make every archived
+  generation unreadable. The attachment bytes travel with the database dump,
+  because the rows reference the bytes and neither is useful without the
+  other.
 - The reverse proxy and the frontend's compose file are **not yet written**;
   they arrive with the frontend Docker step. Until then the API is reachable
   only from the shop computer itself.
 - Backups: scheduled, multiple generations, encrypted, at least one off the
   shop computer, and **restored regularly** — a backup that has never been
   restored is not a verified backup. Uploaded prescription and document files
-  are backed up with the database references.
+  are backed up with the database references. **All of this shipped in Phase
+  8**: the schedule is a cron entry, the generations are bounded by both a
+  count and an age, the off-machine copy is `BACKUP_OFFSITE_ROOT`, and the
+  restore is the drill above.
 - Updates are versioned. A backup is taken before migrations. Migrations run as
   a controlled deployment step. Health checks verified after upgrade. A
   breaking update is **never** applied automatically while a terminal has
@@ -1342,7 +1467,10 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 24 | ~~`AGENTS.md` is empty~~ — **fixed** | repo root |
 | 25 | ~~`backend/app/api/routes.py` was empty~~ — **fixed**; `master_router` now exists, so `app.main` imports and the API boots | `backend/app/api/routes.py` |
 | 26 | ~~Interactive API docs exposed in production~~ — **fixed**; `/docs`, `/redoc` and `/openapi.json` are disabled when `APP_ENV=production` | `backend/app/main.py` |
-| 27 | ~~`stock_movements` is specified append-only but has no trigger~~ — **known gap**: the rows are protected by an application convention, not a guarantee. The trigger belongs in the next migration that touches the table | `alembic/versions/` |
+| 27 | ~~`stock_movements` is specified append-only but has no trigger~~ — **fixed in Phase 8**: migration `0011` gives the table the `bunotiq_append_only()` guard, so a movement row can no longer be edited or deleted | `alembic/versions/` |
+| 28 | ~~A posted sale's money columns were mutable at the database level~~ — **fixed in Phase 8**: `bunotiq_sales_money_immutable()` refuses any change to the money columns of a posted sale and permits only the documented lifecycle transitions (void, return, payment) | `alembic/versions/` |
+| 29 | ~~The audit trail could not prove it had not been edited~~ — **fixed in Phase 8**: every row carries a SHA-256 hash of its own contents chained to the previous row, and `GET /api/v1/audit-logs/verify` recomputes the chain | `app/services/audit_integrity_service.py` |
+| 30 | ~~Revoking a device only set its status, so a stolen terminal kept its staff sessions alive~~ — **fixed in Phase 8**: revocation now revokes the live sessions bound to the device, and the sync endpoints bind a session to the terminal it talks through so the sweep reaches it | `app/services/device_service.py` |
 
 ---
 

@@ -52,7 +52,7 @@ The **built** figures, measured from a freshly migrated database at head
 
 | Group | Tables | Columns | Foreign keys |
 |---|---:|---:|---:|
-| [Config](#config) | 6 | 83 | 2 |
+| [Config](#config) | 6 | 89 | 2 |
 | [Access](#access) | 9 | 82 | 14 |
 | [Catalogue](#catalogue) | 8 | 89 | 13 |
 | [Purchasing](#purchasing) | 9 | 155 | 35 |
@@ -63,7 +63,7 @@ The **built** figures, measured from a freshly migrated database at head
 | [Finance](#finance) | 6 | 87 | 15 |
 | [Notifications](#notifications) | 2 | 21 | 2 |
 | [Devices & audit](#devices-audit) | 7 | 85 | 15 |
-| **Total** | **70** | **964** | **179** |
+| **Total** | **70** | **970** | **179** |
 
 Per-group table index:
 
@@ -169,7 +169,7 @@ Single-row table for business identity, currency, timezone and invoice format.
 
 ### 3.2 `business_settings`
 
-20 columns · 0 foreign keys
+26 columns · 0 foreign keys
 
 | Column | Type | Null | Constraints | Values | Purpose |
 |---|---|---|---|---|---|
@@ -189,6 +189,12 @@ Single-row table for business identity, currency, timezone and invoice format.
 | `allow_negative_stock` | `BOOLEAN` | No | NOT NULL · DEFAULT false |  | Stays false. DEC-1 chose bounded allowance, which prevents overselling without ever permitting negative stock |
 | `receipt_footer` | `TEXT` | Yes | NULLABLE |  | Free-text footer line on receipts |
 | `receipt_terms` | `TEXT` | Yes | NULLABLE |  | Return / exchange terms printed on receipts |
+| `paper_size` | `VARCHAR(16)` | No | NOT NULL · DEFAULT 'thermal-80' · CHECK | `thermal-80` · `thermal-58` · `a4` · `letter` | The paper the receipt prints on. The CHECK means a bad value cannot be written by a migration, a console, or a hand-edited row |
+| `receipt_show_logo` | `BOOLEAN` | No | NOT NULL · DEFAULT false |  | Print the shop's logo on the receipt |
+| `receipt_show_tax_breakdown` | `BOOLEAN` | No | NOT NULL · DEFAULT true |  | Print the tax lines on the receipt |
+| `receipt_show_discount_lines` | `BOOLEAN` | No | NOT NULL · DEFAULT true |  | Print the discount lines on the receipt |
+| `receipt_show_signature` | `BOOLEAN` | No | NOT NULL · DEFAULT false |  | Print the pharmacist's signature on the receipt |
+| `receipt_auto_print` | `BOOLEAN` | No | NOT NULL · DEFAULT false |  | Print the receipt by itself when a sale is posted |
 | `low_stock_alert_enabled` | `BOOLEAN` | No | NOT NULL · DEFAULT true |  | Drives the low-stock worker |
 | `expiry_alert_days` | `INTEGER` | No | NOT NULL · DEFAULT 90 |  | Near-expiry window for notifications |
 | `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
@@ -197,6 +203,12 @@ Single-row table for business identity, currency, timezone and invoice format.
 **Indexes:** UQ (business_name).
 
 **Notes:** allow_negative_stock exists so the *decision* is recorded, but the database-level CHECK (quantity_on_hand >= 0) still fires. Flipping it to true requires an authorised policy and a migration, not a settings edit.
+
+**The receipt's paper and its contents live on this row**, not on a settings
+screen of their own. One row, read by everything — a second copy of the
+paper size somewhere else is a second copy that will disagree with the
+printer. The server sends these six fields with the receipt payload, so
+the client is never deciding what the paper looks like.
 
 ---
 
@@ -560,9 +572,9 @@ Opaque server-side sessions. The stored value is a **hash**, never the raw token
 | `rotated_from_id` | `UUID` | Yes | REFERENCES `staff_sessions`(`id`) · NULLABLE |  | Previous session, for rotation lineage |
 | `ip_address` | `INET` | Yes | NULLABLE |  | Client IP. Personal data |
 | `user_agent` | `TEXT` | Yes | NULLABLE |  | Client user agent. Personal data |
-| `device_id` | `UUID` | Yes | REFERENCES `devices`(`id`) · NULLABLE |  | The registered terminal, if any |
+| `device_id` | `UUID` | Yes | REFERENCES `devices`(`id`) · NULLABLE |  | The registered terminal this session is bound to, if any |
 | `revoked_at` | `TIMESTAMPTZ` | Yes | NULLABLE |  | Revocation time. NULL = live session |
-| `revoked_reason` | `VARCHAR(80)` | Yes | NULLABLE |  | logout, role_change, password_change, disabled, admin_revoked |
+| `revoked_reason` | `VARCHAR(80)` | Yes | NULLABLE |  | logout, role_change, password_change, disabled, admin_revoked, device_revoked |
 | `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
 
 **Constraints:** CHECK (expires_at > issued_at).
@@ -577,6 +589,14 @@ Opaque server-side sessions. The stored value is a **hash**, never the raw token
 - ← `staff_sessions`.`rotated_from_id` references this table
 
 **Notes:** The session id rotates on login and on privilege change. Inactivity timeout default 30 minutes (server-side, not a cookie lifetime). Logout deletes the row — clearing a cookie is not logout.
+
+`device_id` is written on the **first sync through a device** and is kept
+thereafter: a session bound to one terminal may not sync through another
+(`403 sync.device_mismatch`). The binding is what makes a device revocation
+meaningful — revoking a device revokes the live sessions bound to it, with
+`revoked_reason = device_revoked`. Without the binding, a stolen terminal's
+sessions were never the device's sessions, and the revocation swept nothing.
+See api-contracts §2.11.5.
 
 ---
 
@@ -2656,6 +2676,24 @@ Registered POS terminals.
 
 **Notes:** Only registered, approved devices may operate offline. Device identity is a hashed credential, never a browser fingerprint — fingerprints are spoofable and unstable. A revoked device is denied sync immediately, is audited, and is instructed to purge its local cache.
 
+**Revocation is not just a status change.** Revoking a device also revokes the
+live `staff_sessions` bound to it (`revoked_reason = device_revoked`) and
+clears `is_offline_enabled`. A revoked device that kept its sessions alive
+would still be a usable terminal, and revoking it is what happens when the
+terminal was lost or stolen — the person holding it has to be locked out, not
+merely refused at the sync door. The sessions are revoked rather than deleted,
+because the row is the evidence that somebody was signed in on that terminal
+when it was pulled.
+
+Three operations exist for the situations that actually arise: revoking one
+device, revoking many at once (`POST /api/v1/devices/revoke-bulk`), and
+rotating a device's credential (`POST /api/v1/devices/{id}/rotate-key`) when
+the **key** was exposed but the terminal itself is still legitimate. A lost
+terminal must be revoked, not re-keyed: whoever holds it can still present
+the old key, and rotating leaves its sessions alive.
+
+See api-contracts §2.11.
+
 ---
 
 The server's record of processed outbox operations.
@@ -2758,7 +2796,7 @@ Append-only audit trail. Written for every financial, stock, prescription and pe
 
 ### 13.5 `audit_logs`
 
-15 columns · 0 foreign keys
+17 columns · 0 foreign keys
 
 | Column | Type | Null | Constraints | Values | Purpose |
 |---|---|---|---|---|---|
@@ -2777,10 +2815,16 @@ Append-only audit trail. Written for every financial, stock, prescription and pe
 | `correlation_id` | `VARCHAR(64)` | Yes | NULLABLE · INDEXED |  | Ties related log lines together |
 | `occurred_at` | `TIMESTAMPTZ` | No | NOT NULL · INDEXED |  | When the action happened |
 | `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
+| `prev_hash` | `VARCHAR(64)` | Yes | NULLABLE |  | The hash chain: the previous row's `row_hash` |
+| `row_hash` | `VARCHAR(64)` | Yes | NULLABLE · INDEXED |  | The hash chain: this row's own SHA-256 |
 
-**Indexes:** IDX (actor_id, occurred_at DESC); IDX (entity_type, entity_id, occurred_at DESC); IDX (action, occurred_at DESC); IDX (occurred_at DESC).
+**Indexes:** IDX (actor_id, occurred_at DESC); IDX (entity_type, entity_id, occurred_at DESC); IDX (action, occurred_at DESC); IDX (occurred_at DESC); IDX (row_hash).
 
 **Notes:** Append-only at the application and database level (F-127). No UPDATE, no DELETE. A batch override writes a row with the actor, the batch chosen, the batch skipped and the reason (F-13).
+
+**The hash chain (Phase 8).** `prev_hash` and `row_hash` make the trail
+tamper-**evident**. See §14.5 for the full description. Both columns are
+written by the `bunotiq_audit_chain()` trigger, never by the application.
 
 `actor_id` and `device_id` are **soft references** — plain UUIDs with no
 foreign key. An `ON DELETE SET NULL` foreign key would implement a
@@ -2790,6 +2834,26 @@ permitted`) and which would rewrite evidence besides. An audit row must
 survive its actor exactly as it was written; the actor's role is captured
 alongside it for that reason. `stock_movements`.`reference_id` gets the
 same treatment, its referenced document living in another module.
+
+### 13.5.1 `audit_chain_state`
+
+4 columns · 0 foreign keys
+
+The head of the audit hash chain. **Exactly one row**, keyed on the
+constant `1`; a CHECK constraint refuses a second row.
+
+| Column | Type | Null | Constraints | Values | Purpose |
+|---|---|---|---|---|---|
+| `id` | `INTEGER` | No | PK | `1` | The single row's identity |
+| `last_hash` | `VARCHAR(64)` | Yes | NULLABLE |  | The `row_hash` of the most recent row in the chain |
+| `row_count` | `BIGINT` | No | NOT NULL · DEFAULT `0` |  | How many rows are in the chain |
+| `updated_at` | `TIMESTAMPTZ` | No | NOT NULL · DEFAULT `now()` |  | When the head last moved |
+
+**Notes:** Maintained by the `bunotiq_audit_chain()` trigger on
+`audit_logs`. The trigger takes a row lock on this table, which is what
+serialises two concurrent inserts into the same chain position. The table
+holds no pharmacy data, no PHI and no money — only the integrity state of
+the evidence.
 
 ---
 
@@ -2865,7 +2929,7 @@ Extension table. Prescription file metadata. The file bytes live **outside the p
 | # | Table | Group | Columns | FKs out | Referenced by |
 |---:|---|---|---:|---:|---:|
 | 1 | `pharmacy_profile` | Config | 18 | 0 | 0 |
-| 2 | `business_settings` | Config | 20 | 0 | 0 |
+| 2 | `business_settings` | Config | 26 | 0 | 0 |
 | 3 | `tax_rules` | Config | 14 | 2 | 2 |
 | 4 | `payment_methods` | Config | 11 | 0 | 5 |
 | 5 | `number_sequences` | Config | 11 | 0 | 0 |
@@ -2989,28 +3053,78 @@ a guarantee, so the two are never conflated.
 
 | Tier | Tables | Enforcement |
 |---|---|---|
-| **Append-only** | `audit_logs`, `security_events`, `sync_operations`, `customer_transactions`, `dispensings`, `dispensing_items` | `bunotiq_append_only()` trigger — a `BEFORE UPDATE OR DELETE` trigger that raises. Attached in `0002`, `0007` and `0008` |
-| **Immutable after posting** | `sales`, `sale_items`, `sale_payments`, `cash_movements`, `purchases`, `expenses`, `income_entries`, `financial_transactions` | Application rule. A correction is a reversal row, never an `UPDATE` |
+| **Append-only** | `audit_logs`, `security_events`, `sync_operations`, `customer_transactions`, `dispensings`, `dispensing_items`, `stock_movements`, `sale_payments` | `bunotiq_append_only()` trigger — a `BEFORE UPDATE OR DELETE` trigger that raises. Attached in `0002`, `0007`, `0008`, `0009` and `0011` |
+| **Money immutable, lifecycle mutable** | `sales` | `bunotiq_sales_money_immutable()` trigger (`0011`). The money columns are refused outright; only the documented lifecycle transitions — a void, a return, a payment — may change the row |
+| **Immutable after posting** | `sale_items`, `cash_movements`, `purchases`, `expenses`, `income_entries`, `financial_transactions` | Application rule. A correction is a reversal row, never an `UPDATE` |
 | **Mutable** | `medicines`, `customers`, `staff_members`, `roles`, settings | Ordinary `UPDATE`, audited |
+
+**`stock_movements` is no longer a gap.** It was specified as
+append-only — a movement is evidence — but `0003` built the table
+without the guard that `0002` gives the audit tables, so the rows were
+only protected by the application rule "never update a movement", which
+is a convention and not a guarantee. **Migration `0009` attached
+`trg_stock_movements_append_only`**, and the guarantee is now a
+database-level fact. The earlier version of this section described the
+gap; that paragraph is obsolete and the gap is closed.
+
+**`sales` and `sale_payments` moved under a trigger in Phase 8.** They
+were the last two tables on the money path that the database did not
+protect. A sale is not fully static — a void marks it `voided`, a return
+moves it to `returned`, and a payment recomputes what has been paid — so
+the plain append-only trigger would have broken correct behaviour. The
+`bunotiq_sales_money_immutable()` trigger therefore refuses **any**
+change to `subtotal`, `line_discount_total`, `invoice_discount_amount`,
+`tax_total`, `rounding_amount`, `grand_total` and `currency_code`, and
+refuses any UPDATE that does not actually move `status` or
+`payment_status`. The money on a posted invoice is now a guarantee
+rather than a convention, and the lifecycle the application depends on
+still works.
 
 **The Finance rows are immutable by a rule, not by a trigger.** An expense
 and an income entry keep their amount once posted; a mistake is a
 cancellation, which moves the row to `cancelled` and writes a **reversing**
 cash movement and a **reversing** ledger row. So the correction is visible
 in the ledger rather than the row simply vanishing — but the protection is
-the application rule, exactly as for `sales`, not the `bunotiq_append_only()`
-trigger the audit tables carry. `financial_transactions` is the **ledger**
-over the source records: a row is never edited, and a correction is another
-row.
+the application rule, exactly as for `sale_items`, not the
+`bunotiq_append_only()` trigger the audit tables carry.
+`financial_transactions` is the **ledger** over the source records: a row
+is never edited, and a correction is another row.
 
-**`stock_movements` is a known gap.** It is specified as append-only — a
-movement is evidence — but **no trigger is attached to it**. `0003` built
-the table without the guard that `0002` gives the audit tables. The rows
-are only protected by the application rule "never update a movement",
-which is a convention, not a guarantee. The trigger belongs in the next
-migration that touches `stock_movements`; until then the guarantee the
-dictionary used to imply here was overstated, and this paragraph is the
-honest statement of it.
+### 14.5 The audit hash chain
+
+`audit_logs` carries two columns beyond the ordinary audit fields:
+
+| Column | Type | What it holds |
+|---|---|---|
+| `prev_hash` | `VARCHAR(64)` | The `row_hash` of the row before it in the chain |
+| `row_hash` | `VARCHAR(64)` | The SHA-256 of this row's own contents together with `prev_hash` |
+
+The chain is maintained by the `bunotiq_audit_chain()` trigger on
+`audit_logs` — a `BEFORE INSERT` trigger that computes the hash and
+records the new head in `audit_chain_state`. The trigger takes a row lock
+on `audit_chain_state`, which is what serialises two concurrent inserts
+into the same chain position.
+
+**The hash is computed by the database, not by the application.** An
+application that computed its own hash could be asked to compute a
+different one; the trigger cannot be.
+
+**Why the chain exists when there is already an append-only trigger.**
+The trigger stops an `UPDATE` and a `DELETE`. It cannot stop a
+`TRUNCATE`, a `DROP TRIGGER` by a superuser, or a row written with a
+false story. The chain makes that tampering **detectable**: change or
+remove any row and every hash after it no longer matches.
+
+`audit_chain_state` is a single row, keyed on the constant `1`, holding
+the chain's current head and row count. It holds no pharmacy data, no
+PHI and no money — only the integrity state of the evidence.
+
+`GET /api/v1/audit-logs/verify` recomputes the chain and reports the
+first break; `POST /api/v1/audit-logs/verify/rebuild` recomputes it over
+the rows as they stand, and is itself audited. Both need
+`audit_logs.verify`, which is separate from `audit_logs.view`: a staff
+member who may read the trail does not thereby gain the ability to
+re-hash it.
 
 ---
 
@@ -3020,9 +3134,6 @@ honest statement of it.
    quotation, and stock adjustment/transfer/count tables listed in §1.1.
    Each one moves from "contracted" to "built" here and in
    `docs/database-planning.md`.
-2. **Attach the `stock_movements` append-only trigger.** §14.4 explains
-   the gap; the guard is one `CREATE TRIGGER` in the next migration that
-   touches the table.
-3. Keep `docs/database-planning.md` §3 as the source of truth. When a
+2. Keep `docs/database-planning.md` §3 as the source of truth. When a
    column changes there, re-run `python docs/_extract_erd.py` and
    `python docs/_build_dict.py`.

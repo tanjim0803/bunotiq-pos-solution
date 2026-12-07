@@ -1,11 +1,13 @@
 # BunotiQ Pharmacy POS — Decision Record
 
-**Version:** 1.1 · **Updated:** 6 December 2026
+**Version:** 1.2 · **Updated:** 7 December 2026
 
 Phase 0 of the roadmap (`docs/product-specifications.md` §13). This file records
 the resolutions of **DEC-1 … DEC-18**, the decisions that were open in spec §12,
-and **DEC-19 … DEC-24**, the decisions Phase 6 had to make while it built the
-Purchasing and Prescriptions groups.
+**DEC-19 … DEC-24**, the decisions Phase 6 had to make while it built the
+Purchasing and Prescriptions groups, and **DEC-25 … DEC-32**, the decisions
+Phases 7 and 8 had to make while they built the Cash Register, the audit
+trail, the backups and the security review.
 
 The spec is the reference for *what must be true*. This file records *why it is
 that way* — the reasoning behind each choice, so a later change can challenge a
@@ -59,6 +61,14 @@ to implement it — it is an open question with a named owner and a deadline.
 | DEC-22 | How a prescription is edited | **Decided** — `PATCH`, legal only before the first dispense | Phase 6 |
 | DEC-23 | How dispensing, sale and prescription stay in step | **Decided** — the dispensing calls the sale service; one transaction | Phase 6 |
 | DEC-24 | Where attachment bytes live | **Decided** — the filesystem, behind an authorising endpoint; the `/media` mount is removed | Phase 6 |
+| DEC-25 | Who computes the register's expected cash | **Decided** — the server, from the cash movements in the session | Phase 7 — **shipped** |
+| DEC-26 | How a posted expense or income entry is corrected | **Decided** — a reversal, never an edit | Phase 7 — **shipped** |
+| DEC-27 | Where a payment document lives | **Decided** — attached to its parent, never free-standing | Phase 7 — **shipped** |
+| DEC-28 | How a report keeps revenue and outstanding balance apart | **Decided** — separate figures, reported side by side | Phase 7 — **shipped** |
+| DEC-29 | How the audit trail proves it was not edited | **Decided** — a database-computed hash chain, verified separately | Phase 8 — **shipped** |
+| DEC-30 | How a backup is encrypted, kept, and proved | **Decided** — a separate key, bounded retention, and a restore drill | Phase 8 — **shipped** |
+| DEC-31 | What revoking a device actually does | **Decided** — it revokes the sessions bound to the device | Phase 8 — **shipped** |
+| DEC-32 | How the permission catalogue is guarded | **Decided** — read and change are separate rights, and the check is automated | Phase 8 — **shipped** |
 
 **Two decisions remain provisional.** DEC-2 and DEC-7's rate both require a fact
 only the pilot pharmacy can supply. Neither blocks Phase 1, Phase 2 or the
@@ -1106,6 +1116,267 @@ deliverable rather than a column.
 
 ---
 
+### DEC-29 — How the audit trail proves it was not edited
+
+**Decision.** The audit trail is protected by a **database-computed hash
+chain**, not by the append-only trigger alone. Every `audit_logs` row carries
+`prev_hash` and `row_hash`: a SHA-256 over a canonical payload of the row's
+own contents together with the previous row's hash. The hash is computed by a
+`BEFORE INSERT` trigger, `bunotiq_audit_chain()`, not by the application. The
+chain head lives in a single-row table, `audit_chain_state`. Verification is a
+separate, permission-gated operation: `GET /api/v1/audit-logs/verify` recomputes
+the chain and reports the first break, and
+`POST /api/v1/audit-logs/verify/rebuild` rewrites it over the rows as they
+stand, with a mandatory recorded reason.
+
+**Status.** Decided.
+
+**Rationale.** An append-only trigger stops an `UPDATE` and a `DELETE`. It
+does not stop a `TRUNCATE`, a superuser dropping the trigger, a row written
+with a false story, or an application bug that writes a row that should never
+have existed. A trigger is a guard; a hash chain is **evidence**. An edit or a
+removal anywhere in the middle breaks every hash after it, so the damage
+cannot be hidden behind a plausible-looking tail.
+
+The hash is computed by the **database** because the database is the only party
+that cannot be asked to compute a different one. An application that hashed its
+own rows could be coerced, misconfigured, or simply wrong, and the chain would
+still look intact. The trigger takes a `FOR UPDATE` lock on
+`audit_chain_state`, so two concurrent inserts cannot land in the same chain
+position.
+
+**Implementation notes.**
+- The canonical payload is defined **once**, in
+  `app/services/audit_integrity_service.py`, and must stay byte-for-byte
+  identical to the trigger's definition. Three renderings are pinned, each for
+  a reason: **JSONB** is read back from the database as text, because
+  PostgreSQL sorts a JSONB object's keys by length and then by bytes, which
+  Python's `sort_keys` does not reproduce; **UUIDs** use the hyphenated form,
+  which is what PostgreSQL's `::text` gives; **timestamps** are rendered in UTC
+  with six microsecond digits, because a bare `::text` would render in the
+  session's timezone and the same row would hash differently on a machine set
+  to Asia/Dhaka.
+- `tests/test_audit_integrity.py` recomputes a hash from a row the application
+  wrote and asserts it equals the hash the database stored. That test is what
+  keeps the trigger and the service from drifting.
+- A row whose free-text fields contain the `|` separator is reported as
+  **unverifiable**, not as a break. Two different rows must never be able to
+  hash to the same payload.
+- `audit_logs.verify` is a **separate permission** from `audit_logs.view`.
+  Reading the trail and rewriting it are different acts, and the rewrite is
+  itself recorded in the trail as `audit.chain_rebuilt`.
+- A posted sale is not fully static — voiding, returning and paying all update
+  the row. The `sales` guard therefore refuses money-column changes
+  absolutely while permitting only the documented lifecycle transitions;
+  `sale_payments` and `stock_movements` take the plain append-only guard.
+
+**Blocks.** Phase 8 (the audit-log integrity workstream). Shipped.
+
+**Revisit when.** The pharmacy needs to prove the chain to a third party — an
+auditor, a regulator, or a customer's lawyer — at which point a signed
+checkpoint of the chain head (a timestamped signature over `last_hash`) would
+make the proof portable rather than internal.
+
+---
+
+### DEC-30 — How a backup is encrypted, kept, and proved
+
+**Decision.** Every backup generation is **sealed** with a dedicated
+`BACKUP_ENCRYPTION_KEY`, which is **not** the session secret. A generation is
+one file carrying the database dump, the attachment bytes and a manifest, and
+it is written to a named volume on the shop computer. Retention is bounded by
+**both** a count and an age, and a generation is removed when either limit is
+passed. At least one generation is copied off the shop computer. The backup is
+proved by a **restore drill** that restores the newest generation into a
+**scratch** database and verifies the result — the row counts against the
+manifest, the schema version, the audit trail's hash chain, and the rows a
+login depends on — without ever touching the live database.
+
+**Status.** Decided.
+
+**Rationale.** A backup of a pharmacy's records holds patient data: names,
+prescriptions, clinical notes. An unencrypted dump on a shop computer's disk
+is one stolen laptop away from a data breach, so the encryption is not
+optional.
+
+The key is **separate** from `SECRET` for one reason. `SECRET` guards the
+session store, and the operator is meant to be able to rotate it. If the
+archives were sealed with it, a routine rotation would make every archived
+generation unreadable — the shop would discover, at the worst possible moment,
+that it could not read its own backups. A backup key that outlives its backups
+is a different key, and **its copy is held off the shop computer**: without
+that copy, the backups cannot be restored anywhere, and a backup nobody can
+decrypt is the same as no backup at all.
+
+The drill is the part that matters. `pg_restore` exiting zero proves that
+*something* was restored; it does not prove the something is right. A restore
+that dropped a thousand sales, or lost the audit trail, would exit zero and
+look like a success — and the audit trail is the evidence that the pharmacy's
+money was handled correctly. So the drill compares the restored database with
+the manifest it was sealed with, and it checks the hash chain.
+
+**Implementation notes.**
+- The dump is held in **memory** and sealed before anything is written, so
+  there is never a window in which an unencrypted dump sits on the disk. The
+  generation is written to a temporary name and renamed into place, so an
+  interrupted write never leaves a truncated file that looks valid.
+- The generation carries its own **manifest**: the schema version, the SHA-256
+  of the dump, the attachment count and digest, and the row counts of the
+  tables whose loss would change what the pharmacy knows or owes. The
+  manifest is what makes a restore *checkable* rather than merely attempted.
+- A missing encryption key is a **refusal**, not a fallback to a well-known
+  key. An archive sealed with a published key is not encrypted at all.
+- The drill writes to `BACKUP_DRILL_DATABASE` and drops it afterwards. It
+  never touches the live database, and the tests assert that the live
+  database's rows are unchanged after a drill.
+- The scheduler is **cron on the host**, not a thread in the API process
+  (DEC-3). Containers do not have their own cron, and the API request path
+  carries no scheduler.
+- The off-machine copy is a **copy**, not a move. The local generation stays,
+  because the local one is what the next drill reads.
+
+**Blocks.** Phase 8 (the backup and restore workstream). Shipped.
+
+**Revisit when.** The pharmacy moves to a hosted database, at which point
+the managed provider's own backup and point-in-time recovery becomes the
+primary mechanism and this drill becomes the secondary one — or the drill's
+manifest is replaced by a verification against the provider's own tooling.
+
+---
+
+### DEC-31 — What revoking a device actually does
+
+**Decision.** Revoking a device is **not** a status change. It revokes the
+device, turns its offline permission off, **and revokes every live staff
+session bound to it**, with `revoked_reason = device_revoked`. The sessions
+are revoked rather than deleted, so the row remains the evidence that somebody
+was signed in on that terminal when it was pulled. Three operations exist:
+revoke one device, revoke many at once, and rotate a device's credential.
+
+The session-to-device **binding** is written by the sync endpoints: the first
+sync through a terminal makes that session a session *of that terminal*, and it
+stays bound. A session that tries to sync through a second device is refused.
+
+**Status.** Decided.
+
+**Rationale.** The obvious implementation — set `status = 'revoked'` and let
+the sync door refuse the device — does not do what the word "revoke" means.
+The terminal was lost, or stolen, or misplaced. The person holding it can
+still open the POS and ring up a sale. Refusing its sync calls stops it
+trading *offline*, and does nothing at all to a terminal that has a working
+connection. A revoked device that keeps its sessions alive is a revoked device
+that can still be used, which is the opposite of what the owner was told had
+happened.
+
+The binding is the other half of the same problem. Before it, a session was
+never *a device's* session: the device id on `staff_sessions` was only ever
+set for a session that had been told which terminal it was on, and the login
+endpoint has no device to say. So a revocation swept the device's sessions and
+found none — the stolen terminal's session was somebody's session, just not
+the device's. Binding the session on first sync closes that gap, and it is
+what makes the sweep reach the terminal that was actually stolen.
+
+The binding is deliberately **not** re-bindable. A session that could wander
+to another terminal would let one stolen terminal's revocation be dodged by
+moving the session somewhere else, which defeats the whole operation.
+
+**Rotating the key is a different operation, not a softer revocation.** It is
+for the case where the **key** was exposed — a screenshot, a support call, a
+log — but the terminal itself is still legitimate. The device keeps its
+identity, its approval and its offline permission; only the credential changes.
+It is the **wrong** operation for a lost terminal: whoever holds the terminal
+can still present the old key, rotating only invalidates the key the *server*
+knows, the terminal would have to be re-keyed in person, and the sessions stay
+alive. So a revoked device cannot be re-keyed — it has to be registered again,
+and the revocation stays on the record.
+
+**Implementation notes.**
+- A bulk revocation requires a **reason** (8–500 characters), unlike the
+  single-device request. A bulk revocation kills several terminals at the same
+  moment, and the reason is the only record of why.
+- A bulk revocation refuses the **whole** operation on an unknown device id,
+  naming the ids it did not find. Revoking half a list and failing on the rest
+  is worse than refusing: the caller would not know what actually happened.
+- A device that was already revoked is not counted as *newly* revoked, but its
+  sessions are still swept — a device revoked in a hurry, before the bulk
+  operation existed, may still have live sessions on it.
+- Turning offline operation **off** is always allowed, on any device. Stopping
+  a terminal trading offline is never the wrong direction; only turning it
+  **on** requires an approved device.
+- The binding is **flushed** by the dependency and **committed by the route**,
+  because the codebase's rule is that the router owns the transaction
+  boundary. `GET /sync/status` is the one read-only route that has to persist
+  the binding, so it commits it itself. Committing inside the dependency would
+  have persisted the binding even when the request it was made for failed.
+
+**Blocks.** Phase 8 (the device revocation workstream). Shipped.
+
+**Revisit when.** The pharmacy runs terminals in a pool — a shared tablet
+handed between staff members through the day — at which point the binding
+becomes too strict and the model will need a "this session may use any device
+in the counter group" variant.
+
+---
+
+### DEC-32 — How the permission catalogue is guarded
+
+**Decision.** Reading the catalogue and changing it are **separate rights**.
+`settings.view_roles` is the right to see which roles exist and what each of
+them may do; `settings.manage_roles` is the right to create a role or change
+what it may do. `devices.view` is the right to read the list of registered
+terminals; `devices.approve` and `devices.revoke` are the rights to change
+one. The catalogue is now **69 permissions in 15 groups**.
+
+And the rule that every protected route declares a permission is
+**automated**: `backend/scripts/security_check.py` walks the application's own
+route table — the one the server serves — and asks four questions of every
+route. It runs in CI as the `security` job.
+
+**Status.** Decided.
+
+**Rationale.** Two problems, one cause.
+
+The first is that the routes and the catalogue had drifted. The contract said
+`POST /api/v1/devices` required `devices.approve`; the router said
+"authenticated". The contract said nothing about the role catalogue at all, so
+the router said "authenticated" there too — and a **cashier** could read the
+map of who may do what in the pharmacy. Splitting read from change fixes both
+without giving anyone more power than they had before: a Manager can now read
+the catalogue and still cannot change a role.
+
+The second problem is the more interesting one. "Every route has a permission
+check" is a rule that is easy to state and easy to break, because a route
+that **forgets** its dependency looks exactly like one that has it. Nothing
+fails; the route is simply open. A review catches the instances that exist at
+the moment it runs and says nothing about the next one.
+
+So the rule had to become a check. The script reads the route table the
+application itself builds, which means it cannot drift from what the server
+actually serves — there is no second list to keep in step. Each rule was
+verified by **injecting the fault it looks for** and confirming the check
+reported it, then removing the fault: a check that finds nothing is only
+evidence if it *can* find something.
+
+**The two allowlists are short and every entry carries a reason.** Eight
+routes are open to the world (the probes, the login, the bootstrap, the
+password reset, the root pointer). Nine act on the caller's own account. One
+— the reports route — resolves its permission from the report's kind at
+request time, which a static check cannot see. A route that is not on one of
+the three lists has to be protected.
+
+**What the check cannot do.** It reads the code; it does not run the system.
+A route can pass every check and still be wrong — a permission checked against
+the wrong thing, a missing object-level check, a transaction that does not
+cover what it should. Those are found by the test suite and by reading.
+
+**Blocks.** Phase 8 (the security review workstream). Shipped.
+
+**Revisit when.** The route table changes shape — a dynamic router that
+builds its paths at startup, for instance — at which point the walk needs to
+know how to follow it.
+
+---
+
 ## What this file does not decide
 
 Some open items remain in `docs/database-planning.md` §7. They are **not**
@@ -1130,3 +1401,6 @@ that takes the approval permission.
 | 5 December 2026 | Initial record. DEC-1..DEC-18 resolved. DEC-2 and DEC-7's rate recorded as provisional pending pilot-pharmacy confirmation. |
 | 6 December 2026 | DEC-19..DEC-24 added, settled while Phase 6 built the Purchasing and Prescriptions groups. The two open items that named Phase 6 — attachment storage and the approval workflow depth — are now decided (DEC-24, DEC-19 and DEC-21) and removed from the open list. |
 | 6 December 2026 | DEC-25..DEC-28 added, settled while Phase 7 built the Finance and Reports groups: who computes the register's expected cash (DEC-25), how a posted expense or income entry is corrected (DEC-26), where a payment document lives (DEC-27), and how a report keeps revenue and outstanding balance apart (DEC-28). |
+| 7 December 2026 | DEC-29 added, settled while Phase 8 hardened the audit trail: the audit log carries a database-computed hash chain, and verifying or rebuilding it is a separate, permission-gated act from reading it. |
+| 7 December 2026 | DEC-30 added, settled while Phase 8 hardened the backups: the generations are sealed with a key that is not the session secret, retention is bounded by both a count and an age, and a restore drill proves the backup by restoring it into a scratch database and checking the result. |
+| 7 December 2026 | DEC-31 added, settled while Phase 8 hardened device revocation: revoking a device revokes the sessions bound to it, the sync endpoints bind a session to the device it talks through, and rotating a credential is a separate operation from revoking a terminal. |

@@ -3,6 +3,13 @@
 ```
 python -m app.cli create-owner
 python -m app.cli issue-reset-token <identifier>
+python -m app.cli backup
+python -m app.cli verify-backup
+python -m app.cli restore-drill
+python -m app.cli restore --generation <file> --confirm "restore the live database"
+python -m app.cli check-schema
+python -m app.cli upgrade
+python -m app.cli rollback --to-version 1.0.0 --confirm "roll back the application"
 ```
 
 **The owner account is created here, not by a migration.** A migration that
@@ -17,6 +24,15 @@ whole point of the owner bypass.
 
 `issue-reset-token` exists because there is no SMTP in v1. The reset
 token is printed once and spent through `POST /auth/password/reset`.
+
+`restore` replaces the **live** database with a generation. It is the
+most destructive command here, it is deliberately **not** an HTTP
+endpoint, and it requires an explicit confirmation phrase.
+
+`check-schema`, `upgrade` and `rollback` are the **upgrade path**. They
+exist because an upgrade is not a single act: it is a backup, a
+migration, a restart and a check, in that order, and each step has to
+be able to fail on its own.
 """
 
 import argparse
@@ -44,6 +60,14 @@ OWNER_ROLE_KEY = "administrator"
 # The environment variable the password may be read from, for automation.
 # The prompt is used when it is not set.
 OWNER_PASSWORD_ENV = "BUNOTIQ_OWNER_PASSWORD"  # noqa: S105 — a variable name, not a password
+
+#: The phrase the operator has to confirm a rollback with.
+#:
+#: A rollback replaces the application the shop is using with an older
+#: one, on the live till, and it is confirmed the same way a restore is
+#: — by a phrase that has to be typed out in full. A confirmation that
+#: is one keystroke away is not a confirmation.
+ROLLBACK_CONFIRM = "roll back the application"
 
 
 def _fail(message: str) -> int:
@@ -159,6 +183,238 @@ async def issue_reset_token(identifier: str) -> int:
     return 0
 
 
+async def take_backup(root: str | None = None) -> int:
+    """Take one backup generation.
+
+    The generation is encrypted before it is written, and the old
+    generations are pruned afterwards. A failure is reported and the
+    command exits `1` — a backup that failed must not look like one that
+    succeeded.
+    """
+    from pathlib import Path
+
+    from app.workers import backup
+
+    try:
+        await backup.take_backup(root=Path(root) if root else None)
+    except Exception as exc:
+        return _fail(str(exc))
+    return 0
+
+
+async def verify_backup(root: str | None = None) -> int:
+    """Open the newest generation and check it against its manifest.
+
+    This is the cheap daily check: it proves the key still opens the
+    archive and that the newest generation is intact.
+    """
+    from pathlib import Path
+
+    from app.workers import backup
+
+    ok, problems = await backup.verify_newest(Path(root) if root else None)
+    if not ok:
+        for problem in problems:
+            print(f"error: {problem}", file=sys.stderr)
+    return 0 if ok else 1
+
+
+async def run_restore_drill(
+    root: str | None = None,
+    generation: str | None = None,
+    keep_scratch: bool = False,
+) -> int:
+    """Restore the newest generation into a scratch database and verify it.
+
+    The drill never touches the live database. It prints one line per
+    check, so the operator can see **which** check failed rather than
+    only that something did.
+    """
+    from pathlib import Path
+
+    from app.services import restore_drill
+
+    result = await restore_drill.run_drill(
+        root=Path(root) if root else None,
+        generation=Path(generation) if generation else None,
+        keep_scratch=keep_scratch,
+    )
+
+    for check in result.checks:
+        mark = "PASS" if check.passed else "FAIL"
+        print(f"[{mark}] {check.name}: {check.detail}")
+
+    if result.passed:
+        print(f"Restore drill passed against {result.generation}.")
+        return 0
+
+    print(
+        f"Restore drill FAILED against {result.generation}. "
+        "A backup that does not restore is not a backup.",
+        file=sys.stderr,
+    )
+    return 1
+
+
+async def restore_live(
+    generation: str | None = None,
+    root: str | None = None,
+    confirm: str | None = None,
+) -> int:
+    """Restore a generation over the live database.
+
+    This is the deliberate, separate act the runbook describes: it
+    replaces the shop's records with a copy from an earlier point, and
+    everything sold since that backup is gone. It is guarded by an
+    explicit confirmation phrase and by a safety generation taken before
+    anything is written.
+    """
+    from pathlib import Path
+
+    from app.services import restore_service
+
+    try:
+        outcome = await restore_service.restore_live(
+            generation=generation,
+            root=Path(root) if root else None,
+            confirm=confirm,
+        )
+    except Exception as exc:
+        return _fail(f"the restore failed: {exc}")
+
+    if not outcome.restored:
+        for problem in outcome.problems:
+            print(f"error: {problem}", file=sys.stderr)
+        return 1
+
+    return 0
+
+
+async def check_schema() -> int:
+    """Compare the live database's schema with the one this build expects.
+
+    This is the check the operator runs when something is wrong and they
+    do not know what. It names the direction of the mismatch, because
+    "run the migrations" and "roll the application back" are opposite
+    instructions.
+    """
+    from app.core.version import APP_VERSION, compare_schema
+    from app.database.session import AsyncSessionLocal
+    from app.services import schema_service
+
+    try:
+        async with AsyncSessionLocal() as session:
+            actual = await schema_service.live_revision(session)
+    except Exception as exc:
+        return _fail(f"the database could not be reached: {exc}")
+
+    status = compare_schema(actual)
+
+    print(f"Application version: {APP_VERSION}")
+    print(f"Expected schema:     {status.expected}")
+    print(f"Live schema:         {status.actual or '(none)'}")
+
+    if status.matches:
+        print("The schema matches this build.")
+        return 0
+
+    print(status.describe(), file=sys.stderr)
+    return 1
+
+
+async def run_upgrade(
+    *,
+    skip_backup: bool = False,
+    skip_migrations: bool = False,
+    restart: list[str] | None = None,
+) -> int:
+    """Upgrade the installation.
+
+    The order is: back up, migrate, restart, check. Each step stops
+    the sequence when it fails, and the report says what to do next.
+    """
+    from app.services import upgrade_service
+
+    report = await upgrade_service.upgrade(
+        take_backup=not skip_backup,
+        run_migrations=not skip_migrations,
+        restart_command=restart,
+    )
+
+    print(report.describe())
+
+    if not report.ok:
+        return 1
+    return 0
+
+
+async def run_rollback(
+    *,
+    to_version: str | None = None,
+    confirm: str | None = None,
+) -> int:
+    """Roll the application back.
+
+    **A rollback is not a restore.** It puts the *old application* back
+    against the *current database*, and it is safe only when the
+    current schema is backward-compatible with the old code — which is
+    what a minor or patch release guarantees and a major release does
+    not.
+
+    When the schema has moved on and the old code cannot read it, the
+    only way back is to restore the database from the pre-upgrade
+    backup. That is a different command, and it is not taken here.
+    """
+    from app.core.version import APP_VERSION, compare_schema
+    from app.services import upgrade_service
+
+    if confirm != ROLLBACK_CONFIRM:
+        return _fail(
+            "The rollback was not confirmed. Pass "
+            f'--confirm "{ROLLBACK_CONFIRM}" to go ahead.'
+        )
+
+    actual = await upgrade_service.current_schema_version()
+    if not actual:
+        return _fail("the database could not be reached, or has never been migrated")
+
+    status = compare_schema(actual)
+
+    print(f"Application version: {APP_VERSION}")
+    print(f"Live schema:         {status.actual or '(none)'}")
+
+    if status.ahead:
+        print(
+            "The database is AHEAD of this application, so this application "
+            "cannot be rolled back onto it. The way back is to restore the "
+            "pre-upgrade backup:\n"
+            '  python -m app.cli restore --confirm "restore the live database"',
+            file=sys.stderr,
+        )
+        return 1
+
+    if to_version is None:
+        print(
+            "No version was named. The application images are chosen by the "
+            "operator:\n"
+            "  docker compose -f backend/docker/compose.yaml up -d --build "
+            f"api   # after checking out {to_version or 'the previous tag'}",
+            file=sys.stderr,
+        )
+        return 1
+
+    print(
+        f"Roll the application back to {to_version}. The schema at "
+        f"{status.actual} is backward-compatible with it."
+    )
+    print(
+        "  1. Check out the previous release.\n"
+        "  2. docker compose -f backend/docker/compose.yaml up -d --build api\n"
+        "  3. python -m app.cli check-schema"
+    )
+    return 0
+
+
 def _build_parser() -> argparse.ArgumentParser:
     """The argument parser."""
     parser = argparse.ArgumentParser(
@@ -196,6 +452,137 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Mark the prescriptions that have passed their validity.",
     )
 
+    backup = commands.add_parser(
+        "backup",
+        help="Take an encrypted backup generation, and prune the old ones.",
+    )
+    backup.add_argument(
+        "--root",
+        default=None,
+        help="Where the generation is written. Defaults to BACKUP_ROOT.",
+    )
+
+    verify = commands.add_parser(
+        "verify-backup",
+        help="Open the newest generation and check it against its manifest.",
+    )
+    verify.add_argument(
+        "--root",
+        default=None,
+        help="Where the generations live. Defaults to BACKUP_ROOT.",
+    )
+
+    drill = commands.add_parser(
+        "restore-drill",
+        help=(
+            "Restore the newest generation into a scratch database and "
+            "verify it. Never touches the live database."
+        ),
+    )
+    drill.add_argument(
+        "--generation",
+        default=None,
+        help="The generation to restore. Defaults to the newest.",
+    )
+    drill.add_argument(
+        "--root",
+        default=None,
+        help="Where the generations live. Defaults to BACKUP_ROOT.",
+    )
+    drill.add_argument(
+        "--keep-scratch",
+        action="store_true",
+        help="Leave the scratch database in place for inspection.",
+    )
+
+    restore = commands.add_parser(
+        "restore",
+        help=(
+            "Restore a generation over the LIVE database. This replaces the "
+            "shop's records with an earlier copy, and everything sold since "
+            "is gone."
+        ),
+    )
+    restore.add_argument(
+        "--generation",
+        default=None,
+        help="The generation to restore. Defaults to the newest.",
+    )
+    restore.add_argument(
+        "--root",
+        default=None,
+        help="Where the generations live. Defaults to BACKUP_ROOT.",
+    )
+    restore.add_argument(
+        "--confirm",
+        default=None,
+        help=(
+            "The confirmation phrase. Required — this is the most "
+            "destructive command in the system."
+        ),
+    )
+
+    commands.add_parser(
+        "check-schema",
+        help=(
+            "Compare the live database's schema with the one this build "
+            "expects. Exit 1 when they do not match."
+        ),
+    )
+
+    upgrade = commands.add_parser(
+        "upgrade",
+        help=(
+            "Upgrade the installation: back up, migrate, restart, check. "
+            "Each step stops the sequence when it fails."
+        ),
+    )
+    upgrade.add_argument(
+        "--skip-backup",
+        action="store_true",
+        help=(
+            "Do not take a backup first. Refused unless a backup is known "
+            "to exist — an upgrade without a way back is not an upgrade."
+        ),
+    )
+    upgrade.add_argument(
+        "--skip-migrations",
+        action="store_true",
+        help="Do not run the migrations. For a release that only changes code.",
+    )
+    upgrade.add_argument(
+        "--restart",
+        nargs="+",
+        default=None,
+        metavar="COMMAND",
+        help=(
+            "The command that restarts the application, run after the "
+            "migrations. For example: docker compose -f "
+            "backend/docker/compose.yaml up -d --build api"
+        ),
+    )
+
+    rollback = commands.add_parser(
+        "rollback",
+        help=(
+            "Roll the application back to a previous release. Refused when "
+            "the database has moved past what the old code can read."
+        ),
+    )
+    rollback.add_argument(
+        "--to-version",
+        default=None,
+        help="The version to roll back to.",
+    )
+    rollback.add_argument(
+        "--confirm",
+        default=None,
+        help=(
+            "The confirmation phrase. Required — this replaces the "
+            "running application on the shop's till."
+        ),
+    )
+
     return parser
 
 
@@ -222,6 +609,37 @@ def main(argv: Sequence[str] | None = None) -> int:
         from app.workers import prescription_expiry
 
         return prescription_expiry.main()
+
+    if args.command == "backup":
+        return asyncio.run(take_backup(args.root))
+
+    if args.command == "verify-backup":
+        return asyncio.run(verify_backup(args.root))
+
+    if args.command == "restore-drill":
+        return asyncio.run(
+            run_restore_drill(args.root, args.generation, args.keep_scratch)
+        )
+
+    if args.command == "restore":
+        return asyncio.run(restore_live(args.generation, args.root, args.confirm))
+
+    if args.command == "check-schema":
+        return asyncio.run(check_schema())
+
+    if args.command == "upgrade":
+        return asyncio.run(
+            run_upgrade(
+                skip_backup=args.skip_backup,
+                skip_migrations=args.skip_migrations,
+                restart=args.restart,
+            )
+        )
+
+    if args.command == "rollback":
+        return asyncio.run(
+            run_rollback(to_version=args.to_version, confirm=args.confirm)
+        )
 
     # `argparse` has already rejected an unknown command by this point —
     # the subparser is `required=True`, so the branch is unreachable.

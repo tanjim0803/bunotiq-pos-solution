@@ -2,6 +2,11 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* The four print layouts — thermal 80 mm, thermal 58 mm, A4 and
+   Letter. Kept in their own file because the print rules are a
+   different kind of CSS: they are about paper, not about the screen. */
+@import "./print.css";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

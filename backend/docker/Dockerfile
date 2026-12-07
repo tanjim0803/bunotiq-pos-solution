@@ -49,13 +49,28 @@ COPY requirements.txt .
 RUN pip install --no-index --find-links=/wheels -r requirements.txt \
     && rm -rf /wheels
 
+# The PostgreSQL client tools, for the backup and restore drill.
+#
+# `pg_dump` and `pg_restore` are what take a generation and what read one
+# back. Without them the container cannot back the shop's records up, and
+# a backup that cannot be taken is not a backup. They are installed as a
+# system package, not a Python wheel, because they are the client for
+# the database the container is already talking to.
+RUN apt-get update \
+    && apt-get install --no-install-recommends --yes postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY app/ ./app/
 COPY alembic/ ./alembic/
 COPY alembic.ini ./
 
-# `app/main.py` mounts StaticFiles(directory="media"), so the directory must
-# exist and be writable by the runtime user.
-RUN mkdir -p /app/media/images \
+# The attachment directory, and the backup directory, must exist and be
+# writable by the runtime user.
+#
+# The comment about `app/main.py` mounting StaticFiles is stale — the
+# static mount was removed by DEC-9, and the bytes are served only
+# through the authorising endpoint. The directory is still needed.
+RUN mkdir -p /app/media/attachments /app/backups \
     && chown -R app:app /app
 
 USER app

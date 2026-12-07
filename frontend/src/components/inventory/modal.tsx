@@ -40,8 +40,13 @@ type ModalProps = {
    * Return **`false`** to keep the dialog open. A save that failed
    * must leave its error visible — closing on failure would show the
    * user nothing at all.
+   *
+   * The action may be asynchronous. When it returns a promise, the
+   * dialog waits for it and keeps itself open if the promise resolves
+   * to `false` — so a save that is still in flight does not close the
+   * dialog out from under the user.
    */
-  onSubmit?: () => void | boolean;
+  onSubmit?: () => void | boolean | Promise<void | boolean>;
   submitLabel?: string;
   /** Optional icon rendered inside the primary action. */
   submitIcon?: ReactNode;
@@ -201,10 +206,22 @@ export function Modal({
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              const result = onSubmit?.();
-              // `false` means the action failed and the dialog must
-              // stay open so its error is visible.
-              if (result !== false) onClose();
+
+              // The action may be asynchronous. The dialog is closed
+              // **after** the promise settles, and only when it did not
+              // resolve to `false` — so a slow save does not close the
+              // dialog out from under the user, and a failed save leaves
+              // its error visible.
+              const outcome = onSubmit?.();
+
+              if (outcome instanceof Promise) {
+                void outcome.then((result) => {
+                  if (result !== false) onClose();
+                });
+                return;
+              }
+
+              if (outcome !== false) onClose();
             }}
             className="px-5 pt-4 pb-5 sm:px-6"
           >

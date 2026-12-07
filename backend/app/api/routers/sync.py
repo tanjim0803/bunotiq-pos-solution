@@ -15,6 +15,12 @@ device is refused at the door: `device.not_approved`, `device.revoked` or
 `device.offline_not_enabled`. A revoked device is told to purge its local
 cache, because its local cache holds data the server no longer trusts it
 with.
+
+Syncing also **binds the session to the device**. The first sync through
+a terminal makes that session a session *of that terminal*, and it stays
+bound. That is what lets a revocation kill the sessions on a stolen
+terminal: without the binding, the stolen terminal's sessions were never
+the device's sessions, and sweeping the device would have swept nothing.
 """
 
 import uuid
@@ -28,6 +34,8 @@ from app.dependencies.auth import (
     CurrentDevice,
     CurrentUser,
     RequirePermission,
+    bind_session_to_device,
+    require_csrf,
 )
 from app.schemas.common import DataResponse
 from app.schemas.sync import (
@@ -72,7 +80,11 @@ def _require_idempotency_key(value: str | None) -> str:
     "/push",
     response_model=DataResponse[SyncPushResponse],
     status_code=status.HTTP_202_ACCEPTED,
-    dependencies=[Depends(_push)],
+    dependencies=[
+        Depends(_push),
+        Depends(bind_session_to_device),
+        Depends(require_csrf),
+    ],
     summary="Push pending offline operations",
 )
 async def push_operations(
@@ -81,6 +93,7 @@ async def push_operations(
     user: CurrentUser,
     device: CurrentDevice,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    _: Annotated[None, Depends(require_csrf)] = None,
 ) -> dict[str, Any]:
     """Apply a batch of pending operations.
 
@@ -90,6 +103,13 @@ async def push_operations(
 
     The answer is `202`: the operations have been received and each one
     carries its own outcome.
+
+    The push is a **write** on a cookie-authenticated route, so it needs
+    the double-submit CSRF token like every other write. The device
+    credential raises the bar further, but it is not a substitute: the
+    device key is a bearer credential that travels with every request
+    from that terminal, and the CSRF token is what proves the *browser*
+    meant to make the call.
     """
     _require_idempotency_key(idempotency_key)
 
@@ -107,7 +127,7 @@ async def push_operations(
 @router.get(
     "/pull",
     response_model=DataResponse[SyncPullResponse],
-    dependencies=[Depends(_pull)],
+    dependencies=[Depends(_pull), Depends(bind_session_to_device)],
     summary="Pull the changes since a cursor",
 )
 async def pull_changes(
@@ -136,6 +156,7 @@ async def pull_changes(
 @router.get(
     "/status",
     response_model=DataResponse[SyncStatusResponse],
+    dependencies=[Depends(_pull), Depends(bind_session_to_device)],
     summary="The device's sync state",
 )
 async def sync_status(
@@ -147,8 +168,21 @@ async def sync_status(
 
     The counts are the **server's** view of what it has received. The
     client's own outbox is its own truth.
+
+    The status is the calling device's **own** state — its cursors, its
+    received counts, its last sync — so it needs the same right as a
+    pull: a staff member who may not sync has no business asking what
+    the sync is doing.
     """
     result = await sync_service.get_status(session, device=device)
+
+    # The session-to-device binding is flushed by the dependency, and
+    # this route does no work of its own — so nothing else would commit
+    # it. Without this the binding would be discarded when the session
+    # closed, and the binding is what makes a revocation reach the
+    # sessions on a stolen terminal.
+    await session.commit()
+
     return {"data": result.model_dump(mode="json")}
 
 

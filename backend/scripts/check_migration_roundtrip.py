@@ -7,6 +7,7 @@ is reversible, which the CI migrations job also asserts.
 
 import asyncio
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -18,6 +19,41 @@ from sqlalchemy.ext.asyncio import create_async_engine
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 SCRATCH_DB = os.getenv("SCRATCH_DB_NAME", "bunotiq_migration_scratch")
+
+#: What a scratch database's name is allowed to be.
+#:
+#: PostgreSQL cannot bind an identifier as a parameter, so the name has
+#: to be validated rather than parameterised. The name reaches
+#: `DROP DATABASE` and `CREATE DATABASE` as an identifier, so a name
+#: carrying a quote would break out of it — and the name comes from the
+#: environment, which is not a trusted place to take an identifier from.
+_SCRATCH_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
+
+
+def _validate_scratch_name(name: str) -> str:
+    """Check that a scratch database's name is safe to act on.
+
+    The name is also refused if it is the live database's own name: the
+    script drops the scratch database before creating it, so a
+    mistyped `SCRATCH_DB_NAME` would otherwise drop the pharmacy's
+    records.
+    """
+    if not _SCRATCH_NAME.match(name):
+        raise ValueError(
+            f"Refusing to use that scratch database name {name!r}: it is not a "
+            "plain identifier."
+        )
+
+    from app.config import db_settings
+
+    live = db_settings.DATABASE_NAME
+    if live and name == live:
+        raise ValueError(
+            "Refusing to use the live database as the scratch database. "
+            "Set SCRATCH_DB_NAME to a different name."
+        )
+
+    return name
 
 
 def _password() -> str:
@@ -38,6 +74,7 @@ def _url(database: str) -> str:
 
 async def _drop_and_create() -> None:
     """Drop the scratch database if it exists and create it empty."""
+    _validate_scratch_name(SCRATCH_DB)
     admin = create_async_engine(_url("postgres"), isolation_level="AUTOCOMMIT")
     try:
         async with admin.connect() as connection:
@@ -56,6 +93,7 @@ async def _drop_and_create() -> None:
 
 async def _drop() -> None:
     """Drop the scratch database."""
+    _validate_scratch_name(SCRATCH_DB)
     admin = create_async_engine(_url("postgres"), isolation_level="AUTOCOMMIT")
     try:
         async with admin.connect() as connection:

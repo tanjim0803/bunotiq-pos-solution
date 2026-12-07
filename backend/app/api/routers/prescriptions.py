@@ -24,6 +24,7 @@ Every mutation requires the CSRF token, and every mutation is audited.
 
 import uuid
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import (
     APIRouter,
@@ -67,6 +68,26 @@ _create = RequirePermission("prescriptions.create")
 _dispense = RequirePermission("prescriptions.dispense")
 _attach = RequirePermission("prescriptions.attach")
 _print = RequirePermission("prescriptions.print")
+
+
+def _content_disposition(file_name: str) -> str:
+    """The `Content-Disposition` header for an attachment.
+
+    The name is **quoted**, and a name that carries a quote or a control
+    character would break the header apart, so those characters are
+    removed. The RFC 5987 `filename*` form carries the name as it was
+    actually given, which matters here: a prescription image is often
+    named in Bangla, and an ASCII-only header would lose it.
+    """
+    safe = "".join(
+        character
+        for character in file_name
+        if character.isprintable() and character not in '"\\'
+    ).strip()
+    quoted = safe.replace("\\", "_").replace('"', "_") or "attachment"
+
+    encoded = quote(safe or "attachment", safe="")
+    return f"inline; filename=\"{quoted}\"; filename*=UTF-8''{encoded}"
 
 
 def _require_idempotency_key(value: str | None) -> str:
@@ -486,7 +507,7 @@ async def read_attachment(
         content=data,
         media_type=row.content_type,
         headers={
-            "Content-Disposition": f'inline; filename="{row.file_name}"',
+            "Content-Disposition": _content_disposition(row.file_name),
             "Cache-Control": "no-store, private",
             "X-Content-Type-Options": "nosniff",
         },

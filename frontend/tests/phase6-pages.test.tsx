@@ -25,6 +25,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MessageProvider } from "@/components/offline/message-provider";
+import { BusinessSettingsProvider } from "@/components/settings/business-settings-provider";
 import GoodsReceivedPage from "@/app/(dashboard)/purchases/goods-received/page";
 import SaleReturnsPage from "@/app/(dashboard)/sales/returns/page";
 import PurchaseReturnsPage from "@/app/(dashboard)/purchases/returns/page";
@@ -177,7 +178,7 @@ describe("the two returns pages", () => {
 
 describe("the till", () => {
   it("shows the group discount the server applied", async () => {
-    stubRoutes({
+    const fetchMock = stubRoutes({
       "/sales/validate": {
         data: {
           valid: true,
@@ -225,17 +226,57 @@ describe("the till", () => {
         },
       ],
       "/units": [{ id: "u1", name: "Tablet", base_unit: true }],
+      // The till reads the business settings so it knows whether a
+      // receipt should print by itself when a sale is posted.
+      "/settings/business": {
+        business_name: "BunotiQ Pharmacy",
+        business_type: "retail",
+        currency_code: "BDT",
+        currency_symbol: "৳",
+        timezone: "Asia/Dhaka",
+        locale: "en-IN",
+        invoice_prefix: "INV",
+        invoice_number_format: "{YYYY}-{MM}-{DD}-{SEQ}",
+        fiscal_year_start_month: 1,
+        rounding_rule: "nearest",
+        rounding_amount: "1",
+        default_credit_limit: "0",
+        allow_negative_stock: false,
+        receipt_footer: null,
+        receipt_terms: null,
+        paper_size: "thermal-80",
+        receipt_show_logo: false,
+        receipt_show_tax_breakdown: true,
+        receipt_show_discount_lines: true,
+        receipt_show_signature: false,
+        receipt_auto_print: false,
+        low_stock_alert_enabled: true,
+        expiry_alert_days: 30,
+        updated_at: "2026-12-07T09:00:00Z",
+      },
     });
 
     render(
       <MessageProvider>
-        <PointOfSalePage />
+        <BusinessSettingsProvider>
+          <PointOfSalePage />
+        </BusinessSettingsProvider>
       </MessageProvider>,
     );
 
     // The medicine tile is on the screen, so the till has loaded.
     await waitFor(() => {
       expect(screen.getByText("Paracetamol 500mg")).toBeTruthy();
+    });
+
+    // The till reads the shop's settings — the receipt's auto-print
+    // among them — so it knows how it is meant to behave.
+    await waitFor(() => {
+      const asked = fetchMock.mock.calls.map((call) => String(call[0]));
+      expect(
+        asked.some((url) => url.endsWith("/settings/business")),
+        "the till did not read the shop's settings",
+      ).toBe(true);
     });
 
     // Put the medicine in the cart. The till asks the server to price

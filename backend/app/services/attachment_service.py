@@ -64,6 +64,34 @@ _EXTENSIONS: dict[str, str] = {
 _CHUNK_SIZE = 64 * 1024
 
 
+def _safe_file_name(filename: str | None) -> str:
+    """The uploaded name, reduced to something safe to display and to echo.
+
+    The name is **metadata** — it is never a path (see `_stored_path`) —
+    but it is interpolated into the `Content-Disposition` header when the
+    file is served, and a name carrying a quote would break that header
+    apart. A carriage return or a newline would be worse still.
+
+    So the name keeps its readable characters and loses everything that
+    could be read as a header delimiter.
+    """
+    if not filename:
+        return "attachment"
+
+    cleaned = "".join(
+        character
+        for character in filename
+        if character.isprintable() and character not in '"\\'
+    ).strip()
+
+    # A path separator in the display name is not a traversal risk — the
+    # bytes are stored under a generated name — but it reads as a path
+    # and it is not what the uploader meant.
+    cleaned = cleaned.replace("/", "-").replace("\\", "-").strip()
+
+    return cleaned[:255] or "attachment"
+
+
 def attachment_root() -> Path:
     """The directory the attachment bytes live in.
 
@@ -195,7 +223,7 @@ async def create_attachment(
 
     row = PrescriptionAttachment(
         prescription_id=prescription_id,
-        file_name=(filename or "attachment").strip()[:255] or "attachment",
+        file_name=_safe_file_name(filename),
         stored_path=relative,
         content_type=declared,
         file_size=size,

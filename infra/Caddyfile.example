@@ -1,0 +1,109 @@
+# BunotiQ Pharmacy POS — reverse proxy
+#
+# The proxy is the **only** place TLS is terminated, and the only thing on
+# the LAN that talks to the API (spec §14, DEC-3, DEC-12).
+#
+# The API container is published on `127.0.0.1:8000` — loopback only — and
+# the database is not published at all. Everything the shop's staff reach
+# arrives here.
+#
+#   frontend  Next.js, on the internal network
+#   api       FastAPI, on the internal network
+#
+# The browser sees one origin — `https://pos.bunotiq.local` — so the
+# frontend's relative `/api/v1` calls land on the API without a second
+# hostname and without a CORS preflight. That is deliberate: it keeps the
+# session cookie first-party, which is what makes `SameSite=Lax` sufficient.
+#
+# Usage:
+#   cp infra/Caddyfile.example infra/Caddyfile   # then edit the host
+#   docker compose -f infra/compose.yaml up -d
+#
+# The file is committed as `Caddyfile.example` because it names the
+# shop's hostname, which is not the same on every installation.
+
+{
+	# The shop's own DNS name. Caddy obtains a certificate for it
+	# automatically over ACME, so the shop's tablets and terminals get a
+	# real HTTPS connection without anyone configuring a certificate.
+	#
+	# For an installation with no DNS at all, replace the site block below
+	# with:
+	#
+	#     :80 {
+	#         reverse_proxy frontend:3000
+	#         ...
+	#     }
+	#
+	# and accept that the connection is plaintext on the LAN. Read
+	# `docs/security-review.md` L-4 before doing that: the health endpoints
+	# are open to anyone who can reach them.
+	admin off
+	auto_https disable_redirects
+}
+
+pos.bunotiq.local {
+	encode zstd gzip
+
+	# --- The API ----------------------------------------------------------
+	#
+	# Everything under `/api/` is the FastAPI application. The frontend
+	# calls it with a **relative** path, so this route is what turns a
+	# browser's fetch into an API call.
+	handle /api/* {
+		reverse_proxy api:8000 {
+			# The API builds absolute URLs from the forwarded headers, and
+			# the cookie is `Secure` in production, so the scheme and the
+			# host have to survive the hop.
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+
+	# --- The health probes ------------------------------------------------
+	#
+	# The proxy answers these itself rather than forwarding them. The
+	# container's own healthcheck talks to the API directly on loopback, so
+	# nothing is lost — and a probe is the one request that should not
+	# depend on the thing it is probing.
+	handle /api/v1/health {
+		respond "ok" 200
+	}
+
+	handle /api/v1/readiness {
+		reverse_proxy api:8000
+	}
+
+	# --- Everything else --------------------------------------------------
+	#
+	# The frontend. Its assets are immutable and content-hashed, so they
+	# are cached hard; the HTML is not, so that a new deployment is picked
+	# up on the next load.
+	handle {
+		reverse_proxy frontend:3000
+	}
+
+	# --- Security headers -------------------------------------------------
+	#
+	# The frontend sets its own headers (see `frontend/next.config.ts`). The
+	# proxy adds the two that are about the **hop** rather than the
+	# application: HSTS, so a browser refuses to fall back to plaintext,
+	# and a Referrer-Policy, so a prescription's URL never leaks to another
+	# site through the Referer header.
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	log {
+		# The access log. It carries the URL, the status and the client
+		# address — and **no** request body and **no** query string, so a
+		# prescription reference never lands in it.
+		output file /var/log/caddy/access.log {
+			roll_size 10MiB
+			roll_keep 10
+		}
+	}
+}
