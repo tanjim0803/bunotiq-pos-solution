@@ -125,10 +125,10 @@ The feature list and the work each one requires. Rules live in
 
 ## 11. Notifications
 
-- [ ] **F-85 Notification generation** — B: `notifications` + `notification_recipients`; types `low_stock` | `expiry` | `sale` | `purchase` | `system`; severity `info` | `warning` | `critical`; a worker raising low-stock and expiry alerts.
-- [ ] **F-86 Notification centre** — F: wire `notifications/page.tsx`; **the topbar bell and the Notifications page read two different hardcoded arrays — they must read one source**.
-- [ ] **F-87 Per-recipient delivery** — B: recipient rows with `read_at` and `dismissed_at`; filtering by recipient on read.
-- [ ] **F-88 Notification settings** — F: wire `notification-preferences.tsx` to `staff_members`.
+- [ ] **F-85 Notification generation** — B: `notifications` + `notification_recipients`; types `low_stock` | `expiry` | `sale` | `purchase` | `system`; severity `info` | `warning` | `critical`; a worker raising low-stock and expiry alerts. **Done**: the two tables are built (`0016`), the generator runs on the same cron entry as the expiry job, and it raises **one notification per condition** — a `dedupe_key` under a partial unique index stops the same alert being raised every night, and a condition that was resolved and came back raises a new one.
+- [ ] **F-86 Notification centre** — F: wire `notifications/page.tsx`; **the topbar bell and the Notifications page read two different hardcoded arrays — they must read one source**. **Done**: both now call `GET /api/v1/notifications`, so they cannot disagree about what is in the inbox. The bell's three invented rows are gone, and its failure state is deliberately **not** "0 unread" — a failed request sets the count to unknown rather than to a figure that would read as "nothing to do".
+- [ ] **F-87 Per-recipient delivery** — B: recipient rows with `read_at` and `dismissed_at`; filtering by recipient on read. **Done**: the inbox query **starts** at `notification_recipients` and is bounded by the caller's own id, so there is no global "seen" flag that one person's reading would clear for everybody else. A notification addressed to somebody else is `404 notification.not_found` — the same answer as one that does not exist, so a member cannot learn of another member's notifications by guessing ids. Dismissing also reads, so the badge does not stay lit for something already answered.
+- [ ] **F-88 Notification settings** — F: wire `notification-preferences.tsx` to `staff_members`. **Done**: the settings screen reads and writes `GET`/`PATCH /api/v1/notifications/preferences`, which read and write the `staff_members.notification_preferences` column. The endpoint takes **no member id**, so the row written is the one the session belongs to; an unknown key is `422 validation.failed` rather than a setting that is stored and never read; and **absent means on**, so a member who has never opened the screen still receives the alerts.
 
 ## 12. Settings
 

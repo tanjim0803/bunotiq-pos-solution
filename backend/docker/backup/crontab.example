@@ -20,6 +20,12 @@
 # whole database, and doing that every night would cost more than it is
 # worth. The cheap nightly check — that the newest generation still
 # opens with the key — is the `verify-backup` job below.
+#
+# There is a **third** kind of job here, and it is not a backup: the
+# **nightly house-keeping** — expiring the prescriptions that have
+# passed their validity, and raising the notifications the shop's state
+# calls for. Both are on the same entry, because both are "the shop's
+# state changed since yesterday, so bring the records up to date".
 
 # --- The nightly backup -------------------------------------------------------
 # 02:17 rather than 02:00: a shop's backups should not all land on the
@@ -38,6 +44,20 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 # generation is intact.
 #
 # 17 3 * * * . /path/to/backend/docker/.env && cd /path/to/backend && /usr/local/bin/docker compose -f docker/compose.yaml exec -T api python -m app.cli verify-backup >> /var/log/bunotiq-backup.log 2>&1
+
+# --- The nightly house-keeping ------------------------------------------------
+# Expires the prescriptions that have passed their validity, then raises
+# the notifications the shop's state calls for — the low-stock alerts,
+# the expiry alerts and the pending-work alerts, read from the same
+# computation the dashboard reads.
+#
+# **Why it is a scheduled job and not a request.** A notification raised
+# on every page load would be a notification raised many times a day,
+# and the inbox would fill with copies of itself. The dedupe key stops
+# the *same* alert repeating, but only a schedule stops the generator
+# running a hundred times between two nights.
+#
+# 23 1 * * * . /path/to/backend/docker/.env && cd /path/to/backend && /usr/local/bin/docker compose -f docker/compose.yaml exec -T api python -m app.cli expire-prescriptions >> /var/log/bunotiq-jobs.log 2>&1 && /usr/local/bin/docker compose -f docker/compose.yaml exec -T api python -m app.cli generate-notifications >> /var/log/bunotiq-jobs.log 2>&1
 
 # --- The monthly restore drill ------------------------------------------------
 # Restores the newest generation into a scratch database and verifies the

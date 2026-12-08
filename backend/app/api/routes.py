@@ -18,6 +18,7 @@ from app.api.routers import (
     devices,
     finance,
     health,
+    notifications,
     prescriptions,
     purchasing,
     quotations,
@@ -54,3 +55,4 @@ master_router.include_router(sync.router)
 master_router.include_router(settings.router)
 master_router.include_router(tax_rules.router)
 master_router.include_router(dashboard.router)
+master_router.include_router(notifications.router)

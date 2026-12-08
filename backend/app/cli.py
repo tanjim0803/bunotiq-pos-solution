@@ -3,6 +3,8 @@
 ```
 python -m app.cli create-owner
 python -m app.cli issue-reset-token <identifier>
+python -m app.cli expire-prescriptions
+python -m app.cli generate-notifications
 python -m app.cli backup
 python -m app.cli verify-backup
 python -m app.cli restore-drill
@@ -452,6 +454,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Mark the prescriptions that have passed their validity.",
     )
 
+    commands.add_parser(
+        "generate-notifications",
+        help="Raise the notifications the shop's state calls for.",
+    )
+
     backup = commands.add_parser(
         "backup",
         help="Take an encrypted backup generation, and prune the old ones.",
@@ -609,6 +616,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         from app.workers import prescription_expiry
 
         return prescription_expiry.main()
+
+    if args.command == "generate-notifications":
+        from app.workers import notification_generator
+
+        return notification_generator.main()
 
     if args.command == "backup":
         return asyncio.run(take_backup(args.root))

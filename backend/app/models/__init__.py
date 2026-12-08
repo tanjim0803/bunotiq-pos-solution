@@ -19,7 +19,9 @@ Finance group's remaining three tables — `expenses`, `income_entries` and
 financial ledger the reports read. Phase 9 adds the **three stock write
 documents** — `stock_adjustments`, `stock_transfers` and `stock_counts`,
 with their line tables — and, in Wave 5, the **quotations** —
-`quotations` and `quotation_items`, a priced draft that reserves no stock.
+`quotations` and `quotation_items`, a priced draft that reserves no stock
+— and, in Wave 6, the **notifications** — `notifications` and
+`notification_recipients`, the per-person inbox.
 """
 
 from app.models.audit_chain_state import AuditChainState
@@ -57,6 +59,7 @@ from app.models.medicine_batches import MedicineBatch
 from app.models.medicine_forms import MedicineForm
 from app.models.medicine_unit_conversions import MedicineUnitConversion
 from app.models.medicines import Medicine
+from app.models.notifications import Notification, NotificationRecipient
 from app.models.number_sequences import NumberSequence
 from app.models.payment_methods import PaymentMethod
 from app.models.permissions import Permission
@@ -129,6 +132,8 @@ __all__ = [
     "MedicineBatch",
     "MedicineForm",
     "MedicineUnitConversion",
+    "Notification",
+    "NotificationRecipient",
     "NumberSequence",
     "PaymentMethod",
     "Permission",

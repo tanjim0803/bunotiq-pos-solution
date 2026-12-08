@@ -510,13 +510,17 @@ async def _inventory(session: AsyncSession) -> tuple[Decimal, int]:
 
 
 async def _low_stock(
-    session: AsyncSession, limit: int = LIST_LIMIT
+    session: AsyncSession, limit: int | None = LIST_LIMIT
 ) -> tuple[list[LowStockItem], int, int]:
     """The items at or below their reorder level.
 
     The count is of **every** such item, not of the rows on screen. A
     dashboard that says "3" because it could only show three is lying
     about the shop's stock.
+
+    `limit` is `None` for the callers that need the **whole** set —
+    the notification generator does, because an alert that stopped at
+    the eighth medicine would silently omit the ninth.
     """
     # The stock is held per **batch**, and the medicine is reached
     # through the batch. The quantities are summed per medicine, so a
@@ -560,7 +564,7 @@ async def _low_stock(
             quantity_available=_money(row.available),
             reorder_level=_money(row.reorder_level),
         )
-        for row in rows[:limit]
+        for row in (rows if limit is None else rows[:limit])
     ]
 
     # The counts cover every item, not only the ones on screen.
@@ -575,12 +579,16 @@ async def _low_stock(
 async def _expiring_batches(
     session: AsyncSession,
     today: date,
-    limit: int = LIST_LIMIT,
+    limit: int | None = LIST_LIMIT,
 ) -> tuple[list[ExpiringBatch], int, int, Decimal]:
     """The batches expiring within the horizon.
 
     Returns the list, the number expiring **soon** (within the week),
     the number expiring within the whole horizon, and the value at cost.
+
+    `limit` is `None` for the callers that need the **whole** set — the
+    notification generator does, for the same reason as the low-stock
+    list.
     """
     horizon = today + timedelta(days=EXPIRY_HORIZON_DAYS)
     soon = today + timedelta(days=EXPIRY_SOON_DAYS)
@@ -669,7 +677,7 @@ async def _expiring_batches(
             days_remaining=(row.expiry_date - today).days,
             quantity_on_hand=_money(row.on_hand),
         )
-        for row in rows[:limit]
+        for row in (rows if limit is None else rows[:limit])
     ]
 
     return batches, soon_count, total_count, value
@@ -937,6 +945,37 @@ async def _stock_by_category(
         )
         for row in rows
     ]
+
+
+async def all_low_stock(
+    session: AsyncSession,
+) -> tuple[list[LowStockItem], int, int]:
+    """**Every** item at or below its reorder level, not a glance.
+
+    The dashboard shows **eight** of them — a glance, not a report —
+    and a count that covers all of them. The notification generator
+    needs the *whole* set: a notification that stopped at the eighth
+    medicine would silently omit the ninth, and "no silent loss" is one
+    of this project's three invariants.
+
+    This is the **same** computation the dashboard uses, called with no
+    limit. Not a second definition of "low stock" — the same one, with
+    the page's cap taken off.
+    """
+    return await _low_stock(session, limit=None)
+
+
+async def all_expiring_batches(
+    session: AsyncSession,
+    today: date,
+) -> tuple[list[ExpiringBatch], int, int, Decimal]:
+    """**Every** batch about to expire, not a glance.
+
+    The same reasoning as `all_low_stock`: the dashboard's list is a
+    glance of eight, and the generator must not stop at the eighth
+    batch. The same computation, with the cap taken off.
+    """
+    return await _expiring_batches(session, today, limit=None)
 
 
 async def build_dashboard(

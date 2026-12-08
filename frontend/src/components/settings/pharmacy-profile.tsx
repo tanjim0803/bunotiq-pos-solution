@@ -41,29 +41,18 @@ import type {
 } from "@/lib/api/pharmacy";
 
 /**
- * The fields the form edits, in the order they appear.
+ * The name of one editable field.
  *
- * `nid_number` is **not** in this list and **not** in the API module's
- * type: it is the owner's national ID, and the server's response
- * schema does not name it either. There is no field to read and no
- * field to send.
+ * **It is the API module's own type, not a second list.** The API
+ * module already names the fields that may be changed — and names
+ * them exactly once. A second list here would be a second copy of the
+ * truth, and the two could drift.
+ *
+ * `nid_number` is in neither: it is the owner's national ID, and the
+ * server's response schema does not name it either. There is no field
+ * to read and no field to send.
  */
-const FIELDS = [
-  "pharmacy_name",
-  "trade_name",
-  "address_line1",
-  "address_line2",
-  "area",
-  "city",
-  "postal_code",
-  "country_code",
-  "phone",
-  "email",
-  "license_number",
-  "logo_url",
-  "owner_name",
-  "owner_signature_url",
-] as const;
+type PharmacyField = keyof PharmacyProfileUpdate;
 
 export function PharmacyProfileForm({
   profile,
@@ -99,7 +88,7 @@ export function PharmacyProfileForm({
   }
 
   /** The value shown in a field: the change, or the server's. */
-  function valueOf(key: (typeof FIELDS)[number]): string {
+  function valueOf(key: PharmacyField): string {
     const changed = changes[key];
     if (typeof changed === "string") return changed;
     const original = profile[key];

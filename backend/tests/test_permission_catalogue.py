@@ -7,7 +7,7 @@ button the user should have, or shows one the server will refuse.
 So the catalogue is checked from both ends:
 
 - the Python module is internally consistent, and
-- the **seeded database** carries exactly the same 69 keys, in the same 15
+- the **seeded database** carries exactly the same 70 keys, in the same 15
   groups, with the same 5 role seed sets.
 
 **Why the database and not a frontend file.** The frontend used to mirror
@@ -41,11 +41,11 @@ from app.core.permissions import (
 
 # The number the docs state. If the catalogue changes, the docs change
 # with it — this test is where that starts.
-EXPECTED_PERMISSION_COUNT = 69
+EXPECTED_PERMISSION_COUNT = 70
 EXPECTED_GROUP_COUNT = 15
 
 
-def test_the_catalogue_holds_69_permissions() -> None:
+def test_the_catalogue_holds_70_permissions() -> None:
     """The catalogue has the documented size."""
     assert len(PERMISSION_SPECS) == EXPECTED_PERMISSION_COUNT
     assert len(PERMISSION_KEYS) == EXPECTED_PERMISSION_COUNT
@@ -76,7 +76,7 @@ def test_every_key_belongs_to_its_own_group() -> None:
 def test_every_key_is_dotted_snake_case() -> None:
     """The keys are dotted snake_case, not camelCase.
 
-    A camelCase key would look out of place beside the other 64 and would
+    A camelCase key would look out of place beside the other 69 and would
     not match the documentation.
     """
     for key in PERMISSION_KEYS:
@@ -144,7 +144,7 @@ def test_no_role_seed_repeats_a_permission(role_key: str) -> None:
 def test_the_administrator_holds_every_permission() -> None:
     """The administrator's "All Access" tag is true.
 
-    It was not before — the seed listed 24 of the 69, so the tag was a
+    It was not before — the seed listed 24 of the 70, so the tag was a
     lie (known defect 7).
     """
     assert set(ROLE_SEEDS["administrator"]) == set(PERMISSION_KEYS)

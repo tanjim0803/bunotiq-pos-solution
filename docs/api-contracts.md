@@ -6,17 +6,20 @@ The **finalised** REST contract for `/api/v1`. Every endpoint, its permission,
 its request and response shape, and the machine-readable error codes it can
 return.
 
-**Status:** implemented for Phases 1–8. **187 endpoints** are live under
+**Status:** implemented for Phases 1–8. **193 endpoints** are live under
 `/api/v1`, covering the Access, Catalogue, Stock, Sales, Customers,
 Purchasing, Prescriptions, Finance, Reports, Devices, Sync and Audit groups.
 
-**Five areas are specified but not built**, and every one of them is
+**Three areas are specified but not built**, and every one of them is
 recorded as an explicit gap in §19 below rather than left for someone to
-discover: **notifications** (§11.2–§11.4), **notification preferences**
-(§12), the **bank account details** (§12), the **appearance palette**
+discover: the **bank account details** (§12), the **appearance palette**
 (§12) and **changing a tender** (§12). The frontend pages for these say
 so on the screen — they report that the endpoint is missing instead of
 inventing data or showing a control that does nothing.
+
+**The notifications** (§11.2–§11.4) were one of those gaps. They are now
+**built** — the two tables, the service, the scheduled generator and the
+six routes — and §19 records what changed.
 
 **The quotations** (§5.7) were one of those gaps. They are now **built** —
 the two tables, the service and the eight routes — and §19 records what
@@ -288,6 +291,12 @@ renamed; a new code is added instead.
 | `expense.invalid_category` | 422 | The category is not one of the controlled set |
 | `income.invalid_source` | 422 | The source is not one of the controlled set |
 
+**Notification**
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `notification.not_found` | 404 | The notification does not exist **or** was not addressed to the caller. The two are the same answer, so a member cannot learn of another member's notifications by guessing ids |
+
 **Reports**
 
 | Code | HTTP | Meaning |
@@ -321,10 +330,10 @@ renamed; a new code is added instead.
 ## 2. Authentication and access
 
 Permission keys are the catalogue in `backend/app/core/permissions.py`,
-seeded into the `permissions` table. The catalogue is **69 permissions in
+seeded into the `permissions` table. The catalogue is **70 permissions in
 15 groups** (inventory 9, sales 10, purchases 5, customers 5, finance 5,
 reports 7, settings 6, prescriptions 6, sync 4, dashboard 1, stock 4,
-devices 3, audit_logs 2, notifications 1, help 1 = 69), with dotted
+devices 3, audit_logs 2, notifications 2, help 1 = 70), with dotted
 snake_case keys. The four `sync` permissions came with Phase 5:
 `sync.push`, `sync.pull`, `sync.view_conflicts` and `sync.resolve_conflicts`.
 The `audit_logs.verify` key came with Phase 8, which added the audit
@@ -332,6 +341,11 @@ trail's hash chain and the endpoints that verify it. Phase 8's security
 review added `devices.view` and `settings.view_roles`, so that reading the
 terminal list and reading the role catalogue are rights in their own right
 rather than a side effect of approving or changing something.
+`notifications.view` came with Wave 6, which built the notification inbox:
+**reading your own inbox is a right of every role**, and
+`notifications.manage` stayed with the Administrator alone, because
+generating notifications for other people is not the same act as receiving
+them.
 
 The Python module is the **canonical** catalogue and the only source of
 truth. The `permissions` table is seeded from it by migration, and a test
@@ -361,13 +375,13 @@ wrote, have both been removed.
 | stock (4) | `stock.view` `stock.adjust` `stock.transfer` `stock.count` |
 | devices (3) | `devices.approve` `devices.revoke` `devices.view` |
 | audit_logs (2) | `audit_logs.view` `audit_logs.verify` |
-| notifications (1) | `notifications.manage` |
+| notifications (2) | `notifications.view` `notifications.manage` |
 | help (1) | `help.view` |
 
 ### 2.0.2 Key mapping
 
 Earlier drafts of this document named permissions in a camelCase style that
-the catalogue does not use. Those names map onto the canonical 69 as follows.
+the catalogue does not use. Those names map onto the canonical 70 as follows.
 The machine-readable table is `backend/app/core/permission_aliases.py`.
 
 | Contract name (older draft) | Canonical key |
@@ -2517,40 +2531,133 @@ The rules the figures obey:
 
 ### 11.2 `GET /api/v1/notifications`
 
-> **Not built.** There is **no** notifications router, no `Notification`
-> model, no `notifications` table and no `notification_recipients` table.
-> The only trace of the feature in the backend is the permission key
-> `notifications.manage` and a `notification_preferences` **JSONB column
-> on `staff_members`** (`backend/app/models/staff_members.py`), which is
-> exposed as a passthrough field on the staff schemas. The endpoints below
-> are the contract; they are not what the server answers.
->
-> **The alerts themselves are real and they are elsewhere.** Expiry,
-> low-stock and pending-work alerts are computed by
-> `GET /api/v1/dashboard` (§11.1) from the shop's own transactions, and
-> the dashboard renders them. The Notifications page says exactly that
-> and links to the dashboard, rather than inventing alerts that no
-> backend produced. See §19.
-
 **Permission:** `notifications.view`
 
 Returns **the caller's own** notifications — read from
 `notification_recipients`, not from a global list. The topbar bell and the
 Notifications page must read this **one source** (F-86).
 
-**Query:** `unread_only`, `type`, `severity`, `page`.
+**Query:** `unread_only`, `type`, `severity`, `include_dismissed`, `page`,
+`page_size`.
 
-### 11.3 `POST /api/v1/notifications/{id}/read` · `POST /api/v1/notifications/{id}/dismiss`
+| Query | Type | Default | What it does |
+|---|---|---|---|
+| `unread_only` | boolean | `false` | Only the notifications the caller has not read. |
+| `type` | `low_stock` · `expiry` · `sale` · `purchase` · `system` | — | One kind of notification. |
+| `severity` | `info` · `warning` · `critical` | — | One severity. |
+| `include_dismissed` | boolean | `false` | Include the dismissed ones. **Off by default** — a dismissed notification is out of the inbox, but it is not deleted, and the record that the member was told, and dealt with it, survives. |
+| `page` | integer ≥ 1 | `1` | The page number. |
+| `page_size` | integer 1–100 | `25` | The rows per page. |
+
+The filters are the **server's** filters. They narrow the query the server
+runs, not the rows it has already sent, so a page of twenty-five that says
+there are more behind it is telling the truth.
+
+**Response:** `ListResponse<NotificationItem>` — `data` and `meta`.
+
+| Field | Type | What it is |
+|---|---|---|
+| `id` | uuid | The notification's id. |
+| `notification_type` | enum | `low_stock` · `expiry` · `sale` · `purchase` · `system`. |
+| `severity` | enum | `info` · `warning` · `critical`. |
+| `title` | string | **A catalogue key, not a display string.** |
+| `message_key` | string | **A catalogue key, not a display string.** |
+| `message_params` | object | The parameters for the message key. |
+| `reference_type` | string · null | What the notification is about — `medicine`, `batch`, `purchase_order`, `prescription`. |
+| `reference_id` | uuid · null | The row it is about. |
+| `entity_type` | string · null | The entity it names. |
+| `entity_id` | uuid · null | The named entity. |
+| `is_dismissible` | boolean | Whether the member may dismiss this notification. |
+| `expires_at` | timestamp · null | When the notification stops applying. |
+| `created_at` | timestamp | When it was raised. |
+| `delivered_at` | timestamp | When it was delivered. |
+| `read_at` | timestamp · null | When it was read. **Null means unread.** |
+| `dismissed_at` | timestamp · null | When it was dismissed. |
+| `is_read` | boolean | Whether the member has read it. |
+| `is_dismissed` | boolean | Whether the member has dismissed it. |
+
+**The content is a catalogue key, not a display string.** `title` and
+`message_key` name entries in the frontend's message catalogue, and
+`message_params` carries their parameters. The server never sends an
+English sentence for the screen to print (§1.3), and the frontend never
+invents a title for a notification whose key it does not hold (F-111). The
+keys the generator writes today are `notifications.lowStock.title` /
+`.message`, `notifications.expiry.title` / `.message`,
+`notifications.pendingPrescriptions.title` / `.message` and
+`notifications.pendingPurchaseOrders.title` / `.message`.
+
+**Every field is explicitly named.** The dedupe key and the internal
+identifiers are deliberately absent: the dedupe key is an implementation
+detail of the generator rather than a fact about the alert.
+
+### 11.2a `GET /api/v1/notifications/unread-count`
 
 **Permission:** `notifications.view`
 
+The number of the caller's unread notifications, as `{"unread_count": 12}`.
+
+**Dismissed ones do not count.** A notification the member has dismissed is
+one they have dealt with; counting it as unread would keep the bell badge
+lit for something they have already answered.
+
+### 11.3 `POST /api/v1/notifications/{id}/read` · `POST /api/v1/notifications/{id}/dismiss`
+
+**Permission:** `notifications.view` · **CSRF required**
+
 Sets `read_at` / `dismissed_at` on the caller's own recipient row.
+
+**A notification addressed to somebody else is not found.** The write is
+bounded by the caller's own id, so a member who names a notification they
+were not addressed gets `404 notification.not_found` — the same answer as
+one that does not exist, because there is no fact to reveal.
+
+**Reading it twice is not an error.** The second call finds `read_at`
+already set and leaves it — the timestamp of the first reading is the
+fact, and overwriting it would lose it.
+
+**Dismissing also reads it.** A member who has dismissed a notification
+has dealt with it, and leaving `read_at` null would leave the bell badge
+lit for something they have answered.
+
+**Response:** `{"status": "read"}` or `{"status": "dismissed"}`.
 
 ### 11.4 `GET /api/v1/notifications/preferences` · `PATCH /api/v1/notifications/preferences`
 
-**Permission:** authenticated
+**Permission:** authenticated · **CSRF required on the `PATCH`**
 
 Reads and writes `staff_members.notification_preferences`.
+
+**No permission beyond a session.** Every member has preferences — the
+column is `NOT NULL` with a `{}` default — so reading and writing your
+own preferences is not an administrative act and is not gated on
+`notifications.view`. A member who cannot see the notifications list can
+still turn off the alerts they do not want.
+
+**The endpoint takes no member id**, so there is nothing for a caller to
+aim the write at somebody else's row: the row written is the one the
+session belongs to, always.
+
+**The closed set.** The keys are `low_stock`, `expiry`, `sale`, `purchase`
+and `system` — one per notification type. Every key in the set is present
+in the answer, whatever the column happens to hold, so the screen's
+toggles always have a value to show.
+
+**The `GET` answers with `{"preferences": { … }}`** — not the `DataResponse`
+wrapper.
+
+**The `PATCH` body is `{"preferences": { … }}`**, and it is a **merge, not
+a replacement**: the keys it omits keep their stored value, so a client
+that sends one toggle does not silently clear the rest.
+
+**An unknown key is refused** with `422 validation.failed`, rather than
+being stored and never read. A setting that is stored and never read is a
+setting that silently does nothing. A value that is not a boolean is
+refused the same way.
+
+**Absent means on.** A key the column does not hold is an alert the member
+has never been asked about, and the generator treats it as *wanting* the
+alert — so a member who has never opened the settings screen still
+receives them.
 
 ---
 
@@ -2566,24 +2673,26 @@ Reads and writes `staff_members.notification_preferences`.
 | `GET`/`PATCH`/`DELETE` | `/api/v1/tax-rules/{id}` | `settings.general_settings` | **yes** |
 | `GET`/`PATCH` | `/api/v1/settings/invoice` | `settings.invoice_settings` | no |
 | `GET` | `/api/v1/settings/security` | `settings.general_settings` | **yes** (`GET` only) |
-| `GET`/`PATCH` | `/api/v1/settings/notifications` | `settings.general_settings` | no |
+| `GET`/`PATCH` | `/api/v1/notifications/preferences` | `notifications.view` | **yes** (§11.4) |
 
 `pharmacy_profile.nid_number` is **never** exposed in a response. `tax_rules`
 carries `rate` as a ratio with `CHECK (rate >= 0 AND rate <= 1)`.
 
-> **Two of the "no" rows are gaps the frontend has to report.**
->
-> **`settings/notifications` (§12)** — the preferences are the
-> `staff_members.notification_preferences` **JSONB column**, which the
-> staff schemas carry, but there is **no route** for
-> `GET`/`PATCH /api/v1/notifications/preferences` (§11.4). The frontend's
-> `/settings/notifications` screen reports the gap and points at the
-> dashboard, where the real alerts are.
+> **One of the "no" rows is a gap the frontend has to report.**
 >
 > **`settings/invoice` (§12)** — not built. The invoice format is changed
 > through the business settings rather than through a screen of its own.
 > The **invoice settings screen** in the frontend (`/settings/invoice`) is
 > a view onto the business settings row, not a second row of its own.
+>
+> **`settings/notifications` (§12)** — **built**, as
+> `GET`/`PATCH /api/v1/notifications/preferences` (§11.4). The preferences
+> are the `staff_members.notification_preferences` **JSONB column**, and
+> the route reads and writes that column for the member the session
+> belongs to. It lives under `/notifications/preferences` rather than
+> under `/settings` because the thing being set is **the caller's own
+> alerts**, not a row of the shop's configuration: the endpoint takes no
+> member id, so it cannot write anybody else's preferences.
 
 > **The rows marked "no" are specified but not built.** The **business**
 > settings — the row the receipt, the till and the printer read — **are**
@@ -3218,7 +3327,7 @@ offline path produces something that looks like a final invoice.**
 | The Manager's discount ceiling above the group cap | DEC-6 settles the **authority**; the numeric maximum is a business setting, unset until the pilot sets it | `docs/decisions.md` |
 | Whether a purchase needs a second approver | **Settled in Phase 6: one approver.** `purchase_orders.approved_by` is a single column, so a two-person rule would need a workflow table the schema does not have. The revisit trigger is recorded in `docs/decisions.md` | `docs/decisions.md` (Phase 6) |
 | Attachment storage | **Settled in Phase 6: the backend filesystem**, under a new `ATTACHMENT_ROOT`, in a per-prescription subdirectory, with a **generated** filename. The bytes are served only through `GET /attachments/{id}/content`, which requires `prescriptions.view` and writes an audit row on every access. `prescription_attachments.stored_path` is the seam if object storage is adopted later | `docs/decisions.md` (Phase 6) |
-| The final permission catalogue | 69 keys in 15 groups after the Phase 2 corrections, the Phase 4 batch override, the Phase 5 sync permissions and the Phase 8 audit-integrity and device-revocation permissions | Phase 2 (F-07) |
+| The final permission catalogue | 70 keys in 15 groups after the Phase 2 corrections, the Phase 4 batch override, the Phase 5 sync permissions, the Phase 8 audit-integrity and device-revocation permissions and Wave 6's `notifications.view` | Phase 2 (F-07) |
 
 ---
 
@@ -3229,7 +3338,7 @@ and a page that calls an endpoint the server does not serve has only two
 honest outcomes: **say the endpoint is missing**, or **lie**. This
 project does the first.
 
-**187 endpoints are live.** The areas below have **no** endpoint. Each one
+**193 endpoints are live.** The areas below have **no** endpoint. Each one
 is recorded here with what exists, what does not, and what the frontend
 does about it. A gap that has since been **closed** is not left in the
 table — it is written up underneath it, the way the `stock_status=low`
@@ -3237,11 +3346,47 @@ gap is.
 
 | Area | What exists | What does not | The frontend |
 |---|---|---|---|
-| **Notifications** (§11.2–§11.4) | The permission key `notifications.manage`; a `notification_preferences` JSONB column on `staff_members` | Router, model, table, `notification_recipients` — **none** | `/notifications` reports the endpoint is missing **and points at the dashboard**, where the real expiry, low-stock and pending-work alerts are computed by `GET /api/v1/dashboard` |
-| **Notification preferences** (§12) | The `staff_members.notification_preferences` JSONB column, carried by the staff schemas | Route — **none** | `/settings/notifications` reports the gap and points at the dashboard |
 | **Bank account details** (§12) | Nothing | Table, column, schema, route — **none** | `/settings/payment` reports the gap |
 | **Appearance & theme** (§12) | The palette, compiled into `globals.css`; the theme, in `public/theme-init.js` and `localStorage` | Route — **none** | `/settings/appearance` reports the gap for the colours. The **theme selector works** — it writes the same `bunotiq-theme` key the top bar's toggle writes |
 | **Changing a tender** (§12) | `PATCH /payment-methods/{id}` in the contract | Route — **not served** | `/settings/payment` shows the shop's real tenders and offers **no switch**, because a switch that cannot be turned off is a lie |
+
+**The notifications gap was a missing endpoint, and it is now closed.** The
+permission key `notifications.manage` and the `notification_preferences`
+JSONB column on `staff_members` had always existed, but there was **no
+model, no table, no service, no generator and no route**, so there was
+nothing for a screen to read. The frontend's `/notifications` page said so
+on the screen, and its top bar bell showed **three invented notifications**
+about a shop that did not exist.
+
+**What changed.** Two tables were created by migration
+`0016_notifications.py` — `notifications` and `notification_recipients` —
+and the service, the scheduled generator and the router were built on top
+of them. The router serves **five** endpoints: the inbox, the unread
+count, mark-read, dismiss and the preferences. The frontend's
+`/notifications` page and its top bar bell now read **the same endpoint**,
+so the two can never disagree about what is in the inbox (F-86).
+
+**The content is a catalogue key, never a sentence.** A notification row
+stores `title` and `message_key` as **keys** into the message catalogue
+and carries the values in `message_params`. The server never writes
+English or Bengali into a row, so a notification can be shown in the
+member's language without the server knowing what language it is in
+(F-111).
+
+**The inbox is per person, so the right to read it is per person.** The
+contract already named `notifications.view`, but the catalogue held only
+`notifications.manage` — which **only the Administrator had**, so a
+cashier could not read their own alerts. Wave 6 added
+`notifications.view` to the catalogue and seeded it for every role,
+following the precedent of migration `0013`. `notifications.manage` stays
+with the Administrator alone: *generating* notifications for other people
+is not the same act as *receiving* them.
+
+**The generator cannot repeat itself.** A notification carries a
+`dedupe_key` under a **partial unique index**, so the scheduled job
+running twice on the same day does not raise the same alert twice, and a
+retry after a crash does not duplicate an alert that was already
+delivered.
 
 **The quotations gap was a missing endpoint, and it is now closed.** The
 permission key `sales.manage_quotations` and the `QUO-` number-sequence
@@ -3489,7 +3634,17 @@ Migration `0013_seed_view_permissions` seeds the two keys and the grants
 that follow from `ROLE_SEEDS`, and the test that used to compare the
 catalogue to a frontend mirror now compares it to the **seeded table** —
 the rows the guards actually read (DEC-34). The catalogue and the table
-now agree exactly: 69 keys, 15 groups, 178 grants.
+now agree exactly: 70 keys, 15 groups, 184 grants.
+
+**Wave 6 hit the same seam a third time.** The contract named
+`notifications.view` for the inbox, but the catalogue held only
+`notifications.manage`, and no migration ever wrote a `notifications.view`
+row into the `permissions` table. The guards join the member's grants
+through `permissions.id`, so a grant for a key that is not in the table
+cannot exist — the inbox was unreachable for every role except the
+Administrator. Migration `0017_seed_notifications_view` seeds the key and
+the grants that follow from `ROLE_SEEDS`, exactly as `0013` did for
+Phase 8.
 
 **Why the frontend keeps the pages.** A page that reports a missing
 endpoint is a **specification** the backend team can read, and a page

@@ -168,7 +168,7 @@ async def test_a_manager_may_read_the_permission_catalogue(
     response = await client.get("/api/v1/permissions")
 
     assert response.status_code == 200, response.text
-    assert len(response.json()) == 69
+    assert len(response.json()) == 70
 
 
 async def test_an_anonymous_caller_may_not_read_the_catalogue(
@@ -243,7 +243,7 @@ async def test_the_owner_holds_every_permission(client: AsyncClient) -> None:
     """The owner can do anything.
 
     The owner bypasses the catalogue entirely, so the permission set is
-    all 69 keys.
+    all 70 keys.
     """
     email = await _make_staff_with_role("administrator", is_owner=True)
     await _sign_in(client, email)
@@ -251,7 +251,7 @@ async def test_the_owner_holds_every_permission(client: AsyncClient) -> None:
     response = await client.get("/api/v1/auth/session")
 
     assert response.status_code == 200, response.text
-    assert len(response.json()["permissions"]) == 69
+    assert len(response.json()["permissions"]) == 70
 
 
 async def test_the_owner_may_list_staff(client: AsyncClient) -> None:

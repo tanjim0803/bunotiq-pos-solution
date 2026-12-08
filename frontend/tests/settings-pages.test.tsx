@@ -16,7 +16,11 @@
  *   Its "Change Password" section had three typeable fields and **no
  *   button**, so it could not change a password.
  * - **Notifications** held five invented preferences with email and
- *   push toggles that persisted nowhere and had no save button.
+ *   push toggles that persisted nowhere and had no save button. It
+ *   reads the **server's** preferences now — the
+ *   `staff_members.notification_preferences` column, through
+ *   `GET`/`PATCH /notifications/preferences` — and sends back only the
+ *   keys that changed.
  * - **Payment** held five invented tenders, and typed in "National
  *   Bank", `**** 4507` and a routing number of **`021000021`** — a
  *   real **United States** routing number, on a pharmacy's screen in
@@ -230,7 +234,7 @@ async function stubTaxApi(stubbed: TaxRule[] | null = null) {
 }
 
 /** The pharmacy profile the server holds. */
-let profile: PharmacyProfile = {
+const profile: PharmacyProfile = {
   id: "p1",
   pharmacy_name: "BunotiQ Pharmacy",
   trade_name: null,
@@ -292,6 +296,33 @@ async function stubSecurityApi() {
     return {
       ...actual,
       fetchSecurityPolicy: vi.fn(async () => policy),
+    };
+  });
+}
+
+/** The preferences the server holds. */
+let preferences: Record<string, boolean> = {};
+
+/** The preference changes the screen sent, recorded. */
+let savedPreferences: Record<string, boolean>[] = [];
+
+async function stubNotificationsApi() {
+  savedPreferences = [];
+
+  vi.doMock("@/lib/api/notifications", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/api/notifications")>(
+      "@/lib/api/notifications"
+    );
+    return {
+      ...actual,
+      getNotificationPreferences: vi.fn(async () => ({ preferences })),
+      updateNotificationPreferences: vi.fn(
+        async (changes: Record<string, boolean>) => {
+          savedPreferences.push(changes);
+          preferences = { ...preferences, ...changes };
+          return { preferences };
+        },
+      ),
     };
   });
 }
@@ -766,5 +797,85 @@ describe("the appearance settings screen", () => {
 
     expect(screen.queryByRole("textbox", { name: /primary color/i })).toBeNull();
     expect(screen.queryByLabelText(/primary color/i)).toBeNull();
+  });
+});
+
+describe("the notification settings screen", () => {
+  it("shows the preferences the server holds", async () => {
+    preferences = { low_stock: false, expiry: true, sale: true, purchase: true, system: true };
+    await stubNotificationsApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/notifications/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Low stock")).toBeTruthy();
+    });
+
+    // Every key in the closed set has a toggle, whether the column
+    // holds it or not.
+    expect(screen.getByText("Expiry")).toBeTruthy();
+    expect(screen.getByText("Sales")).toBeTruthy();
+    expect(screen.getByText("Purchases")).toBeTruthy();
+    expect(screen.getByText("Pending work")).toBeTruthy();
+  });
+
+  it("does not show the five invented preferences with their email and push toggles", async () => {
+    preferences = {};
+    await stubNotificationsApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/notifications/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Low stock")).toBeTruthy();
+    });
+
+    // The old screen's five rows, each with an email toggle and a push
+    // toggle. The server has no such preference, so the screen does
+    // not offer one.
+    expect(screen.queryByText("Payment Alerts")).toBeNull();
+    expect(screen.queryByText(/email alerts/i)).toBeNull();
+    expect(screen.queryByText(/push notifications/i)).toBeNull();
+  });
+
+  it("sends the changed preferences to the server", async () => {
+    preferences = {};
+    await stubNotificationsApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/notifications/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Low stock")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("switch", { name: "Low stock" }));
+    fireEvent.click(screen.getByRole("button", { name: /save/i }));
+
+    await waitFor(() => {
+      expect(savedPreferences.length).toBe(1);
+    });
+
+    expect(savedPreferences[0]).toEqual({ low_stock: false });
+  });
+
+  it("says the endpoint is missing no more — the preferences are the server's", async () => {
+    preferences = {};
+    await stubNotificationsApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/notifications/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Low stock")).toBeTruthy();
+    });
+
+    expect(screen.queryByText(/not available in this build/i)).toBeNull();
+    expect(screen.queryByText("/settings/notifications")).toBeNull();
   });
 });

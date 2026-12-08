@@ -19,8 +19,12 @@
  *   rather than claiming to have saved.
  * - The password form **checks the confirmation** before asking the
  *   server, and posts the change to the server when it matches.
- * - The notifications page says the endpoint is **missing** rather than
- *   showing invented alerts.
+ * - The notifications page reads the **server's own inbox** — the
+ *   caller's own notifications, rendered through the message catalogue
+ *   from the keys the server sent — and its mark-read and dismiss
+ *   actions reach the server.
+ * - The topbar bell reads **the same endpoint** as the page (F-86), so
+ *   the two can never disagree about what is in the inbox.
  * - The support page's answers describe **screens that exist** — the
  *   old page's "Vaccinations" link opened the till.
  */
@@ -33,8 +37,8 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { MessageProvider } from "@/components/offline/message-provider";
 import type { StaffProfile, StaffUpdate } from "@/lib/api/staff";
+import type { NotificationItem } from "@/lib/api/notifications";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -56,6 +60,48 @@ let profileFails = false;
 
 /** Whether the profile save should fail. */
 let saveFails = false;
+
+/** The notifications the server holds. */
+let notifications: NotificationItem[] = [];
+
+/** The notifications the screen marked as read, recorded. */
+let readIds: string[] = [];
+
+/** The notifications the screen dismissed, recorded. */
+let dismissedIds: string[] = [];
+
+/** A notification, as the server sends it. */
+function serverNotification(
+  overrides: Partial<NotificationItem> = {},
+): NotificationItem {
+  return {
+    id: "n-1",
+    notification_type: "low_stock",
+    severity: "warning",
+    // The title and the message key are **catalogue keys**, not
+    // sentences — the server never sends a display string.
+    title: "notifications.lowStock.title",
+    message_key: "notifications.lowStock.message",
+    message_params: {
+      medicine_name: "Losartan 50mg",
+      available: "8",
+      reorder_level: "10",
+    },
+    reference_type: "medicine",
+    reference_id: "22222222-2222-2222-2222-222222222222",
+    entity_type: "medicine",
+    entity_id: "22222222-2222-2222-2222-222222222222",
+    is_dismissible: true,
+    expires_at: null,
+    created_at: "2026-12-08T04:00:00Z",
+    delivered_at: "2026-12-08T04:00:00Z",
+    read_at: null,
+    dismissed_at: null,
+    is_read: false,
+    is_dismissed: false,
+    ...overrides,
+  };
+}
 
 function serverProfile(overrides: Partial<StaffProfile> = {}): StaffProfile {
   return {
@@ -85,12 +131,21 @@ beforeEach(() => {
   passwords = [];
   profileFails = false;
   saveFails = false;
+  notifications = [serverNotification()];
+  readIds = [];
+  dismissedIds = [];
+
+  // The screens import their API module at load time, so the module
+  // registry has to be reset for each test — otherwise the second
+  // test in a block gets the *first* test's stub.
+  vi.resetModules();
 });
 
 afterEach(() => {
   cleanup();
   vi.doUnmock("@/lib/api/staff");
   vi.doUnmock("@/lib/api/auth");
+  vi.doUnmock("@/lib/api/notifications");
   vi.restoreAllMocks();
 });
 
@@ -131,12 +186,57 @@ async function stubApi() {
   });
 }
 
-/** Render a page inside the message provider. */
-function renderPage(Page: React.ComponentType) {
+/** Stub the notifications API with the server's answer. */
+async function stubNotificationsApi() {
+  vi.doMock("@/lib/api/notifications", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/api/notifications")>(
+      "@/lib/api/notifications"
+    );
+    return {
+      ...actual,
+      listNotifications: vi.fn(async () => ({
+        data: notifications,
+        meta: {
+          page: 1,
+          page_size: 25,
+          total: notifications.length,
+          total_pages: 1,
+          has_next: false,
+        },
+      })),
+      getUnreadCount: vi.fn(async () => ({
+        unread_count: notifications.filter((item) => !item.is_read).length,
+      })),
+      markNotificationRead: vi.fn(async (id: string) => {
+        readIds.push(id);
+        return { status: "read" as const };
+      }),
+      dismissNotification: vi.fn(async (id: string) => {
+        dismissedIds.push(id);
+        return { status: "dismissed" as const };
+      }),
+    };
+  });
+}
+
+/**
+ * Render a page inside the message provider.
+ *
+ * **The provider is imported dynamically**, for the same reason the page
+ * is: `vi.resetModules()` clears the registry between tests, so a
+ * statically-imported `MessageProvider` would be a *different* module
+ * instance from the one the page's `useMessages()` hook reads — and the
+ * two would not share a context.
+ */
+async function renderPage(Page: React.ComponentType) {
+  const { MessageProvider: Provider } = await import(
+    "@/components/offline/message-provider"
+  );
+
   return render(
-    <MessageProvider>
+    <Provider>
       <Page />
-    </MessageProvider>,
+    </Provider>,
   );
 }
 
@@ -144,7 +244,7 @@ describe("the profile page", () => {
   it("shows the profile the server holds, not a name typed into the screen", async () => {
     await stubApi();
     const { default: Page } = await import("@/app/(dashboard)/profile/page");
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("Rupa Begum")).toBeTruthy();
@@ -165,7 +265,7 @@ describe("the profile page", () => {
   it("shows the roles the server resolved for the caller", async () => {
     await stubApi();
     const { default: Page } = await import("@/app/(dashboard)/profile/page");
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("Rupa Begum")).toBeTruthy();
@@ -178,7 +278,7 @@ describe("the profile page", () => {
     await stubApi();
     profileFails = true;
     const { default: Page } = await import("@/app/(dashboard)/profile/page");
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toBeTruthy();
@@ -188,7 +288,7 @@ describe("the profile page", () => {
   it("sends the changed name to the server", async () => {
     await stubApi();
     const { default: Page } = await import("@/app/(dashboard)/profile/page");
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("Rupa Begum")).toBeTruthy();
@@ -210,7 +310,7 @@ describe("the profile page", () => {
     await stubApi();
     saveFails = true;
     const { default: Page } = await import("@/app/(dashboard)/profile/page");
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("Rupa Begum")).toBeTruthy();
@@ -228,7 +328,7 @@ describe("the profile page", () => {
   it("checks the two new passwords match before asking the server", async () => {
     await stubApi();
     const { default: Page } = await import("@/app/(dashboard)/profile/page");
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("Rupa Begum")).toBeTruthy();
@@ -258,7 +358,7 @@ describe("the profile page", () => {
   it("sends the password change to the server when they match", async () => {
     await stubApi();
     const { default: Page } = await import("@/app/(dashboard)/profile/page");
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("Rupa Begum")).toBeTruthy();
@@ -288,51 +388,76 @@ describe("the profile page", () => {
 });
 
 describe("the notifications page", () => {
-  it("says the endpoint is missing rather than showing invented alerts", async () => {
+  it("shows the caller's own notifications, as the server sent them", async () => {
+    await stubNotificationsApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/notifications/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(
-        screen.getByText(/not available in this build/i),
+        screen.getByText(/Losartan 50mg is low on stock/),
       ).toBeTruthy();
     });
 
-    // The missing endpoint is named, so whoever picks this up knows
-    // exactly what to build.
-    expect(screen.getByText("/notifications")).toBeTruthy();
+    // The title and the body are **catalogue keys** rendered through
+    // the message catalogue — the server never sends a sentence.
+    expect(screen.getAllByText("Low stock").length).toBeGreaterThan(0);
+    expect(
+      screen.getByText(/Losartan 50mg is low on stock — 8 remaining/),
+    ).toBeTruthy();
 
     // And none of the old page's invented alerts is shown.
     expect(screen.queryByText(/Expiry Alert/i)).toBeNull();
     expect(screen.queryByText(/Low Stock Alert/i)).toBeNull();
-    expect(screen.queryByText(/Losartan/i)).toBeNull();
     expect(screen.queryByText(/BunotiQ POS updated to/i)).toBeNull();
   });
 
-  it("points at the dashboard, where the alerts actually are", async () => {
+  it("sends the mark-read and dismiss actions to the server", async () => {
+    await stubNotificationsApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/notifications/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(
-        screen.getByText(/not available in this build/i),
+        screen.getByText(/Losartan 50mg is low on stock/),
       ).toBeTruthy();
     });
 
-    expect(
-      screen.getByText("The alerts are on the dashboard"),
-    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /mark read/i }));
+
+    await waitFor(() => {
+      expect(readIds).toEqual(["n-1"]);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /dismiss/i }));
+
+    await waitFor(() => {
+      expect(dismissedIds).toEqual(["n-1"]);
+    });
+  });
+
+  it("says the inbox is empty when the server says so", async () => {
+    notifications = [];
+    await stubNotificationsApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/notifications/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("You have no notifications.")).toBeTruthy();
+    });
   });
 });
 
 describe("the support page", () => {
   it("answers with questions that describe the real screens", async () => {
     const { default: Page } = await import("@/app/(dashboard)/support/page");
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("How do I ring up a sale?")).toBeTruthy();
@@ -353,7 +478,7 @@ describe("the support page", () => {
 
   it("does not offer a support telephone number that does not ring", async () => {
     const { default: Page } = await import("@/app/(dashboard)/support/page");
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("How do I ring up a sale?")).toBeTruthy();
@@ -366,7 +491,7 @@ describe("the support page", () => {
 
   it("filters the answers by category", async () => {
     const { default: Page } = await import("@/app/(dashboard)/support/page");
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("How do I ring up a sale?")).toBeTruthy();
@@ -387,7 +512,7 @@ describe("the support page", () => {
 
   it("says when a search finds nothing", async () => {
     const { default: Page } = await import("@/app/(dashboard)/support/page");
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("How do I ring up a sale?")).toBeTruthy();
@@ -400,5 +525,37 @@ describe("the support page", () => {
     await waitFor(() => {
       expect(screen.getByText("No matching articles")).toBeTruthy();
     });
+  });
+});
+
+describe("the topbar bell", () => {
+  it("shows the server's own notifications, not three invented ones", async () => {
+    await stubNotificationsApi();
+    const { NotificationsMenu } = await import(
+      "@/components/layout/notifications-menu"
+    );
+    const { MessageProvider: Provider } = await import(
+      "@/components/offline/message-provider"
+    );
+
+    render(
+      <Provider>
+        <NotificationsMenu />
+      </Provider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /notifications/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Losartan 50mg is low on stock/),
+      ).toBeTruthy();
+    });
+
+    // The old bell's three hardcoded rows. None of them came from the
+    // server, and all three were about a shop that did not exist.
+    expect(screen.queryByText(/Amoxicillin 500mg/)).toBeNull();
+    expect(screen.queryByText(/PO-2024-0012/)).toBeNull();
+    expect(screen.queryByText(/5 batches expiring within 30 days/)).toBeNull();
   });
 });

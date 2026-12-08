@@ -42,15 +42,15 @@ them is out of scope.
 
 | Layer | State |
 |---|---|
-| `frontend/` | **Wired against the API.** 62 pages, design system, every screen reading the server's answer. 196 tests. The catalogue holds **1351 keys** in two locales. |
-| `backend/` | **Built.** 187 live endpoints, FastAPI, async SQLAlchemy, Alembic at head `0015`, PostgreSQL 16. |
-| Database | 68 tables, 957 columns, 172 foreign keys, 69 permissions in 15 groups. Migrations run and round-trip against PostgreSQL. |
+| `frontend/` | **Wired against the API.** 62 pages, design system, every screen reading the server's answer. 202 tests. The catalogue holds **1380 keys** in two locales. |
+| `backend/` | **Built.** 193 live endpoints, FastAPI, async SQLAlchemy, Alembic at head `0017`, PostgreSQL 16. |
+| Database | 70 tables, 978 columns, 174 foreign keys, 70 permissions in 15 groups. Migrations run and round-trip against PostgreSQL. |
 | Auth | Opaque server-side sessions, Argon2id, server-enforced RBAC on every route, CSRF, device approval, 2FA. |
-| Tests | 1042 backend tests, 196 frontend tests. |
+| Tests | 1073 backend tests, 202 frontend tests. |
 | i18n | `en` and `bn`, identical key sets and placeholders, enforced by `npm run check:messages`. |
 | Offline | Dexie with 17 stores, the outbox, the sync engine, the service worker, the PWA shell. |
 
-**What is not done.** Four areas have **no endpoint**, and the screens
+**What is not done.** Three areas have **no endpoint**, and the screens
 for them say so on the screen rather than inventing data — see
 `docs/api-contracts.md` §19 and **DEC-33**. Two of the original eleven
 gaps were closed in Phase 9 alongside the tax rules: the **pharmacy
@@ -61,6 +61,9 @@ The **three stock writes** were closed in Phase 9 Wave 4 — the adjustments,
 the transfers and the counts now have their endpoints and their screens
 (DEC-37). The **quotations** were closed in Phase 9 Wave 5 — the priced
 draft now has its eight routes, its two tables and its screen (DEC-14).
+The **notifications** were closed in Phase 9 Wave 6 — the per-person
+inbox, its generator and the five routes are live, and the top bar's bell
+and the Notifications page now read the same endpoint (F-86).
 The `stock_status=low` filter is **closed** as of Phase 9: it works, and
 an unrecognised value is a `422` rather than a filter that quietly returns
 everything.
@@ -178,14 +181,14 @@ bunotiq-pos-solution/
 > `docs/data-dictionary.md`; the relationships are drawn in
 > `docs/database-erd.html`.
 >
-> **68 of the 70 are built.** Phases 1–7 are migrated, the three stock
-> documents came with the Phase 9 Wave 4 migration `0014`, and the two
-> quotation tables came with the Phase 9 Wave 5 migration `0015`. The 2
-> remaining tables are the Phase 8 Notification tables.
-> The live schema at head `0015` carries
-> **68 tables · 957 columns · 172 foreign keys** — the 69th is
-> `audit_chain_state`, an internal table from migration `0011` that is not
-> part of this contract.
+> **All 70 are built.** Phases 1–7 are migrated, the three stock
+> documents came with the Phase 9 Wave 4 migration `0014`, the two
+> quotation tables came with the Phase 9 Wave 5 migration `0015`, and the
+> two notification tables came with the Phase 9 Wave 6 migration `0016`.
+> The live schema at head `0017` carries
+> **72 tables · 983 columns · 174 foreign keys** — the two beyond this
+> contract's 70 are `audit_chain_state`, an internal table from migration
+> `0011`, and `alembic_version`, which is Alembic's own.
 
 | Group | Tables |
 |---|---|
@@ -456,9 +459,9 @@ A tampered client price **must not** change the returned total.
 Five roles, from the server's own catalogue:
 `administrator`, `pharmacist`, `cashier`, `inventory-clerk`, `manager`.
 
-**69 permissions in 15 groups** — inventory (9), sales (10), purchases (5),
+**70 permissions in 15 groups** — inventory (9), sales (10), purchases (5),
 customers (5), finance (5), reports (7), settings (6), prescriptions (6),
-dashboard (1), stock (4), devices (3), audit_logs (2), notifications (1),
+dashboard (1), stock (4), devices (3), audit_logs (2), notifications (2),
 help (1), sync (4).
 
 The catalogue is **canonical in Python** — `backend/app/core/permissions.py`
@@ -471,7 +474,7 @@ The full key list is in [api-contracts §2.0.1](api-contracts.md#201-the-catalog
 
 ### Corrections shipped in Phase 2
 
-- **The Administrator now holds all 69 permissions.** It previously had 24
+- **The Administrator now holds all 70 permissions.** It previously had 24
   of 41, omitting all five `settings.*`, `inventory.delete_medicine`,
   `inventory.stock_transfers`, `sales.edit`, `sales.manage_quotations`,
   `purchases.create_purchase_orders`, `purchases.approve_orders`,
@@ -1133,7 +1136,8 @@ closes the **Phase 3 → Phase 6 boundary** by adding the three foreign keys
 `goods_receipt_items.manufactured_batch_id`, and `sales.prescription_id`.
 The live schema at head `0008` is **57 tables · 785 columns · 137 foreign
 keys · 69 permissions in 15 groups · 18 number sequences · 6 customer
-groups**.
+groups**. (The catalogue has since grown to 70 keys — Wave 6 added
+`notifications.view`.)
 
 **The ledgers are append-only.** `customer_transactions` — which had no
 guard at all — now carries the `bunotiq_append_only()` trigger, and so do
@@ -1171,6 +1175,9 @@ Phase 8 work.
 > **The three stock writes have since shipped** — in Phase 9 Wave 4, not
 > Phase 8. The stock adjustments, transfers and counts are built, migrated
 > and wired end-to-end; see §13.9.
+>
+> **The quotations and the notifications have since shipped too** — in
+> Phase 9 Waves 5 and 6, not Phase 8. See §13.5 and §13.6.
 
 ### 13.2 What shipped in Phase 7
 
@@ -1182,7 +1189,8 @@ tables — `expenses`, `income_entries` and `financial_transactions` — and
 loose reference to a `UUID`, so a movement points at exactly one source
 document. The live schema at head `0010` is **61 tables · 835 columns · 145
 foreign keys · 69 permissions in 15 groups · 18 number sequences · 5 roles · 6
-customer groups**.
+customer groups**. (The catalogue has since grown to 70 keys — Wave 6 added
+`notifications.view`.)
 
 **The client never says what the drawer should hold.** A close sends what the
 cashier *counted*; the server computes what the drawer *should* hold from the
@@ -1366,7 +1374,8 @@ tables — `stock_adjustments`, `stock_adjustment_items`, `stock_transfers`,
 `stock_transfer_items`, `stock_counts` and `stock_count_items` — and seeds
 the `CNT-` count-number sequence. The live schema at head `0014` is
 **67 tables · 923 columns · 164 foreign keys · 69 permissions in 15 groups ·
-19 number sequences · 5 roles · 6 customer groups**.
+19 number sequences · 5 roles · 6 customer groups**. (The catalogue has
+since grown to 70 keys — Wave 6 added `notifications.view`.)
 
 **One writer for the three writes (DEC-37).** The adjustments, the transfers
 and the counts all change a quantity on a shelf and append a row to the
@@ -1428,7 +1437,8 @@ there and the document was not.
 columns) and `quotation_items` (17 columns) and seeds nothing, because the
 `QUO-` sequence was already seeded. The live schema at head `0015` is
 **68 tables · 957 columns · 172 foreign keys · 69 permissions in 15 groups ·
-19 number sequences · 5 roles · 6 customer groups**.
+19 number sequences · 5 roles · 6 customer groups**. (The catalogue has
+since grown to 70 keys — Wave 6 added `notifications.view`.)
 
 **A quotation is a priced draft (DEC-14).** It reserves **no** stock and
 posts **nothing** to the ledger. It writes no `stock_movements` row and
@@ -1476,6 +1486,60 @@ menu offers **only** the moves the status allows — a `draft` can be sent, a
 `sent` quote can be accepted or rejected, an `accepted` quote can be
 converted, and a `converted` one has nothing left to do. The
 `UNAVAILABLE_ENDPOINTS.quotations` entry is gone.
+
+### 13.6 What shipped in Phase 9 — Wave 6: the notifications
+
+**The gap was a missing endpoint, not a missing screen.** The permission key
+`notifications.manage` and the `notification_preferences` JSONB column on
+`staff_members` had always existed, but there was no model, no table, no
+service, no generator and no route. The `/notifications` page said so on the
+screen, and the top bar's bell showed **three invented notifications** about
+a shop that did not exist.
+
+**The schema.** Migration `0016_notifications` creates two tables —
+`notifications` (14 columns) and `notification_recipients` (7 columns).
+The live schema at head `0017` is
+**72 tables · 983 columns · 174 foreign keys · 70 permissions in 15 groups ·
+19 number sequences · 5 roles · 6 customer groups**. The two tables beyond
+the contract's 70 are `audit_chain_state` and `alembic_version`.
+
+**Two tables, because an inbox is per person.** A notification is a *fact*
+about the shop — a batch is expiring, a medicine has fallen to its reorder
+level — and that fact is the same for everybody who needs to know about it.
+So the fact is **one row** in `notifications`, and each person who has to
+see it gets **one row** in `notification_recipients`. The content is
+append-only; the delivery state is not. `read_at` and `dismissed_at` are the
+only things that change, and they change because the person acting changed
+them.
+
+**Reading your own inbox is not an administrative act.** The contract
+already named `notifications.view`, but the catalogue held only
+`notifications.manage` — which **only the Administrator had** — so a
+cashier could not read their own alerts. Wave 6 added `notifications.view`
+to the catalogue, granted it to every role, and seeded it in migration
+`0017_seed_notifications_view`, following the precedent of migration
+`0013`. `notifications.manage` stays with the Administrator alone:
+*generating* notifications for other people is not the same act as
+*receiving* them.
+
+**The generator cannot repeat itself.** The scheduled job runs on the same
+cron entry as the expiry job, and the shop's state does not change between
+two runs: a batch that was expiring yesterday is still expiring today. A
+notification therefore carries a `dedupe_key` under a **partial unique
+index**, so a condition that is still true does not raise a second alert,
+and a condition that was resolved and came back raises a **new** one.
+
+**The content is a catalogue key, never a sentence.** A notification row
+stores `title` and `message_key` as **keys** into the message catalogue and
+carries the values in `message_params`. The server never writes English or
+Bengali into a row, so a notification can be shown in the member's language
+without the server knowing what language it is in (F-111).
+
+**The bell and the page read one source (F-86).** Both now call
+`GET /api/v1/notifications`. They cannot disagree about what is in the
+inbox, because there is only one answer to that question. The bell's
+failure state is deliberately **not** "0 unread" — a failure sets the count
+to unknown rather than to a number that would read as "nothing to do".
 
 ### Frontend integration sequence
 
@@ -1599,7 +1663,7 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 4 | ~~Search does not match barcode, despite the scanner hint~~ — **fixed in Phase 6**: Enter in the search field resolves the barcode through `GET /barcodes/lookup` | `sales/pos/page.tsx` |
 | 5 | ~~`generic` means dosage form on POS, INN name on inventory~~ — **fixed in Phase 6**: the POS reads `generic_name` for the INN name and `form.name` for the dosage form, separately | `sales/pos/page.tsx` |
 | 6 | ~~Customer-group discount defined but never applied at the till~~ — **fixed in Phase 6**: the till sends the `customer_id`, the server resolves the group and applies the rate, and the group discount is **displayed** | `sales/pos/page.tsx`, `customers/groups` |
-| 7 | Administrator has 24 of 41 permissions; `"All Access"` tag is hardcoded — **fixed in Phase 2**: the Administrator holds all **69**, and the tag is computed | `app/core/permissions.py`, `staff/roles/page.tsx` |
+| 7 | Administrator has 24 of 41 permissions; `"All Access"` tag is hardcoded — **fixed in Phase 2**: the Administrator holds all **70**, and the tag is computed | `app/core/permissions.py`, `staff/roles/page.tsx` |
 | 8 | No Prescriptions permission group; clinical notes visible to all — **fixed in Phase 2**: the group exists and `prescriptions.clinical_notes.view` is enforced server-side | `app/core/permissions.py`, `prescriptions/details` |
 | 9 | ~~`nav-data.ts` has no `permission` field; every item renders for everyone~~ — **fixed**: every item and child carries the server's permission key, and `useVisibleNav` filters on it; a group whose children are all hidden disappears with them | `components/layout/nav-data.ts`, `components/layout/use-visible-nav.ts` |
 | 10 | ~~`formatCurrency` hardcodes USD~~ — **fixed in Phase 6**: the currency is BDT, with South Asian grouping and Latin digits in both locales | `lib/format.ts` |
@@ -1628,6 +1692,9 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 33 | ~~The counts page could not post the count, and posting is what snapshots the system's quantity and writes the movements~~ — **fixed in Phase 9 Wave 4**: a draft count offers **post**, and the count's variance is signed — a shortfall is negative | `inventory/counts` |
 | 34 | ~~The quotations had no endpoint, so `/sales/quotations` was an `UnavailablePanel`~~ — **fixed in Phase 9 Wave 5**: the two tables, the service, the eight routes and the page are built; the screen lists the server's quotations and the row menu offers only the moves the status allows | `app/api/routers/quotations.py`, `sales/quotations` |
 | 35 | ~~The quotations page had no way to raise a quote, and a quote the customer took had no way to become a sale~~ — **fixed in Phase 9 Wave 5**: the form raises a **draft** with no price field (the server prices it, ACC-16), and an **accepted** quotation converts to a sale in **one transaction** | `components/quotations`, `app/services/quotation_service.py` |
+| 36 | ~~The notifications had no endpoint, so `/notifications` was an `UnavailablePanel` and the top bar's bell showed three invented rows~~ — **fixed in Phase 9 Wave 6**: the two tables, the service, the scheduled generator and the five routes are built, and both the page and the bell now read `GET /api/v1/notifications` (F-86) | `app/api/routers/notifications.py`, `notifications/page.tsx`, `components/layout/notifications-menu.tsx` |
+| 37 | ~~The inbox was guarded by `notifications.manage`, which only the Administrator held, so no other role could read its own alerts~~ — **fixed in Phase 9 Wave 6**: `notifications.view` joined the catalogue, every role holds it, and migration `0017` seeded it | `app/core/permissions.py`, `alembic/versions/0017_seed_notifications_view.py` |
+| 38 | ~~The notification settings screen held five invented preferences in local state with no save button~~ — **fixed in Phase 9 Wave 6**: it reads and writes `GET`/`PATCH /api/v1/notifications/preferences`, and the toggles show the server's answer | `settings/notifications/page.tsx`, `lib/api/notifications.ts` |
 
 ---
 

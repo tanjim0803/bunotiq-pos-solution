@@ -74,6 +74,7 @@ to implement it — it is an open question with a named owner and a deadline.
 | DEC-35 | How a tax rule is retired | **Decided** — deactivated, never deleted; the code is immutable | Phase 9 — **shipped** |
 | DEC-36 | How the security policy and the two identity rows are served | **Decided** — the policy is read-only and cannot drift; the two identity rows stay separate | Phase 9 — **shipped** |
 | DEC-37 | How a stock write touches the ledger, and when a count is measured | **Decided** — one transaction, one writer, locks in a deterministic order; the count is snapshotted at posting | Phase 9 — **shipped** |
+| DEC-38 | How the notification inbox is addressed, and who may read it | **Decided** — the inbox is per person, and reading your own is not an administrative act | Phase 9 — **shipped** |
 
 **Two decisions remain provisional.** DEC-2 and DEC-7's rate both require a fact
 only the pilot pharmacy can supply. Neither blocks Phase 1, Phase 2 or the
@@ -1353,7 +1354,7 @@ in the counter group" variant.
 them may do; `settings.manage_roles` is the right to create a role or change
 what it may do. `devices.view` is the right to read the list of registered
 terminals; `devices.approve` and `devices.revoke` are the rights to change
-one. The catalogue is now **69 permissions in 15 groups**.
+one. The catalogue is now **70 permissions in 15 groups**.
 
 And the rule that every protected route declares a permission is
 **automated**: `backend/scripts/security_check.py` walks the application's own
@@ -1793,6 +1794,84 @@ changes with it, and the check is the only place the rule lives.
 
 ---
 
+### DEC-38 — The inbox is per person, and reading it is not an administrative act
+
+**Decision.** The notification inbox is **per person**, and it is guarded by
+`notifications.view` — a right **every** role holds. `notifications.manage`
+stays with the Administrator alone. The two are separate acts: *generating*
+a notification for other people is administrative; *receiving* one is part
+of doing the job.
+
+**Status.** Decided.
+
+**Rationale.** An inbox that shows everybody's alerts to everybody is not an
+inbox, it is a noticeboard. The shape that makes it per person is two
+tables: `notifications` holds the **fact** — a batch is expiring, a medicine
+has fallen to its reorder level — and `notification_recipients` holds **one
+row per person who has to see it**, with that person's own `read_at` and
+`dismissed_at`. The query starts at the recipient table and is bounded by
+the caller's own id, so there is no global "seen" flag that one person's
+reading would clear for everybody else.
+
+**Reading your own alerts is not an administrative act.** The contract
+already named `notifications.view`, but the catalogue held only
+`notifications.manage` — which **only the Administrator had**. A cashier
+could not read the low-stock alerts about their own shelf, because the only
+right that would let them was the right to configure notifications for
+everybody. That is the same seam DEC-34 recorded for Phase 8: the right was
+documented and unenforced. Wave 6 added `notifications.view` to the
+catalogue, granted it to every role, and migration
+`0017_seed_notifications_view` seeded it, exactly as `0013` did for the
+Phase 8 keys.
+
+**The content is a catalogue key, never a sentence.** A notification row
+stores `title` and `message_key` as **keys** into the message catalogue, and
+the values in `message_params`. The server never writes a display string, so
+a notification can be shown in the member's own language without the server
+knowing what language it is in (F-111).
+
+**The generator cannot repeat itself.** A notification carries a
+`dedupe_key` under a **partial unique index**. The generator runs on a
+schedule and the shop's state does not change between two runs, so without
+the key the same alert would be raised every night. A condition that is
+still true raises no second alert; a condition that was resolved and came
+back raises a **new** one.
+
+**The bell and the page read one source (F-86).** Both call
+`GET /api/v1/notifications`. The bell's failure state is deliberately
+**not** "0 unread" — a failed request sets the count to unknown, because a
+zero would read as "nothing to do" and would be a lie about a request that
+never came back.
+
+**The preferences are a column that already existed.** The settings live in
+`staff_members.notification_preferences`, and the endpoint takes **no member
+id** — so the row written is the one the session belongs to, always. There
+is nothing for a caller to aim the write at somebody else's row. The
+preferences endpoint needs only a **session**, not a permission: every
+member has preferences, the column is `NOT NULL` with a `{}` default, and a
+member who cannot see the notifications list can still turn off the alerts
+they do not want.
+
+**Absent means on.** A key the column does not hold is an alert the member
+has never been asked about, and the generator treats that as *wanting it* —
+so a member who has never opened the settings screen still receives them.
+The screen reads the server's answer rather than assuming a default, so
+the two can never disagree.
+
+**An unknown key is refused** with `422 validation.failed`, rather than
+being stored and never read. A setting that is stored and never read is a
+setting that silently does nothing.
+
+**Blocks.** Nothing. These are rules about how the inbox behaves.
+
+**Revisit when.** The inbox grows a **broadcast** — a notification
+addressed to the shop rather than to a person. A broadcast has no
+recipient row, which breaks the "one row per person" shape; it would want
+its own table or its own recipient-row convention, and the decision would
+have to be made then.
+
+---
+
 ## What this file does not decide
 
 Some open items remain in `docs/database-planning.md` §7. They are **not**
@@ -1826,3 +1905,4 @@ that takes the approval permission.
 | 8 December 2026 | DEC-35 added, settled while Phase 9 closed the tax-rules gap: a tax rule that has been used on a sale is **deactivated**, never deleted, because `sale_items.tax_rule_id` points at it and the receipt must keep its reference. A rule's **code** is immutable for the same reason, and the partial unique index means a deactivated rule **releases** its code. The default rule cannot be retired until another rule has taken over. |
 | 8 December 2026 | DEC-36 added, settled while Phase 9 closed the pharmacy-profile and security-policy gaps: the security policy is served **read-only**, because a `PATCH` on a figure the enforcement does not read would accept a number and leave the rule in force exactly as it was — a setting that does not change the enforcement is a lie about the shop's rules. The report is held against the enforcement by two tests. The two identity rows, `business_settings` and `pharmacy_profile`, are served by two separate endpoints; neither reads the other, and the owner's national ID is not writable from a settings screen at all. |
 | 8 December 2026 | DEC-37 added, settled while Phase 9 built the three stock writes: the adjustment, the transfer and the count share **one** writer, so the ledger and the projection cannot drift apart; the level and the ledger row are written in **one transaction**, and the `stock_levels` rows are locked `FOR UPDATE` in ascending `(batch_id, location_id)` order so two documents touching the same batch cannot deadlock. The **direction of an adjustment comes from its type, not from the sign of the number on the wire** — the client always sends a positive quantity, because "remove two" and "add minus two" are two readings of one field and a sign error becomes a stock error. A count's expected quantity is **snapshotted at posting**, not when the count was opened, so the variance a manager acts on is measured against the belief that actually held at that moment; and a line whose counted quantity is null was **not counted**, which is not the same as counted as zero. |
+| 8 December 2026 | DEC-38 added, settled while Phase 9 built the notifications: the inbox is **per person** — the fact is one row in `notifications`, and each person who has to see it gets one row in `notification_recipients` with their own `read_at` and `dismissed_at`. Reading your own alerts is **not an administrative act**, so `notifications.view` is a right every role holds and `notifications.manage` stays with the Administrator alone; the contract had named `notifications.view` all along, and the catalogue had not caught up — the same seam DEC-34 recorded for Phase 8, closed by migration `0017`. The content is a **catalogue key**, never a sentence, so a notification can be shown in the member's own language; the generator's `dedupe_key` stops the same alert being raised every night; and the bell and the page read **one** endpoint, so they cannot disagree (F-86). The preferences are the `staff_members.notification_preferences` column, the endpoint takes **no member id**, and an absent key means **on**. |

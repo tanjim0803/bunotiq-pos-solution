@@ -142,6 +142,8 @@ ERROR_CODES: dict[str, int] = {
     "income.invalid_source": 422,
     # Reports
     "report.not_found": 404,
+    # Notification
+    "notification.not_found": 404,
     # Device and sync
     "device.not_found": 404,
     "device.not_approved": 403,

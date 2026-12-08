@@ -6,9 +6,10 @@ Every column of every table: its type, whether it is nullable, the
 constraints it carries, the stable codes it accepts, and what it is for.
 
 **Status:** contract, with the implementation state recorded per group in
-§1.1. Phases 1–7 and the Phase 9 Wave 4 stock documents are built and
-migrated; the Notifications and the remaining Sales tables are Phase 8+
-and are specified here but **do not exist in the database yet**.
+§1.1. **Every contracted table is now built and migrated.** Phases 1–7,
+the Phase 8 audit-integrity work, and Phase 9's Waves 4, 5 and 6 — the
+stock documents, the quotations and the notifications — are all in the
+database at head `0017`.
 
 **Source of truth:** `docs/database-planning.md` §3. This file is
 **generated** from it by `docs/_build_dict.py`; edit the plan, not this
@@ -18,7 +19,7 @@ file. The visual companion is `docs/database-erd.html`.
 
 ## 1. Contents
 
-**70 tables · 970 columns · 179 foreign keys** in 11 groups.
+**70 tables · 978 columns · 174 foreign keys** in 11 groups.
 
 ### 1.1 What is built
 
@@ -36,18 +37,19 @@ Not all of it is in the database yet. This table says which is.
 | Sales | 7 | 7 | **7** | `0005`; `quotations` and `quotation_items` are `0015` — Phase 9 Wave 5 |
 | Prescriptions | 4 | 4 | **4** | `0008` — Phase 6 |
 | Finance | 6 | 6 | **6** | `0005`, `0009` — Phase 7 |
-| Notifications | 2 | 2 | **0** | Phase 8 |
+| Notifications | 2 | 2 | **2** | `0016` — Phase 9 Wave 6 |
 | Devices & audit | 7 | 7 | **7** | `0002`, `0007`, `0008` |
-| **Total** | **70** | **70** | **68** | head `0015` |
+| **Total** | **70** | **70** | **70** | head `0017` |
 
-**The 2 tables that are specified but not built** are both Phase 8 work:
-`notifications` and `notification_recipients`.
+**Every contracted table is now built.** The two notification tables —
+`notifications` and `notification_recipients` — were the last pair, and
+migration `0016_notifications.py` created them in Phase 9 Wave 6.
 
 The **built** figures, measured from a freshly migrated database at head
-`0015`, are **68 tables · 957 columns · 172 foreign keys**. The 69th
-table in the database is `audit_chain_state` — migration `0011`'s
-hash-chain anchor, which is an internal table and is not part of the
-contract's 70.
+`0017`, are **72 tables · 983 columns · 174 foreign keys**. The two
+tables that are in the database but not in the contract's 70 are
+`audit_chain_state` — migration `0011`'s hash-chain anchor, which is
+internal — and `alembic_version`, which is Alembic's own bookkeeping.
 
 ### 1.2 Groups
 
@@ -64,7 +66,7 @@ contract's 70.
 | [Finance](#finance) | 6 | 88 | 15 |
 | [Notifications](#notifications) | 2 | 21 | 2 |
 | [Devices & audit](#devices-audit) | 7 | 88 | 10 |
-| **Total** | **70** | **970** | **179** |
+| **Total** | **70** | **978** | **174** |
 
 Per-group table index:
 
@@ -515,7 +517,7 @@ The canonical permission catalogue. Seeded from `backend/app/core/permissions.py
 
 - ← `role_permissions`.`permission_id` references this table
 
-**Notes:** The catalogue is **69 permissions in 15 groups** after the corrections in spec §6, the Phase 5 sync permissions and the Phase 8 audit-integrity, device-revocation and session-binding permissions: inventory 9, sales 10, purchases 5, customers 5, finance 5, reports 7, settings 6, prescriptions 6, sync 4, dashboard 1, stock 4, devices 3, audit_logs 2, notifications 1 and help 1 — 69 in all. The 15 groups are inventory, sales, purchases, customers, finance, reports, settings, prescriptions, sync, dashboard, stock, devices, audit_logs, notifications and help. The canonical catalogue is `backend/app/core/permissions.py`; the seed reads it, and the Administrator role is seeded with **every** permission in this table. A typo in permission_key creates a silently unreachable permission, so the seed validates every key against the catalogue and fails the migration on a mismatch.
+**Notes:** The catalogue is **70 permissions in 15 groups** after the corrections in spec §6, the Phase 5 sync permissions, the Phase 8 audit-integrity, device-revocation and session-binding permissions and Wave 6's `notifications.view`: inventory 9, sales 10, purchases 5, customers 5, finance 5, reports 7, settings 6, prescriptions 6, sync 4, dashboard 1, stock 4, devices 3, audit_logs 2, notifications 2 and help 1 — 70 in all. The 15 groups are inventory, sales, purchases, customers, finance, reports, settings, prescriptions, sync, dashboard, stock, devices, audit_logs, notifications and help. The canonical catalogue is `backend/app/core/permissions.py`; the seed reads it, and the Administrator role is seeded with **every** permission in this table. A typo in permission_key creates a silently unreachable permission, so the seed validates every key against the catalogue and fails the migration on a mismatch.
 
 **The four sync permissions.** `sync.push` (push the outbox), `sync.pull` (pull the changes), `sync.view_conflicts` (read the conflict list) and `sync.resolve_conflicts` (retry or discard a conflicted operation). The last two are **separate** on purpose: reading a conflict is a supervisor's job, and resolving one — which may discard an operation the server has already seen — is a stricter one.
 
@@ -2707,7 +2709,7 @@ Per-recipient delivery state.
 - → `notification_id` references `notifications`(`id`)
 - → `staff_member_id` references `staff_members`(`id`)
 
-**Notes:** The topbar bell and the Notifications page currently read two different hardcoded arrays — they must read one source (F-86). This table is that source. Filtering by recipient on read updates read_at only.
+**Notes:** The topbar bell and the Notifications page both read this one source (F-86) — Wave 6 rewired both of them onto `GET /api/v1/notifications`, so they cannot disagree about what is in the inbox. Filtering by recipient on read updates read_at only.
 
 ---
 
@@ -3216,10 +3218,11 @@ re-hash it.
 
 ## 15. Next
 
-1. **Phase 8 builds the 10 remaining tables** — the Notification,
-   quotation, and stock adjustment/transfer/count tables listed in §1.1.
-   Each one moves from "contracted" to "built" here and in
-   `docs/database-planning.md`.
+1. **Every contracted table is built.** The last of them — the two
+   notification tables — arrived with migration `0016_notifications.py` in
+   Phase 9 Wave 6, and migration `0017_seed_notifications_view` seeded
+   the permission key the new router's guard reads. Nothing is left
+   "contracted but not built" in §1.1.
 2. Keep `docs/database-planning.md` §3 as the source of truth. When a
    column changes there, re-run `python docs/_extract_erd.py` and
    `python docs/_build_dict.py`.

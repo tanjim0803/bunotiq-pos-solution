@@ -147,12 +147,14 @@ second record.
 require. Every table is listed here; §3 details each one. The additions are
 marked ▲ and each is justified in its own section.
 
-**Built so far:** 68 of the 70. The 2 that are specified but not yet in
-the database are the remaining Phase 8 tables — `notifications` and
-`notification_recipients`. The live
-figures at head `0015` are **68 tables · 957 columns · 172 foreign keys** —
-the 69th table is `audit_chain_state`, an internal table from migration
-`0011` that is not part of this contract.
+**Built:** **all 70.** The last pair — `notifications` and
+`notification_recipients` — arrived with migration
+`0016_notifications.py` in Phase 9 Wave 6, and migration
+`0017_seed_notifications_view` seeded the permission key the new router's
+guard reads. The live figures at head `0017` are
+**72 tables · 983 columns · 174 foreign keys** — the two beyond this
+contract's 70 are `audit_chain_state`, an internal table from migration
+`0011`, and `alembic_version`, which is Alembic's own bookkeeping.
 
 | # | Group | Table | Purpose | Key relationships |
 |---|---|---|---|---|
@@ -531,11 +533,13 @@ The canonical permission catalogue. Seeded from
 | `created_at` | `TIMESTAMPTZ` | NN | Insert time |
 
 **Indexes:** `UQ (permission_key)`; `IDX (group_key)`.
-**Notes:** The catalogue is **69 permissions in 15 groups** after the corrections
-in spec §6 and the Phase 5 sync permissions: inventory 9, sales 10,
-purchases 5, customers 5, finance 5, reports 7, settings 5, prescriptions 6,
-sync 4, dashboard 1, stock 4, devices 2, audit_logs 1, notifications 1 and
-help 1 — 66 in all. The authoritative count is whatever the catalogue
+**Notes:** The catalogue is **70 permissions in 15 groups** after the corrections
+in spec §6, the Phase 5 sync permissions, the Phase 8 audit-integrity,
+device-revocation and session-binding permissions and Wave 6's
+`notifications.view`: inventory 9, sales 10,
+purchases 5, customers 5, finance 5, reports 7, settings 6, prescriptions 6,
+sync 4, dashboard 1, stock 4, devices 3, audit_logs 2, notifications 2 and
+help 1 — 70 in all. The authoritative count is whatever the catalogue
 file contains at seed time; **the Administrator role must be seeded with every
 permission in this table**, not the current 24 of 41. A typo in
 `permission_key` creates a silently unreachable permission, so the seed
@@ -2569,12 +2573,11 @@ silently misses it.
 
 ## 9. Index and constraint summary
 
-Measured from a freshly migrated database at head `0015` — the 68 contract
-tables carry **277 indexes, 172 foreign keys, 861 check constraints and 17
-unique constraints**. The remaining 2 tables will add roughly 10 more indexes
-and 10 more check constraints when they are built. (A 69th table,
-`audit_chain_state`, comes from migration `0011` and is not part of this
-contract; `alembic_version` is Alembic's own.)
+Measured from a freshly migrated database at head `0017` — the 70 contract
+tables carry **286 indexes, 174 foreign keys, 168 check constraints and 17
+unique constraints**. (Two tables beyond this contract's 70 exist in the
+database: `audit_chain_state`, an internal table from migration `0011`, and
+`alembic_version`, which is Alembic's own.)
 
 The categories are:
 
@@ -2711,7 +2714,7 @@ describe it:
 
 | Document | What it is | How it is kept in step |
 |---|---|---|
-| `docs/database-erd.html` | The interactive entity relationship diagram — 70 tables, 970 columns, 179 foreign keys | Hand-maintained; the figures are the contract's |
+| `docs/database-erd.html` | The interactive entity relationship diagram — 70 tables, 978 columns, 174 foreign keys | Hand-maintained; the figures are the contract's |
 | `docs/data-dictionary.md` | Every column, typed, constrained and described | Hand-maintained |
 
 > **There is no generator.** An earlier revision of this plan described a

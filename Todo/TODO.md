@@ -143,16 +143,16 @@
 - [x] 2. Configure Docker for the Frontend
   - **Done in Phase 8** — `frontend/Dockerfile` builds the Next.js app as a non-root user and `infra/` holds the reverse proxy (Caddy) and the compose stack that puts the API, the database and the frontend behind one hostname. The proxy terminates TLS and the **database is not published to the LAN** — only the API talks to it. The installation guide (§3, §5) and the operations runbook carry the steps
 - [x] 3. Create the Required Files and Folders Based on the Backend API Documentation
-  - **Done across four sprints** — the frontend's structure now mirrors the backend's API groups. `src/lib/api/` holds one client module per group (`auth`, `staff`, `roles`, `catalogue`, `stock`, `sales`, `customers`, `purchases`, `prescriptions`, `finance`, `reports`, `devices`, `sync`, `settings`, `dashboard`, `system`), all over the single typed envelope in `src/lib/offline/api.ts`. `src/hooks/use-resource.ts` holds `useResource` (read) and `useAction` (write); `src/components/ui/resource-state.tsx` holds the loading/empty/error surface every page renders through. **187 endpoints are live** and 62 pages sit on them.
+  - **Done across four sprints** — the frontend's structure now mirrors the backend's API groups. `src/lib/api/` holds one client module per group (`auth`, `staff`, `roles`, `catalogue`, `stock`, `sales`, `customers`, `purchases`, `prescriptions`, `finance`, `reports`, `devices`, `sync`, `settings`, `dashboard`, `system`), all over the single typed envelope in `src/lib/offline/api.ts`. `src/hooks/use-resource.ts` holds `useResource` (read) and `useAction` (write); `src/components/ui/resource-state.tsx` holds the loading/empty/error surface every page renders through. **193 endpoints are live** and 62 pages sit on them.
 - [x] 4. Plan Frontend Sprints
   - **Five sprints, in dependency order** — Sprint 0 (the structure, the API client, the session and auth layer), Sprint 1 (the inventory and catalogue reads), Sprint 2 (sales, the till, invoices, staff, settings), Sprint 3 (the dashboard, the notifications, the support and the profile), Sprint 4 (the tests, the lint, the typecheck, the build and the docs). The order is the order of dependency: nothing could be wired until the client existed, and nothing could be tested until it was wired.
 - [x] 5. Develop the Frontend Sprint by Sprint
-  - **Done.** Every screen that has an endpoint reads it; every screen that does **not** has an endpoint says so on the screen, by name, in both locales (**DEC-33**). The catalogue grew from 957 to **1351 keys** per locale with exact key-set and placeholder parity, enforced by `npm run check:messages`. The suite is **196 tests across 17 files**. `npm run lint`, `npx tsc --noEmit`, `npm run test` and `npm run build` are all clean.
-  - **Four areas have no backend endpoint** — notifications, the notification preferences, the bank account details and the appearance palette. Each is recorded in `docs/api-contracts.md` §19 with what exists, what does not, and what the frontend does about it. **Seven of the original eleven have been closed** since: the tax-rule CRUD, the pharmacy profile, the password policy, the **three stock writes** (the adjustments, the transfers and the counts) and the **quotations** — all seven now render the server's own answer.
-  - **One filter is silently ignored.** `stock_status=low` is accepted by `GET /medicines` and `GET /stock` and **not applied** — the service declares the constant and branches only on `in_stock` and `out_of_stock`, so `low` falls through and returns every row. The frontend does not offer it as a filter option, and the dashboard's low-stock count comes from `GET /api/v1/dashboard`'s own `low_stock_count`, which the server computes.
+  - **Done.** Every screen that has an endpoint reads it; every screen that does **not** has an endpoint says so on the screen, by name, in both locales (**DEC-33**). The catalogue grew from 957 to **1380 keys** per locale with exact key-set and placeholder parity, enforced by `npm run check:messages`. The suite is **202 tests across 17 files**. `npm run lint`, `npx tsc --noEmit`, `npm run test` and `npm run build` are all clean.
+  - **Three areas have no backend endpoint** — the bank account details, the appearance palette and changing a tender. Each is recorded in `docs/api-contracts.md` §19 with what exists, what does not, and what the frontend does about it. **Eight of the original eleven have been closed** since: the tax-rule CRUD, the pharmacy profile, the password policy, the **three stock writes** (the adjustments, the transfers and the counts), the **quotations** and the **notifications** — all eight now render the server's own answer.
+  - **The `stock_status=low` filter is closed.** It was accepted by `GET /medicines` and `GET /stock` and **not applied** — the service declared the constant and branched only on `in_stock` and `out_of_stock`, so `low` fell through and returned every row. It now filters, and an unrecognised value is a `422` rather than a filter that quietly returns everything.
   - **Verifying the frontend against the API found a backend gap.** The frontend's own checks all passed, and the numbers did not agree with the server: the catalogue held **69** permission keys and the seeded `permissions` table held **67**. Two rights the routers enforce — `devices.view` and `settings.view_roles` — had never been seeded, so they were documented and unenforced. Migration `0013_seed_view_permissions` seeds them, the check now compares the catalogue to the **seeded table** rather than to a frontend mirror, and the frontend's static mirror and its generator are gone, because the permissions screen reads `GET /permissions` at runtime (**DEC-34**).
 - [x] 6. Perform Frontend Testing Through Test Automation
-  - **Done in Phase 5, extended by the frontend sprints** — `npm run test` runs vitest against jsdom with a faked IndexedDB. What is faked is the network, never the client logic. **196 tests across 17 files**: `tests/offline-sync.test.ts` (the outbox invariants, the exactly-once reconnect, the provisional-to-final receipt, the restart survival), `tests/offline-ui.test.tsx` (the receipt rendering and the offline Bangla rendering), `tests/i18n.test.ts` (the catalogue's key sets and placeholders), `tests/phase6-pages.test.tsx` (the GRN's three distinct numbers, the till's server-computed group discount), `tests/business-settings.test.tsx` (the settings the server holds, only the changed fields sent), `tests/devices-page.test.tsx` (the terminals, the approval and the one-time device key), `tests/sales-pages.test.tsx` (the sales the server returned, the receipt it built, the quotations the server returned), `tests/workspace-pages.test.tsx` (the profile from `GET /staff/me`, the password change, the missing notifications endpoint, the support answers), `tests/settings-pages.test.tsx` (the settings screens — the tax rules, the pharmacy profile, the real tenders, the working password change beside the policy read, the working theme), `tests/stock-documents-pages.test.tsx` (the adjustments' five types, the transfer's dispatch and receive, the count's post), `tests/quotations-page.test.tsx` (the quotations the server returned, the moves the status allows, the detail's snapshots, and the form carrying no price) and the format, barcode, print-layout and API-client tests.
+  - **Done in Phase 5, extended by the frontend sprints** — `npm run test` runs vitest against jsdom with a faked IndexedDB. What is faked is the network, never the client logic. **202 tests across 17 files**: `tests/offline-sync.test.ts` (the outbox invariants, the exactly-once reconnect, the provisional-to-final receipt, the restart survival), `tests/offline-ui.test.tsx` (the receipt rendering and the offline Bangla rendering), `tests/i18n.test.ts` (the catalogue's key sets and placeholders), `tests/phase6-pages.test.tsx` (the GRN's three distinct numbers, the till's server-computed group discount), `tests/business-settings.test.tsx` (the settings the server holds, only the changed fields sent), `tests/devices-page.test.tsx` (the terminals, the approval and the one-time device key), `tests/sales-pages.test.tsx` (the sales the server returned, the receipt it built, the quotations the server returned), `tests/workspace-pages.test.tsx` (the profile from `GET /staff/me`, the password change, the caller's own notifications, the support answers), `tests/settings-pages.test.tsx` (the settings screens — the tax rules, the pharmacy profile, the real tenders, the working password change beside the policy read, the working theme), `tests/stock-documents-pages.test.tsx` (the adjustments' five types, the transfer's dispatch and receive, the count's post), `tests/quotations-page.test.tsx` (the quotations the server returned, the moves the status allows, the detail's snapshots, and the form carrying no price) and the format, barcode, print-layout and API-client tests.
 
 ### Frontend Integration Sequence (spec §13)
 - [x] 1. Typed API client and common error handler
@@ -763,54 +763,125 @@ The contract's §11.2–§11.4. The dashboard's alerts (expiry, low stock, pendi
 work) are already computed by `GET /api/v1/dashboard`; the notifications table
 turns them into a **per-recipient inbox** with read and dismissed states.
 
-- [ ] 6.1 **Schema** — `backend/app/models/notifications.py`:
+- [x] 6.1 **Schema** — `backend/app/models/notifications.py`:
   `notifications` (`notification_type`, `title`, `body`, `severity`, `reference_type`,
   `reference_id`, `created_at`) and `notification_recipients`
   (`notification_id`, `staff_member_id`, `is_read`, `read_at`, `is_dismissed`,
   `dismissed_at`). The recipient row is what makes an inbox **per person**: the
   same notification is one row with many recipients, not one row per person.
-- [ ] 6.2 **Migration `0016`** — creates the two tables and the `bunotiq_append_only()`
+  — **Built.** The two tables, in `backend/app/models/notifications.py`. The
+  schema differs from the plan in two places, both forced by the contract: the
+  content is a **catalogue key** (`title` + `message_key` + `message_params`),
+  not a display string, so a notification can be shown in the member's own
+  language without the server knowing what language it is in (F-111); and the
+  row carries a **`dedupe_key`** under a partial unique index, which is what
+  stops the scheduled generator raising the same alert every night. The
+  recipient row holds `delivered_at`, `read_at` and `dismissed_at` — the
+  delivery state, and the only thing that changes.
+- [x] 6.2 **Migration `0016`** — creates the two tables and the `bunotiq_append_only()`
   trigger on `notifications` (the **content** is a fact and is never edited), while
   `notification_recipients` carries the read/dismissed flags and is therefore
   **mutable** — those flags are the only thing that changes.
-- [ ] 6.3 **Service** — `backend/app/services/notification_service.py`: the
+  — **Built.** `backend/alembic/versions/0016_notifications.py`. The trigger is
+  on `notifications` **only**; `notification_recipients` is mutable, because
+  `read_at` and `dismissed_at` change when the person acting changes them.
+- [x] 6.3 **Service** — `backend/app/services/notification_service.py`: the
   **generator** that turns the shop's state into notifications (an expiring batch
   becomes an expiry notification; a medicine at its reorder level becomes a
   low-stock notification; a pending approval becomes a pending-work notification),
   the inbox query for the calling staff member, the mark-read and the
   dismiss. The generator **reuses** the dashboard's own computation, so the inbox
   and the dashboard cannot disagree about what is low.
-- [ ] 6.4 **The generator runs on a schedule** — `backend/app/workers/` gains a
+  — **Built.** `backend/app/services/notification_service.py`. The inbox query
+  **starts** at `notification_recipients` and is bounded by the caller's own id —
+  the per-person filter is applied by the query, not after it. A notification
+  addressed to somebody else is `404 notification.not_found`, the same answer as
+  one that does not exist, so a member cannot learn of another member's
+  notifications by guessing ids. Reading it twice keeps the **first** `read_at`;
+  dismissing also reads.
+- [x] 6.4 **The generator runs on a schedule** — `backend/app/workers/` gains a
   notification job on the same cron entry the expiry job uses
   (`backend/docker/backup/crontab.example`), because a notification generated on
   every request would be a notification generated many times.
-- [ ] 6.5 **Router** — `backend/app/api/routers/notifications.py`:
+  — **Built.** `backend/app/workers/notification_generator.py`, run by
+  `python -m app.cli generate-notifications` on the expiry job's cron entry. It
+  owns its own session and commits.
+- [x] 6.5 **Router** — `backend/app/api/routers/notifications.py`:
   `GET /api/v1/notifications`, `POST /api/v1/notifications/{id}/read`,
   `POST /api/v1/notifications/{id}/dismiss`,
   `GET /api/v1/notifications/preferences`,
   `PATCH /api/v1/notifications/preferences`. The reads need
   `notifications.manage` (the catalogue's existing key); the writes need the same
   key plus CSRF.
-- [ ] 6.6 **The preferences are the column that already exists** —
+  — **Built.** `backend/app/api/routers/notifications.py` — **five** routes (the
+  plan counted five, and the unread count was added as a sixth operation
+  alongside them). **The key changed, and the change is the point.**
+  `notifications.manage` is Administrator-only, and using it meant a cashier
+  could not read the low-stock alerts about their own shelf. The contract
+  already named `notifications.view`; the catalogue did not have it. So the
+  catalogue grew `notifications.view`, every role holds it, and migration
+  `0017_seed_notifications_view` seeded it — the same seam DEC-34 recorded for
+  Phase 8. `notifications.manage` stays with the Administrator alone:
+  *generating* notifications for other people is not the same act as
+  *receiving* them. The preferences routes need only a **session**, because
+  every member has preferences.
+- [x] 6.6 **The preferences are the column that already exists** —
   `GET/PATCH /api/v1/notifications/preferences` read and write
   `staff_members.notification_preferences`, the JSONB column the staff schemas
   already carry. The preferences are **per staff member**: the endpoint writes the
   **calling member's own** row and no one else's. The shape is a closed set of
   booleans (one per notification type), so an unknown key is a `422`.
-- [ ] 6.7 **Tests** — the generator producing one notification per condition, the
+  — **Built.** The endpoint takes **no member id**, so there is nothing for a
+  caller to aim the write at somebody else's row — the row written is the one
+  the session belongs to, always. The closed set is the five notification types
+  (`low_stock`, `expiry`, `sale`, `purchase`, `system`); an unknown key or a
+  non-boolean is `422 validation.failed`, because a setting that is stored and
+  never read is a setting that silently does nothing. **Absent means on**: a key
+  the column does not hold is an alert the member has never been asked about, and
+  the generator treats that as *wanting* it.
+- [x] 6.7 **Tests** — the generator producing one notification per condition, the
   inbox showing only the calling member's notifications, the read and dismissed
   states, the preferences round-tripping through the JSONB column, the refusal to
   write another member's preferences, and the inbox agreeing with the dashboard's
   counts.
-- [ ] 6.8 **Frontend** — `frontend/src/lib/api/notifications.ts` (new module) and
+  — **Built.** `backend/tests/test_notifications_api.py` — **31 tests**, all
+  passing against a real PostgreSQL, covering the generator's one-per-condition
+  behaviour, the inbox's isolation, the read and dismiss states, the
+  preferences' round-trip, the refusal to write another member's row, and the
+  agreement with the dashboard's counts. Two of the tests found **real** gaps:
+  the read endpoint returned `200` for a notification the caller was not
+  addressed by, and the preferences test asserted the caller's own row was
+  unchanged after patching it. Both are fixed. The permission count moved from
+  69 to 70, and the catalogue, RBAC and seed tests were updated with it.
+- [x] 6.8 **Frontend** — `frontend/src/lib/api/notifications.ts` (new module) and
   `frontend/src/app/(dashboard)/notifications/page.tsx` rewritten from
   `UnavailablePanel` to a real inbox with the read and dismiss actions.
   `frontend/src/app/(dashboard)/settings/notifications/page.tsx` rewritten to the
   real preferences toggles. `UNAVAILABLE_ENDPOINTS.notifications` and
   `.notificationPreferences` are deleted, and the two screens stop pointing at
   the dashboard as a substitute.
-- [ ] 6.9 **Docs** — `docs/api-contracts.md` §11.2–§11.4 gain the endpoints and
+  — **Built.** `frontend/src/lib/api/notifications.ts`, a rewritten
+  `/notifications` page and a rewritten `/settings/notifications` page. The
+  topbar bell was rewritten too — it had **three hardcoded notifications**
+  about a shop that did not exist, and it now reads the **same endpoint** as
+  the page, so the two cannot disagree (F-86). Its failure state is
+  deliberately **not** "0 unread": a failed request sets the count to unknown,
+  because a zero would read as "nothing to do". The settings screen's toggles
+  hold **only the changed keys**, and read the server's answer for the rest,
+  so there is no second copy of the settings to drift.
+- [x] 6.9 **Docs** — `docs/api-contracts.md` §11.2–§11.4 gain the endpoints and
   the `notification.*` error codes; `docs/data-dictionary.md` gains the two tables.
+  — **Built.** `api-contracts.md` §11.2–§11.4 are rewritten with the five
+  routes, the query parameters, the response shapes and the refusals; the
+  `notification.not_found` code is in the registry; §19's two notification rows
+  are replaced by a write-up of what changed; the catalogue table gains
+  `notifications.view`; and the counts go from **187** live endpoints to
+  **193**, and from **69** permissions to **70**. The same stale claims were
+  corrected in `data-dictionary.md`, `database-planning.md`,
+  `product-specifications.md`, `features-planning.md`, `decisions.md` (which
+  gains **DEC-38**) and `database-erd.html`. The schema figures moved from
+  **68 tables · 957 columns · 172 foreign keys** to
+  **70 · 978 · 174** — the contract's 70 tables, all now built.
 
 ### Wave 7 — Bank account details, appearance and the tender switch
 

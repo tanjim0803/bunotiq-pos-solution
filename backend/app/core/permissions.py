@@ -9,7 +9,7 @@ against it by a test (DEC-34).
 `prescriptions.clinical_notes.view`, `audit_logs.view`. The group is the first
 dotted segment, so `group_key` is always derivable from `permission_key`.
 
-The catalogue is **69 permissions in 15 groups** (spec §6): 41 that already
+The catalogue is **70 permissions in 15 groups** (spec §6): 41 that already
 existed, 6 for Prescriptions, 14 that were missing entirely,
 `sales.batch.override`, added in Phase 4 for DEC-5, the four `sync.*`
 keys added in Phase 5 for the offline group, the `audit_logs.verify` key
@@ -19,6 +19,12 @@ the terminal list and reading the role catalogue are rights in their own
 right rather than a side effect of approving or changing something. The
 earlier "8 groups" figure in the docs was arithmetically impossible — the
 keys span 15 distinct first segments — and has been corrected.
+
+`notifications.view` was added in Phase 9's Wave 6 for the same reason:
+the inbox is **per person**, so reading your own alerts is a right in its
+own right rather than a side effect of being allowed to configure what
+the shop is told. `notifications.manage` — configuring notifications and
+their recipients — stays with the Administrator alone.
 
 Two permissions are deliberately separate:
 
@@ -481,6 +487,11 @@ _MISC: tuple[PermissionSpec, ...] = (
         sensitive=True,
     ),
     _spec(
+        "notifications.view",
+        "View Notifications",
+        "Read your own notifications, and mark them read or dismissed.",
+    ),
+    _spec(
         "notifications.manage",
         "Manage Notifications",
         "Configure notifications and their recipients.",
@@ -581,6 +592,10 @@ PHARMACIST_PERMISSIONS: tuple[str, ...] = _permissions(
     "sync.push",
     "sync.pull",
     "sync.view_conflicts",
+    # The inbox is **per person**, so every member who has one needs
+    # to be able to read it. Reading your own alerts is not an
+    # administrative act — it is part of doing the job.
+    "notifications.view",
 )
 
 #: The Cashier rings up sales and takes payment. They may see that a
@@ -600,6 +615,7 @@ CASHIER_PERMISSIONS: tuple[str, ...] = _permissions(
     "prescriptions.view",
     "sync.push",
     "sync.pull",
+    "notifications.view",
 )
 
 #: The Inventory Clerk looks after the catalogue and the stock.
@@ -624,6 +640,7 @@ INVENTORY_CLERK_PERMISSIONS: tuple[str, ...] = _permissions(
     "reports.inventory_reports",
     "reports.expiry.view",
     "sync.pull",
+    "notifications.view",
 )
 
 #: The Manager supervises. They approve purchases, void sales and apply
@@ -682,6 +699,9 @@ MANAGER_PERMISSIONS: tuple[str, ...] = _permissions(
     # able to alter the evidence without being able to inspect it, which
     # is the wrong way round.
     "audit_logs.view",
+    # The inbox is per person, so a Manager reads their own alerts like
+    # everyone else.
+    "notifications.view",
 )
 
 #: What each system role may do, keyed by role key.

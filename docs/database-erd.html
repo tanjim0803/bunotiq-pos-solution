@@ -560,17 +560,19 @@
           truth for column detail.
         </p>
         <p class="lede">
-          <strong>68 of the 70 are built.</strong> This diagram is the full
-          contract; the 2 tables still to come are the Phase 8 Notification
-          tables. The live schema at
-          head <code>0015</code> carries 68 tables, 957 columns and 172 foreign
-          keys.
+          <strong>All 70 are built.</strong> This diagram is the full
+          contract, and every table in it is in the database. The live schema
+          at head <code>0017</code> carries 72 tables, 983 columns and 174
+          foreign keys &#8212; the two beyond this contract are
+          <code>audit_chain_state</code>, an internal table from migration
+          <code>0011</code>, and <code>alembic_version</code>, which is
+          Alembic's own.
         </p>
       </div>
       <div class="stats">
         <div class="stat"><b id="sTables">70</b><span>Tables</span></div>
-        <div class="stat"><b id="sCols">970</b><span>Columns</span></div>
-        <div class="stat"><b id="sFks">179</b><span>Foreign keys</span></div>
+        <div class="stat"><b id="sCols">978</b><span>Columns</span></div>
+        <div class="stat"><b id="sFks">174</b><span>Foreign keys</span></div>
         <div class="stat"><b id="sGroups">11</b><span>Groups</span></div>
       </div>
     </header>
@@ -2007,7 +2009,7 @@
      "enum": []
     }
    ],
-   "notes": "The catalogue is 69 permissions in 15 groups after the corrections in spec §6 and the Phase 5 sync permissions: inventory 9, sales 10, purchases 5, customers 5, finance 5, reports 7, settings 5, prescriptions 6, sync 4, dashboard 1, stock 4, devices 2, audit_logs 1, notifications 1 and help 1 — 69 in all. The authoritative count is whatever the catalogue file contains at seed time; the Administrator role must be seeded with every permission in this table, not the current 24 of 41. A typo in permission_key creates a silently unreachable permission, so the seed validates every key against the catalogue file and fails the migration on a mismatch. The four sync permissions are sync.push, sync.pull, sync.view_conflicts and sync.resolve_conflicts — reading a conflict and resolving one are separate rights, because resolving may discard an operation the server has already seen.",
+   "notes": "The catalogue is 70 permissions in 15 groups after the corrections in spec §6, the Phase 5 sync permissions, the Phase 8 audit-integrity, device-revocation and session-binding permissions and Wave 6's notifications.view: inventory 9, sales 10, purchases 5, customers 5, finance 5, reports 7, settings 6, prescriptions 6, sync 4, dashboard 1, stock 4, devices 3, audit_logs 2, notifications 2 and help 1 — 70 in all. The authoritative count is whatever the catalogue file contains at seed time; the Administrator role must be seeded with every permission in this table, not the current 24 of 41. A typo in permission_key creates a silently unreachable permission, so the seed validates every key against the catalogue file and fails the migration on a mismatch. The four sync permissions are sync.push, sync.pull, sync.view_conflicts and sync.resolve_conflicts — reading a conflict and resolving one are separate rights, because resolving may discard an operation the server has already seen.",
    "indexes": "UQ (permission_key); IDX (group_key).",
    "constraints": "",
    "relationships": "",
