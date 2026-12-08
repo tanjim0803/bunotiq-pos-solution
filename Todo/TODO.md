@@ -210,3 +210,497 @@
 - [x] 24. Interactive API docs (`/docs`, `/redoc`, `/openapi.json`) were exposed in the production container — now disabled when `APP_ENV=production`, re-enabled with `ENABLE_API_DOCS=1`
 - [x] 25. `stock_movements` is specified append-only but has **no trigger** — found in Phase 6 while reconciling the docs against the database. `0003` built the table without the `bunotiq_append_only()` guard that `0002` gives the audit tables, so the rows were protected only by the application convention "never update a movement", which is a convention and not a guarantee. **Fixed in Phase 8**: migration `0011_audit_integrity_chain` gives `stock_movements` the `bunotiq_append_only()` trigger, and `docs/data-dictionary.md` §14.4 now lists it in the append-only tier
 - [x] 26. `staff_password_resets` was built in Phase 2 but never documented — found in Phase 6. The table is in the database and in the data dictionary, but it was missing from `docs/database-planning.md` §2, which is the source of truth, so the plan's inventory said 69 tables while the dictionary said 70. **Fixed in Phase 6**: the plan now lists it as table 70, with the reason it exists
+
+---
+
+## Phase 9 To-Do List — Closing the 11 specified-but-not-built gaps and the `stock_status=low` filter
+
+This is the plan for the work recorded in `docs/api-contracts.md` §19. Twelve items:
+the eleven areas with no backend endpoint, plus the one filter that is accepted and
+silently ignored.
+
+**The rule this plan keeps.** A gap is closed by **building the endpoint**, never by
+mocking the response. Every screen that currently reports a missing endpoint must,
+at the end of its wave, render the **server's own answer** — and when a screen has
+no endpoint even at the end, it must still *say so by name*. The frontend never
+carries a second copy of the truth.
+
+**What is already in place** (so these waves do not start from nothing):
+
+- **Every permission key already exists** in `backend/app/core/permissions.py` —
+  `sales.manage_quotations`, `notifications.manage`, `stock.adjust`,
+  `stock.transfer`, `stock.count`, `inventory.stock_adjustments`,
+  `inventory.stock_transfers`, `settings.general_settings`,
+  `settings.payment_settings`, `settings.invoice_settings`. **No new permission
+  key is needed** by any wave, so the catalogue does not grow and the seeded
+  `permissions` table does not need a new migration for grants.
+- **The number prefixes are already seeded** in `number_sequences` (migration
+  `0001`): `QUO-` (quotation), `ADJ-` (stock_adjustment), `TRF-` (stock_transfer).
+  A `stock_count` sequence (`STC-`) is **not** seeded and must be added by the
+  migration that introduces stock counts.
+- **`tax_rules` exists as a table and a model** (`backend/app/models/tax_rules.py`),
+  created empty by DEC-7, with `CHECK` constraints on `rate` (0–1) and `tax_type`
+  (`sales`/`exempt`/`purchase`). Only the **schema and the route** are missing.
+- **`pharmacy_profile` exists as a table and a model**, seeded with one row. Its
+  only consumer today is `receipt_service.py`. Only the **schema and the route**
+  are missing.
+- **`staff_members.notification_preferences`** is a JSONB column already carried by
+  the staff schemas. Only the **route** is missing.
+- **`medicines.reorder_level`** (`NUMERIC(14,3)`, `CHECK >= 0`) is the definition
+  of "low stock", and `dashboard_service._low_stock` already computes low stock as
+  `available <= reorder_level OR on_hand <= 0`, summed per medicine across
+  batches. The `stock_status=low` filter must use **that same definition** — one
+  definition, or the filter and the dashboard would disagree.
+- **The frontend API client is ready**: `frontend/src/lib/api/` has one module per
+  API group, `frontend/src/hooks/use-resource.ts` has `useResource`/`useAction`,
+  and `frontend/src/components/ui/resource-state.tsx` is the shared
+  loading/empty/error surface. `frontend/src/lib/api/stock.ts` holds the
+  `UNAVAILABLE_ENDPOINTS` map that each wave deletes from.
+
+### Wave 1 — The `stock_status=low` filter (the one that is not a missing endpoint)
+
+The endpoint works; the **filter** does not. `catalogue_service.list_medicines`
+and `stock_service.list_stock_levels` both declare `STOCK_STATUS_LOW = "low"` and
+then branch only on `in_stock` and `out_of_stock`, so `low` falls through and
+returns **every row**. A value that is accepted and does nothing looks exactly
+like a filter that works.
+
+- [x] 1.1 **Extract the low-stock definition into one shared place** —
+  `backend/app/services/stock_status_service.py`, exposing a single
+  `low_stock_condition()` that yields the SQL condition
+  `available <= medicines.reorder_level OR on_hand <= 0`, aggregated per medicine
+  across batches. The dashboard and the filter then read **one** definition.
+  **Done**: the module holds `medicine_stock_totals()`,
+  `low_stock_condition()` and `low_stock_medicine_ids()`, and
+  `dashboard_service._low_stock` was **rewritten to read it** rather than
+  carry its own copy of the rule
+- [x] 1.2 **Apply it in `catalogue_service.list_medicines`** — branch on
+  `STOCK_STATUS_LOW` and add the condition. The medicine list is per-medicine, so
+  the condition compares the medicine's summed available against its own
+  `reorder_level`.
+- [x] 1.3 **Apply it in `stock_service.list_stock_levels`** — the stock list is
+  per (batch, location). The same aggregate is needed here, so the condition
+  joins the medicine's summed available; a row whose medicine is low **and** whose
+  own available is positive is a low-stock row. Document the reading explicitly
+  in the service docstring, because the two lists have different grains.
+- [x] 1.4 **Make an unknown value a `422`, not a silent no-op** — the filter
+  parameter becomes an enum (`in_stock`/`low`/`out_of_stock`) at the router, so an
+  unrecognised value is refused at the edge. This is the real fix for the class of
+  bug: a filter that cannot silently do nothing. **Done**: the parameter is a
+  `StockStatus` `Literal` on both routers, so FastAPI refuses an unknown value
+  and the OpenAPI schema carries the enum
+- [x] 1.5 **Tests** — `low` returns only the low-stock medicines and excludes a
+  medicine with stock above its reorder level; the same for the stock list; an
+  unknown value is `422`; the filter's result **agrees with the dashboard's**
+  `low_stock_count` for the same catalogue (the two must not drift).
+  **Done**: `backend/tests/test_stock_status_filter.py`, 9 tests
+- [x] 1.6 **Frontend** — `frontend/src/app/(dashboard)/inventory/medicines/page.tsx`
+  and `inventory/stock/page.tsx` add `low` as a real filter option (the API
+  client types in `frontend/src/lib/api/catalogue.ts:203` and `stock.ts:110`
+  already allow it). `frontend/src/lib/i18n/{en,bn}.json` gain the option label.
+  **Done**: the option label key `inventory.medicines.lowStock` **already
+  existed** in both bundles ("Low Stock" / "স্টক কম"), so no new key was
+  needed. The POS page's "Low" badge also read a hardcoded `10` rather than
+  the medicine's `reorder_level` — a second definition of "low stock" in the
+  browser — and now reads the server's figure
+- [x] 1.7 **Docs** — `docs/api-contracts.md` §4.1 and the table at line 725 lose the
+  "**`low` is accepted but not applied**" warnings; §19's paragraph on the
+  `low` gap is rewritten to record that it is **closed** and to say what the
+  definition is. `docs/data-dictionary.md` records the new service.
+  **Done**: `docs/decisions.md` (DEC-33's awkward case) and
+  `docs/product-specifications.md` §1 also carried the stale claim and were
+  corrected in the same change
+
+### Wave 2 — Tax rules (read and write the tax configuration)
+
+The table exists and is empty; `pricing_service` resolves the active rule
+internally. DEC-7's **rate** stays provisional pending the pilot pharmacy, so this
+wave **builds the CRUD and does not invent a rate**. An empty table resolves to
+zero tax, which is a valid, tested configuration.
+
+- [ ] 2.1 **Schema** — `backend/app/schemas/tax_rules.py`: `TaxRuleResponse`,
+  `TaxRuleCreate`, `TaxRuleUpdate` (all-optional), `TaxRuleListResponse`. The
+  `rate` is a **ratio** (`0.1500` is 15%) and travels as a **string** at the
+  column's own scale (`NUMERIC(7,4)`), like every other money and rate figure.
+  `tax_type` is a closed `Literal` matching the table's `CHECK`.
+- [ ] 2.2 **Service** — `backend/app/services/tax_rule_service.py`: list (with
+  `is_active`/`tax_type` filters and pagination), get, create, update, deactivate.
+  The **code is unique among active rules** (the table's partial unique index) and
+  a deactivated rule releases its code.
+- [ ] 2.3 **Router** — `backend/app/api/routers/tax_rules.py`:
+  `GET /api/v1/tax-rules`, `POST /api/v1/tax-rules`, `GET /api/v1/tax-rules/{id}`,
+  `PATCH /api/v1/tax-rules/{id}`. Read needs `settings.general_settings`; write
+  needs `settings.general_settings` **and** CSRF. Registered in
+  `backend/app/api/routes.py`.
+- [ ] 2.4 **The default rule** — `is_default` is **exactly one** rule at a time.
+  Setting a new default demotes the old one in the same transaction, so
+  `pricing_service`'s resolution can never find two defaults or none.
+- [ ] 2.5 **Deactivation, not deletion** — a rule that has been used on a sale is
+  **deactivated** (`is_active = false`), never deleted: `sale_items.tax_rule_id`
+  points at it and the receipt's tax snapshot must keep its reference. Deleting a
+  referenced rule is refused.
+- [ ] 2.6 **Tests** — the CRUD, the code's partial uniqueness and release, the
+  one-default rule, the deactivation of a referenced rule, the `422` on an unknown
+  `tax_type`, the rate as a string at `NUMERIC(7,4)`, the permission and CSRF
+  guards, and that `pricing_service` picks up a newly created default on the next
+  sale.
+- [ ] 2.7 **Frontend** — `frontend/src/lib/api/tax-rules.ts` (new module) and
+  `frontend/src/app/(dashboard)/settings/tax/page.tsx` rewritten from
+  `UnavailablePanel` to a real list, a create form and a deactivate action, with
+  the **rate shown as a percentage** and the server's ratio sent back unchanged.
+  `UNAVAILABLE_ENDPOINTS.taxRules` is deleted. The i18n namespace
+  `settings.tax.*` gains the new keys in **both** locales, written from one table
+  of `[key, english, bangla]` triples as Phase 7 did.
+- [ ] 2.8 **Docs** — `docs/api-contracts.md` §12 gains the four endpoints and the
+  `tax_rule.*` error codes; §19's tax row is rewritten to record that it is
+  closed. `docs/decisions.md` gains the decision on deactivation-over-deletion.
+
+### Wave 3 — Pharmacy profile and the remaining settings reads
+
+`pharmacy_profile` is a table, a model and a seeded row. The settings that the
+contract puts on the pharmacy and security screens — the **password policy** and
+the **session timeout** — live in `backend/app/core/passwords.py` and the
+session service. Both are read-only views: the policy is code, not configuration,
+so the endpoint **reports the policy the server actually enforces** and does not
+let a client change it.
+
+- [ ] 3.1 **Schema** — `backend/app/schemas/pharmacy.py`:
+  `PharmacyProfileResponse`, `PharmacyProfileUpdate`. The row's columns are the
+  data dictionary's; the money and identifier figures travel as strings.
+- [ ] 3.2 **Router** — `GET /api/v1/settings/pharmacy` and
+  `PATCH /api/v1/settings/pharmacy` in `backend/app/api/routers/settings.py`
+  (the settings router already holds `settings.general_settings`, so the
+  pharmacy profile joins it there rather than in a router of its own). Read and
+  write both need `settings.general_settings`; the write needs CSRF.
+- [ ] 3.3 **The security policy read** — `GET /api/v1/settings/security` returns
+  the password policy the server enforces (minimum length, whether uppercase,
+  digits and special characters are required, the lockout threshold and the
+  backoff window, the idle and absolute session timeouts) — **read-only**. It is
+  read from the same constants the password service and the session service use,
+  so the screen cannot describe a policy the server does not apply. A write
+  endpoint is **not** built: the policy is enforced in code, and a setting that
+  does not change the enforcement is a lie.
+- [ ] 3.4 **Tests** — the profile read and update, the validation on the update,
+  the permission and CSRF guards, and that the security policy the endpoint
+  reports **matches** the constants `passwords.py` and the session service
+  actually enforce (a test that compares the endpoint's answer to the enforcing
+  constants, so the two cannot drift).
+- [ ] 3.5 **Frontend** — `frontend/src/app/(dashboard)/settings/pharmacy/page.tsx`
+  and `settings/security/page.tsx` rewritten to read the server's answer. The
+  security screen keeps its **working** password change (it already posts to
+  `POST /api/v1/auth/password/change`) beside the now-real policy read.
+  `UNAVAILABLE_ENDPOINTS.pharmacyProfile` and `.securityPolicy` are deleted.
+- [ ] 3.6 **Docs** — `docs/api-contracts.md` §12 gains the three endpoints;
+  §19's pharmacy-profile and password-policy rows are rewritten as closed.
+
+### Wave 4 — Stock adjustments, transfers and counts (the three stock writes)
+
+This is the largest wave: three new document families, and all three write the
+**append-only** `stock_movements` ledger. `routers/stock.py` currently serves
+**four `GET`s and no writes**.
+
+- [ ] 4.1 **Schema — adjustments** — `backend/app/models/stock_adjustments.py`:
+  `stock_adjustments` (header: `adjustment_number` from `ADJ-`, `adjustment_type`
+  ∈ `addition`/`subtraction`/`expiry`/`damage`/`restock`, `reason_code` ∈ the six
+  the contract fixes, `notes`, `status`, `total_quantity`, `total_value`) and
+  `stock_adjustment_items` (`medicine_id`, `batch_id`, `location_id`, `quantity`,
+  `quantity_before`, `quantity_after`, `unit_cost`, `total_value`). The header is
+  `CHECK`-constrained on the type and the reason code, so an unknown value cannot
+  be written by a migration, a console or a hand-edited row.
+- [ ] 4.2 **Schema — transfers** — `backend/app/models/stock_transfers.py`:
+  `stock_transfers` (`transfer_number` from `TRF-`, `from_location_id`,
+  `to_location_id`, `status`, `notes`) and `stock_transfer_items`. The two
+  locations are `CHECK`-constrained to be **different**.
+- [ ] 4.3 **Schema — counts** — `backend/app/models/stock_counts.py`:
+  `stock_counts` (`count_number`, `location_id`, `counted_at`, `status`, `notes`)
+  and `stock_count_items` (`medicine_id`, `batch_id`, `system_quantity`,
+  `counted_quantity`, `variance_quantity`, `unit_cost`). A count's header is
+  immutable once posted; the variance is the difference and is never edited.
+- [ ] 4.4 **Migration `0014`** — creates the six tables in dependency order, seeds
+  the `stock_count` sequence (`STC-`), and gives every one of the six the
+  `bunotiq_append_only()` trigger, because **a posted document is never edited** —
+  a mistake is a correcting movement, exactly as Phase 4 did for a sale.
+- [ ] 4.5 **Service — the movement writer** — the three services share one
+  internal writer in `backend/app/services/stock_adjustment_service.py` (or a
+  small `stock_write_service.py`) that, in **one transaction**, locks the
+  `stock_levels` rows `FOR UPDATE` in a deterministic order, writes the new
+  quantity, and appends the `stock_movements` row with `quantity_before`,
+  `quantity_delta` and `quantity_after`. The ledger's
+  `CHECK (quantity_after = quantity_before + quantity_delta)` then holds by
+  construction. **Either all of it lands or none of it does** — a half-applied
+  adjustment is a stock figure nobody can defend.
+- [ ] 4.6 **Service — adjustments** — create (posted), list, get, and the five
+  types' semantics: `addition` and `restock` **increase** the quantity,
+  `subtraction`, `expiry` and `damage` **decrease** it. An adjustment that would
+  take a batch's available below zero is **refused** unless
+  `business_settings.allow_negative_stock` is on — and the refusal says which.
+- [ ] 4.7 **Service — transfers** — create (posted). A transfer moves the stock
+  between two locations and writes **two** movements: a `transfer_out` at the
+  source and a `transfer_in` at the destination, with **equal and opposite**
+  deltas. The total is conserved across the two locations, and the transfer is
+  the single document that says so.
+- [ ] 4.8 **Service — counts** — create (draft), then **post**: for each counted
+  item the difference between the counted quantity and the system quantity
+  becomes a `stock_count` movement, and the count's status becomes `posted`. The
+  **system quantity is snapshotted into the item row** at the moment of posting,
+  so the variance is the difference between what was counted and what the shelf
+  was believed to hold, and it cannot be recomputed later against a quantity that
+  has since moved.
+- [ ] 4.9 **Routers** — `backend/app/api/routers/stock.py` gains
+  `POST/GET /api/v1/stock-adjustments`, `GET /api/v1/stock-adjustments/{id}`,
+  `POST/GET /api/v1/stock-transfers`, `GET /api/v1/stock-transfers/{id}`,
+  `POST/GET /api/v1/stock-counts`, `GET /api/v1/stock-counts/{id}`,
+  `POST /api/v1/stock-counts/{id}/post`. The writes need `stock.adjust`,
+  `stock.transfer` and `stock.count` respectively (plus the `inventory.*`
+  companions the catalogue already grants), and every write needs CSRF and an
+  `Idempotency-Key`.
+- [ ] 4.10 **Tests** — the three document families end to end against real
+  PostgreSQL: the movement ledger's before/after for every type, the negative-stock
+  refusal, the transfer's equal-and-opposite pair and the conserved total, the
+  count's snapshot and variance, the append-only trigger refusing an `UPDATE`,
+  the idempotent replay returning the original document, and the rollback leaving
+  **zero** rows when a transaction fails midway.
+- [ ] 4.11 **Frontend** — `inventory/adjustments/page.tsx`,
+  `inventory/transfers/page.tsx` and a new `inventory/counts/page.tsx` are
+  rewritten from `UnavailablePanel` to real forms posting to the API. The five
+  adjustment types and the six reason codes stay **exactly** as they are today
+  (`ADJUSTMENT_TYPES` and `ADJUSTMENT_REASON_CODES` in
+  `frontend/src/lib/api/stock.ts`) — the contract fixed them and the server now
+  enforces them. `UNAVAILABLE_ENDPOINTS.stockAdjustments`, `.stockTransfers` and
+  `.stockCounts` are deleted.
+- [ ] 4.12 **Docs** — `docs/api-contracts.md` §4.3–§4.7 gain the endpoints and the
+  `stock_adjustment.*`, `stock_transfer.*` and `stock_count.*` error codes;
+  `docs/data-dictionary.md` gains the six tables; `docs/decisions.md` gains the
+  decision on the one-transaction write and the snapshot-at-posting rule.
+
+### Wave 5 — Quotations
+
+`QUO-` is seeded and the permission key exists. A quotation is a **priced offer
+that is not a sale**: it never touches stock and never posts money.
+
+- [ ] 5.1 **Schema** — `backend/app/models/quotations.py`: `quotations`
+  (`quotation_number` from `QUO-`, `customer_id`, `status` ∈
+  `draft`/`sent`/`accepted`/`rejected`/`expired`, `valid_until`, `subtotal`,
+  `discount_amount`, `tax_amount`, `total_amount`, `notes`) and
+  `quotation_items` (`medicine_id`, `batch_id`, `unit_id`, `quantity`,
+  `unit_price`, `discount_percent`, `tax_rate_snapshot`, `line_total`, the
+  medicine-name snapshot). The **snapshots** are what the printed quote renders
+  from, so a later price change cannot rewrite what the customer was told.
+- [ ] 5.2 **Migration `0015`** — creates the two tables and gives them the
+  append-only trigger for their status lifecycle? **No** — a quotation's status
+  *does* change (`draft` → `sent` → `accepted`), so it is **not** append-only.
+  It is instead guarded by a **restricted trigger** in the style of the one
+  `0011` gives `sales`: the money columns are immutable once set, and only the
+  documented status transitions are permitted. The rule is stated in the
+  migration's own comment.
+- [ ] 5.3 **Service** — `backend/app/services/quotation_service.py`: create
+  (draft), list, get, update (draft only), send, accept, reject, and
+  **convert to a sale**. The prices are computed by the **existing**
+  `pricing_service` — the server remains the sole authority on price, discount,
+  tax and totals, exactly as in Phase 4 and Phase 6. A client-sent total is
+  ignored and recomputed, never compared.
+- [ ] 5.4 **Router** — `backend/app/api/routers/sales.py` gains
+  `GET/POST /api/v1/quotations`, `GET /api/v1/quotations/{id}`,
+  `PATCH /api/v1/quotations/{id}`, `POST /api/v1/quotations/{id}/send`,
+  `POST /api/v1/quotations/{id}/accept`, `POST /api/v1/quotations/{id}/reject`,
+  `POST /api/v1/quotations/{id}/convert-to-sale`. Every route needs
+  `sales.manage_quotations`; the writes need CSRF and an `Idempotency-Key`.
+- [ ] 5.5 **The conversion is one transaction** — converting an accepted
+  quotation to a sale calls `sale_service.post_sale()` rather than duplicating
+  it, so the sale, its lines, its tenders, its stock movements and its stock
+  levels are written exactly as an ordinary till sale is. A quotation is a
+  **promise**; the sale is the fact, and the fact is written by the same code
+  that writes every other sale.
+- [ ] 5.6 **Expiry** — a quotation past its `valid_until` is marked `expired` by
+  a nightly job (the pattern `prescription_service` already uses for
+  prescriptions), and it can no longer be converted.
+- [ ] 5.7 **Tests** — the lifecycle, the pricing coming from `pricing_service`
+  and not from the client, the money columns refusing an edit, the permitted and
+  refused status transitions, the conversion writing a real sale with the right
+  stock movements, the expiry job, and the rollback leaving zero rows.
+- [ ] 5.8 **Frontend** — `frontend/src/lib/api/quotations.ts` (new module) and
+  `frontend/src/app/(dashboard)/sales/quotations/page.tsx` rewritten to a real
+  list, a create form and the lifecycle actions. `UNAVAILABLE_ENDPOINTS.quotations`
+  is deleted.
+- [ ] 5.9 **Docs** — `docs/api-contracts.md` §5.7 gains the seven endpoints and
+  the `quotation.*` error codes; §19's quotation row is rewritten as closed.
+
+### Wave 6 — Notifications and notification preferences
+
+The contract's §11.2–§11.4. The dashboard's alerts (expiry, low stock, pending
+work) are already computed by `GET /api/v1/dashboard`; the notifications table
+turns them into a **per-recipient inbox** with read and dismissed states.
+
+- [ ] 6.1 **Schema** — `backend/app/models/notifications.py`:
+  `notifications` (`notification_type`, `title`, `body`, `severity`, `reference_type`,
+  `reference_id`, `created_at`) and `notification_recipients`
+  (`notification_id`, `staff_member_id`, `is_read`, `read_at`, `is_dismissed`,
+  `dismissed_at`). The recipient row is what makes an inbox **per person**: the
+  same notification is one row with many recipients, not one row per person.
+- [ ] 6.2 **Migration `0016`** — creates the two tables and the `bunotiq_append_only()`
+  trigger on `notifications` (the **content** is a fact and is never edited), while
+  `notification_recipients` carries the read/dismissed flags and is therefore
+  **mutable** — those flags are the only thing that changes.
+- [ ] 6.3 **Service** — `backend/app/services/notification_service.py`: the
+  **generator** that turns the shop's state into notifications (an expiring batch
+  becomes an expiry notification; a medicine at its reorder level becomes a
+  low-stock notification; a pending approval becomes a pending-work notification),
+  the inbox query for the calling staff member, the mark-read and the
+  dismiss. The generator **reuses** the dashboard's own computation, so the inbox
+  and the dashboard cannot disagree about what is low.
+- [ ] 6.4 **The generator runs on a schedule** — `backend/app/workers/` gains a
+  notification job on the same cron entry the expiry job uses
+  (`backend/docker/backup/crontab.example`), because a notification generated on
+  every request would be a notification generated many times.
+- [ ] 6.5 **Router** — `backend/app/api/routers/notifications.py`:
+  `GET /api/v1/notifications`, `POST /api/v1/notifications/{id}/read`,
+  `POST /api/v1/notifications/{id}/dismiss`,
+  `GET /api/v1/notifications/preferences`,
+  `PATCH /api/v1/notifications/preferences`. The reads need
+  `notifications.manage` (the catalogue's existing key); the writes need the same
+  key plus CSRF.
+- [ ] 6.6 **The preferences are the column that already exists** —
+  `GET/PATCH /api/v1/notifications/preferences` read and write
+  `staff_members.notification_preferences`, the JSONB column the staff schemas
+  already carry. The preferences are **per staff member**: the endpoint writes the
+  **calling member's own** row and no one else's. The shape is a closed set of
+  booleans (one per notification type), so an unknown key is a `422`.
+- [ ] 6.7 **Tests** — the generator producing one notification per condition, the
+  inbox showing only the calling member's notifications, the read and dismissed
+  states, the preferences round-tripping through the JSONB column, the refusal to
+  write another member's preferences, and the inbox agreeing with the dashboard's
+  counts.
+- [ ] 6.8 **Frontend** — `frontend/src/lib/api/notifications.ts` (new module) and
+  `frontend/src/app/(dashboard)/notifications/page.tsx` rewritten from
+  `UnavailablePanel` to a real inbox with the read and dismiss actions.
+  `frontend/src/app/(dashboard)/settings/notifications/page.tsx` rewritten to the
+  real preferences toggles. `UNAVAILABLE_ENDPOINTS.notifications` and
+  `.notificationPreferences` are deleted, and the two screens stop pointing at
+  the dashboard as a substitute.
+- [ ] 6.9 **Docs** — `docs/api-contracts.md` §11.2–§11.4 gain the endpoints and
+  the `notification.*` error codes; `docs/data-dictionary.md` gains the two tables.
+
+### Wave 7 — Bank account details, appearance and the tender switch
+
+The last three gaps. Two of them are **new settings** and one is a **missing
+route for an existing contract**.
+
+- [ ] 7.1 **Bank account details** — the shop's bank account, for a receipt or an
+  invoice to show. A new table `bank_accounts` on `business_settings`' location:
+  `id`, `bank_name`, `account_name`, `account_number`, `routing_number` (BD),
+  `branch`, `is_default`, `is_active`, `deleted_at`. The account number is a
+  **sensitive** figure: it is written by the owner and read by the owner's
+  permission only. `REDACTED_KEYS` in `backend/app/core/logging.py` carries
+  `card_number` and `cvv` but **not** `account_number` or `routing_number`, so
+  the redaction layer gains both — otherwise a request body logged whole would
+  carry the shop's bank account into the log store.
+- [ ] 7.2 **Router** — `GET/POST /api/v1/settings/bank-accounts`,
+  `PATCH/DELETE /api/v1/settings/bank-accounts/{id}`. The write needs
+  `settings.payment_settings`; the delete is a **soft delete** (the
+  `deleted_at` column), so a bank account that appeared on a printed receipt
+  keeps its reference.
+- [ ] 7.3 **Appearance** — the palette and the theme. The theme **already works**
+  (the top bar's toggle writes `bunotiq-theme` to `localStorage`, and
+  `public/theme-init.js` reads it), so it is **not** broken by this wave and the
+  selector is not touched. What is missing is the **palette** — the colours that
+  are compiled into `frontend/src/app/globals.css`. The endpoint
+  `GET /api/v1/settings/appearance` returns the palette the server holds, so the
+  shop's colours are a **setting** rather than a rebuild. A new table
+  `appearance_settings` (one row) holds the palette's tokens and their hex
+  values, and `PUT /api/v1/settings/appearance` writes it. The build keeps its
+  compiled-in defaults; the endpoint's answer is the **override**, and the
+  frontend applies it as a CSS-variable override on top of the compiled palette.
+- [ ] 7.4 **The tender switch** — `PATCH /api/v1/payment-methods/{id}` is in the
+  contract and **not served**. The endpoint is built: it toggles a tender's
+  `is_active`, so a tender the shop no longer accepts stops appearing in
+  `GET /api/v1/payment-methods` and stops being accepted at the till. A tender
+  that **has been used** on a posted sale is **deactivated, never deleted** — the
+  sale's `payment_method_id` points at it and the receipt must keep its reference.
+- [ ] 7.5 **Tests** — the bank account CRUD and its soft delete, the redaction of
+  the account number in a log payload, the appearance read and write, the theme
+  toggle still working after the wave, the tender deactivation and its effect on
+  `GET /api/v1/payment-methods`, and the refusal to delete a used tender.
+- [ ] 7.6 **Frontend** — `frontend/src/lib/api/settings.ts` gains the three
+  endpoints; `settings/payment/page.tsx` shows the shop's real tenders with the
+  **working switch** and the real bank accounts, and `settings/appearance/page.tsx`
+  shows the server's palette beside the theme selector that already works.
+  `UNAVAILABLE_ENDPOINTS.bankAccount` and `.appearance` are deleted.
+- [ ] 7.7 **Docs** — `docs/api-contracts.md` §12 gains the endpoints; §19's bank,
+  appearance and tender rows are rewritten as closed.
+
+### Wave 8 — Closing the loop
+
+- [ ] 8.1 **`docs/api-contracts.md` §19 is rewritten** — the eleven rows become a
+  table of the **closures**: what each area serves now, the endpoints, and the
+  wave that closed it. The section survives (a future gap needs somewhere to be
+  recorded) but it no longer lists these areas as missing.
+- [ ] 8.2 **`UNAVAILABLE_ENDPOINTS` is emptied or removed** — the map in
+  `frontend/src/lib/api/stock.ts` holds one list of what this build does not
+  serve. When the last entry goes, the map goes, and every `UnavailablePanel` and
+  every `common.notAvailableInThisBuild` message goes with it — a message that
+  says "not available in this build" on a screen that **is** available is a lie
+  in the opposite direction.
+- [ ] 8.3 **The i18n bundles are re-checked** — `npm run check:messages` must pass
+  with the new keys in **both** locales. Any key that becomes orphaned by a
+  closed wave is removed from **both** bundles in the same change, so the two
+  never drift.
+- [ ] 8.4 **The counts are updated** — `docs/api-contracts.md`'s header says how
+  many endpoints are live; it is now the previous number plus this wave's
+  endpoints. `docs/data-dictionary.md`, `docs/database-planning.md` and
+  `docs/database-erd.html` gain the new tables, so the four documents agree.
+- [ ] 8.5 **`docs/decisions.md` gains the new decisions** — one per wave that
+  made a choice worth recording (deactivation over deletion, the snapshot at
+  posting, the equal-and-opposite transfer pair, the read-only security policy).
+- [ ] 8.6 **`backend/scripts/security_check.py` still passes** — every new route
+  declares a permission, is CSRF-protected on its writes, and uses a real
+  permission key. The script is the project's own rule that *every route has a
+  permission check*, and a new route that skips it is a **Critical** finding.
+- [ ] 8.7 **The full verification** — `ruff check`, `ruff format --check`,
+  `mypy app` (strict), `pytest -q` (all passing, against real PostgreSQL),
+  `alembic check` clean, and the migration round-trip (upgrade → downgrade to
+  base → upgrade again) against PostgreSQL; on the frontend `npm run check:messages`,
+  `npm run lint` (0 errors), `npx tsc --noEmit`, `npm run test` and
+  `npm run build` all clean.
+- [ ] 8.8 **A live probe** — the endpoints are probed against a running uvicorn
+  server, not only through the test suite: a stock adjustment writes a movement
+  whose before/after balance, a transfer's two movements conserve the total, a
+  count's variance, a tax rule created then read back, a quotation converted to a
+  real sale, a notification generated and read, a tender deactivated and gone from
+  the list, and `stock_status=low` returning only the low-stock rows. The probe
+  data is removed afterwards and the database is returned to its seeded state.
+- [ ] 8.9 **The pilot-facing documents are updated** — `docs/staff-guide.md` gains
+  the new till procedures (a count, a transfer, a quotation), and
+  `docs/pilot-deployment.md` §3's "what must be true before the day" checklist
+  gains the new settings that must be set before the pilot opens.
+
+### Notes and constraints for whoever builds this
+
+- **No wave invents data.** A quotation has no price until the server prices it; a
+  tax rule has no rate until the pilot sets one (DEC-7 stays provisional); a
+  notification appears only when the shop's state actually produces one.
+- **The permission catalogue does not grow.** Every key this plan needs is
+  already in `backend/app/core/permissions.py` and already granted. If a wave
+  needs a key that is not there, that is a signal the design is wrong — record a
+  decision and seed the key properly, the way `0013` did, rather than adding a
+  guard that resolves to nothing.
+- **The server stays the sole authority** on price, discount, tax and totals.
+  Every wave that touches money computes it server-side and ignores the client's
+  figure.
+- **Every document that has been posted is immutable.** Corrections are new
+  documents against the old one, never edits — the rule Phase 4 established for
+  sales and Phase 8 enforced with a trigger.
+- **The append-only trigger is not applied to a mutable document.** A quotation's
+  status changes, so it gets the restricted trigger `0011` gives `sales`, not the
+  append-only one. `notification_recipients` carries read flags and is therefore
+  mutable too.
+- **Money and quantities are strings at the column's own scale.** `NUMERIC(14,2)`
+  for money, `NUMERIC(14,3)` for quantities, `NUMERIC(7,4)` for a rate — never a
+  float, and never a re-rendered figure that loses its decimals.
+- **One definition per concept.** The `low` filter and the dashboard's low-stock
+  count must read the same definition; the notification generator and the
+  dashboard must read the same computation; the tender list and the till's tender
+  buttons must read the same endpoint. Two copies of a rule will disagree, and
+  the disagreement will look like a data error.
+- **Each wave is independently shippable.** If wave 5 cannot be finished, waves
+  1–4 still leave the build green and the screens still say what is missing. A
+  half-finished wave leaves the endpoint **absent** — never half-served.

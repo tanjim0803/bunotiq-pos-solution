@@ -84,7 +84,8 @@ export default function MedicinesPage() {
       listMedicines({
         search: query.trim() || undefined,
         category_id: category === "all" ? undefined : category,
-        stock_status: status === "all" ? undefined : (status as "in_stock" | "out_of_stock"),
+        stock_status:
+          status === "all" ? undefined : (status as "in_stock" | "low" | "out_of_stock"),
         page,
         page_size: PAGE_SIZE,
       }),
@@ -106,6 +107,7 @@ export default function MedicinesPage() {
     () => [
       { value: "all", label: t("inventory.medicines.allStatus") },
       { value: "in_stock", label: t("inventory.medicines.inStock") },
+      { value: "low", label: t("inventory.medicines.lowStock") },
       { value: "out_of_stock", label: t("inventory.medicines.outOfStock") },
     ],
     [t],

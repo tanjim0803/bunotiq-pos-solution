@@ -722,9 +722,15 @@ gain the ability to re-hash it.
 | `form_id` | |
 | `is_active` | Default `true` |
 | `requires_prescription` | |
-| `stock_status` | `in_stock` \| `low` \| `out_of_stock` — **`low` is accepted but not applied**; see §4.1 |
+| `stock_status` | `in_stock` \| `low` \| `out_of_stock` — a closed set; an unrecognised value is a `422`. See §4.1 for what `low` means |
 | `sort` | `name` (default), `medicine_code`, `created_at` |
 | `page`, `page_size` | |
+
+> **`low` on this list is a verdict on the medicine.** The list is one line
+> per medicine, so `low` compares the medicine's total available (summed
+> over every batch) with **its own** `reorder_level`. The stock list
+> (§4.1) is per (batch, location), so there `low` returns the *rows* of a
+> low medicine. One definition, two grains.
 
 **Response `200`** — a medicine list item:
 
@@ -843,15 +849,38 @@ defined conversion for that medicine.
 `stock_status` (`in_stock` \| `low` \| `out_of_stock`), `expiry_before`,
 `page`, `page_size`.
 
-> **`stock_status=low` is not implemented.** The service declares
-> `STOCK_STATUS_LOW = "low"` and the contract names it, but **no branch
-> handles it** — the filter falls through and returns *every* row,
-> unfiltered, rather than the low-stock rows. The same is true of
-> `GET /api/v1/medicines` (§3.1). The value is accepted and silently
-> ignored, which is the worst of the three answers: it looks like a
-> filter and it does not filter. **The frontend does not offer `low`** as
-> a filter option, because offering a filter that returns everything is
-> worse than not offering it. See §19.
+> **`stock_status` is a closed set.** An unrecognised value is a `422`
+> (`validation.failed`), not a filter that quietly returns everything. The
+> value used to be accepted and silently ignored: both services declared
+> `STOCK_STATUS_LOW = "low"` and then branched only on `in_stock` and
+> `out_of_stock`, so `low` fell through and returned *every* row. A value
+> that is accepted and does nothing looks exactly like a filter that
+> works.
+>
+> **What `low` means.** The medicine's **total available** — summed over
+> every batch and location — against **its own** `reorder_level`:
+>
+> ```text
+> available <= reorder_level  OR  on_hand <= 0
+> ```
+>
+> Both clauses are needed. A medicine whose available stock has fallen to
+> its reorder level needs reordering **now**, even though it is still on
+> the shelf; and a medicine with nothing physically on hand needs
+> reordering whatever its reorder level says. The comparison is `<=`, not
+> `<`: a medicine sitting **exactly** at its reorder level is due to be
+> reordered.
+>
+> **This list is per (batch, location), so `low` returns the _rows_ of a
+> low medicine** — the shelf, not the summary. A low medicine with two
+> batches in two locations gives two rows. The rows with nothing on them
+> are not returned: a row of zero stock is an **out-of-stock** row, and
+> `out_of_stock` already answers for those.
+>
+> The definition lives in `backend/app/services/stock_status_service.py`
+> and is read by the dashboard's `low_stock_count`, by this filter and by
+> `GET /api/v1/medicines` (§3.1) alike — one definition, so the count on
+> the dashboard and the rows on the filtered list cannot disagree. See §19.
 
 **Response `200`** — a stock level:
 
@@ -2848,21 +2877,45 @@ does about it.
 | **Appearance & theme** (§12) | The palette, compiled into `globals.css`; the theme, in `public/theme-init.js` and `localStorage` | Route — **none** | `/settings/appearance` reports the gap for the colours. The **theme selector works** — it writes the same `bunotiq-theme` key the top bar's toggle writes |
 | **Changing a tender** (§12) | `PATCH /payment-methods/{id}` in the contract | Route — **not served** | `/settings/payment` shows the shop's real tenders and offers **no switch**, because a switch that cannot be turned off is a lie |
 
-**The `stock_status=low` gap is a different kind of gap.** It is not a
-missing endpoint — the endpoint works. The **filter** does not. Both
-`catalogue_service.list_medicines` and `stock_service.list_stock_levels`
-declare `STOCK_STATUS_LOW = "low"` and then branch only on `in_stock` and
-`out_of_stock`, so `low` **falls through and returns every row**. The
-parameter is accepted and silently ignored.
+**The `stock_status=low` gap was a different kind of gap, and it is now
+closed.** It was never a missing endpoint — the endpoint works. The
+**filter** did not. Both `catalogue_service.list_medicines` and
+`stock_service.list_stock_levels` declared `STOCK_STATUS_LOW = "low"`
+and then branched only on `in_stock` and `out_of_stock`, so `low`
+**fell through and returned every row**. The parameter was accepted and
+silently ignored.
 
-That is the worst of the three possible answers. An unknown value would
-be a `422` and the caller would know. A value that filters *correctly*
-would be right. A value that is accepted and does nothing looks exactly
-like a filter that works, and the caller will believe it. The frontend
-therefore **does not offer `low`** as a filter option, and the low-stock
-count on the dashboard comes from `GET /api/v1/dashboard`'s own
-`low_stock_count`, which the server computes — not from filtering the
-catalogue by `low`.
+That was the worst of the three possible answers. An unknown value would
+have been a `422` and the caller would have known. A value that filters
+*correctly* would be right. A value that is accepted and does nothing
+looks exactly like a filter that works, and the caller will believe it.
+
+**What changed.** The definition of "low stock" now lives in one place —
+`backend/app/services/stock_status_service.py` — and the dashboard's
+`low_stock_count`, the medicine list's filter and the stock list's filter
+all read **it**. The rule is the medicine's total available (summed over
+every batch and location) against **its own** `reorder_level`:
+
+```text
+available <= reorder_level  OR  on_hand <= 0
+```
+
+Both clauses, because a medicine down to its reorder level needs
+reordering **now**, and a medicine with nothing physically on hand needs
+reordering whatever its reorder level says. `<=`, not `<`: a medicine
+sitting **exactly** at its reorder level is due to be reordered.
+
+The parameter is now a **closed set** at the router, so an unrecognised
+value is a `422` at the edge rather than a no-op. That is the real fix
+for the class of bug: **a filter that cannot silently do nothing.** The
+frontend offers `low` as a real filter option on both the Medicines page
+and the Stock Levels page.
+
+The two lists have different grains, and the difference is deliberate
+rather than accidental. The medicine list is one line per medicine, so
+`low` is a verdict. The stock list is one line per (batch, location) —
+the shelf, not the summary — so `low` returns the **rows** of a low
+medicine.
 
 **One gap was a missing seed rather than a missing endpoint.** Phase 8's
 security review added two rights to the catalogue — `devices.view` and

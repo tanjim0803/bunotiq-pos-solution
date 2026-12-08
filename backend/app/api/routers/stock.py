@@ -27,6 +27,7 @@ from app.schemas.stock import (
     StockMovementSummary,
 )
 from app.services import stock_service
+from app.services.stock_status_service import StockStatus
 
 router = APIRouter(prefix="/stock", tags=["stock"])
 
@@ -46,7 +47,7 @@ async def list_stock(
     medicine_id: Annotated[uuid.UUID | None, Query()] = None,
     category_id: Annotated[uuid.UUID | None, Query()] = None,
     batch_status: Annotated[str | None, Query(max_length=20)] = None,
-    stock_status: Annotated[str | None, Query(max_length=20)] = None,
+    stock_status: Annotated[StockStatus | None, Query()] = None,
     expiry_before: Annotated[date | None, Query()] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 25,
@@ -55,6 +56,13 @@ async def list_stock(
 
     On-hand, reserved and available are **three distinct figures**. The
     available figure is the sellable one — on-hand minus reserved.
+
+    `stock_status` is a **closed set** — `in_stock`, `low` or
+    `out_of_stock` — so an unrecognised value is a `422` rather than a
+    filter that quietly returns everything. `low` selects the rows of a
+    medicine at or below its reorder level (the medicine's total
+    available, summed over every batch) — the same definition the
+    medicine list and the dashboard's `low_stock_count` use.
     """
     rows, _total = await stock_service.list_stock_levels(
         session,

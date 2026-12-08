@@ -874,7 +874,7 @@ The medicine master record. The centre of the catalogue.
 | `requires_prescription` | `BOOLEAN` | No | NOT NULL · DEFAULT false |  | Gate: cannot be sold without an attached prescription |
 | `is_controlled` | `BOOLEAN` | No | NOT NULL · DEFAULT false |  | Controlled substance flag |
 | `is_narcotic` | `BOOLEAN` | No | NOT NULL · DEFAULT false |  | Narcotic flag |
-| `reorder_level` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | Threshold for the low-stock alert |
+| `reorder_level` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | Threshold for the low-stock alert. See the note below — this column **is** the definition of "low stock" |
 | `default_purchase_price` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Fallback unit cost when a batch has none |
 | `default_selling_price` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Fallback unit price when a batch has none |
 | `default_mrp` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Maximum retail price |
@@ -917,6 +917,30 @@ The medicine master record. The centre of the catalogue.
 - ← `stock_transfer_items`.`medicine_id` references this table
 
 **Notes:** The POS search must match name, generic name, SKU, barcode, brand and category (F-10). Today it matches three fields and not the barcode, while the UI tells the cashier *"A USB barcode scanner sends the code straight into this field."* The trigram/GIN index covers the text side; the barcode side is an exact unique lookup on medicine_barcodes.
+
+**`reorder_level` is the definition of "low stock", and there is exactly one
+definition of it.** The rule is:
+
+```text
+available <= reorder_level  OR  on_hand <= 0
+```
+
+where `available` and `on_hand` are the medicine's totals summed over
+**every** batch and location — not one batch's figures. Both clauses are
+needed: a medicine down to its reorder level needs reordering **now**,
+and a medicine with nothing physically on hand needs reordering whatever
+its reorder level says. The comparison is `<=`, not `<` — a medicine
+sitting **exactly** at its reorder level is due to be reordered.
+
+The rule is implemented **once**, in
+`backend/app/services/stock_status_service.py`, and is read by the
+dashboard's `low_stock_count`, by `GET /api/v1/medicines?stock_status=low`
+and by `GET /api/v1/stock?stock_status=low` alike. A dashboard that says
+"3" and a filter that returns 4 are the same defect wearing two
+costumes, so there is one place the answer comes from. The two lists have
+different **grains** — the medicine list is one line per medicine, the
+stock list is one line per (batch, location) — and that difference is
+documented in `docs/api-contracts.md` §3.1 and §4.1.
 
 ---
 

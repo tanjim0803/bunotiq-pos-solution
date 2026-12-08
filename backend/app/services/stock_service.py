@@ -24,11 +24,14 @@ from app.models.medicine_batches import MedicineBatch
 from app.models.medicines import Medicine
 from app.models.stock_levels import StockLevel
 from app.models.stock_movements import StockMovement
+from app.services import stock_status_service
 
 #: The stock statuses a stock row can be filtered by (api-contracts §4.1).
-STOCK_STATUS_IN_STOCK = "in_stock"
-STOCK_STATUS_LOW = "low"
-STOCK_STATUS_OUT_OF_STOCK = "out_of_stock"
+#: The definitions live in `stock_status_service`, so the medicine list,
+#: the stock list and the dashboard all read **one** "low stock".
+STOCK_STATUS_IN_STOCK = stock_status_service.STOCK_STATUS_IN_STOCK
+STOCK_STATUS_LOW = stock_status_service.STOCK_STATUS_LOW
+STOCK_STATUS_OUT_OF_STOCK = stock_status_service.STOCK_STATUS_OUT_OF_STOCK
 
 
 def _money_str(value: Decimal | None) -> str:
@@ -72,7 +75,7 @@ async def list_stock_levels(
     medicine_id: uuid.UUID | None = None,
     category_id: uuid.UUID | None = None,
     batch_status: str | None = None,
-    stock_status: str | None = None,
+    stock_status: stock_status_service.StockStatus | None = None,
     expiry_before: date | None = None,
     page: int = 1,
     page_size: int = 25,
@@ -82,6 +85,15 @@ async def list_stock_levels(
     On-hand, reserved and available are returned as **three distinct
     figures**. The reserved column the POS ignores today (F-32) is served
     here, so the frontend can show it and the POS can honour it.
+
+    **The `low` filter reads differently from the medicine list's.** A row
+    here is a (batch, location) pair, not a medicine, so "low" selects
+    the **rows of a low medicine** rather than one line per medicine. The
+    threshold is still the medicine's own `reorder_level`, compared with
+    the medicine's total available summed over every batch — the same
+    definition `stock_status_service` gives the medicine list and the
+    dashboard. Two lists, one definition: the filter and the dashboard's
+    `low_stock_count` cannot drift.
     """
     statement = (
         select(StockLevel, MedicineBatch, Medicine, Location)
@@ -105,6 +117,25 @@ async def list_stock_levels(
         statement = statement.where(StockLevel.quantity_available > 0)
     elif stock_status == STOCK_STATUS_OUT_OF_STOCK:
         statement = statement.where(StockLevel.quantity_available <= 0)
+    elif stock_status == STOCK_STATUS_LOW:
+        # The shared definition, applied to a list whose **grain is
+        # different** from the medicine list's.
+        #
+        # The medicine list is one line per medicine, so "low" is a
+        # verdict on the medicine. This list is one line per (batch,
+        # location) — the shelf, not the summary — so "low" selects the
+        # **rows of a low medicine**: a low medicine with two batches in
+        # two locations gives two rows, because both shelves hold stock
+        # of something that needs reordering.
+        #
+        # The rows with nothing on them are **not** returned. A row of
+        # zero stock is an out-of-stock row, and `out_of_stock` already
+        # answers for those; returning them here too would put the same
+        # medicine in two filters and make the two disagree.
+        statement = statement.where(
+            Medicine.id.in_(stock_status_service.low_stock_medicine_ids()),
+            StockLevel.quantity_available > 0,
+        )
 
     statement = statement.order_by(
         Medicine.name, MedicineBatch.expiry_date, StockLevel.location_id

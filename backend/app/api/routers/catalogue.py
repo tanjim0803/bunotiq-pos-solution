@@ -54,6 +54,7 @@ from app.schemas.catalogue import (
     UnitUpdate,
 )
 from app.services import audit_service, catalogue_service
+from app.services.stock_status_service import StockStatus
 
 router = APIRouter(tags=["catalogue"])
 
@@ -720,7 +721,7 @@ async def list_medicines(
     form_id: Annotated[uuid.UUID | None, Query()] = None,
     is_active: Annotated[bool | None, Query()] = True,
     requires_prescription: Annotated[bool | None, Query()] = None,
-    stock_status: Annotated[str | None, Query()] = None,
+    stock_status: Annotated[StockStatus | None, Query()] = None,
     sort: Annotated[str, Query(max_length=30)] = "name",
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 25,
@@ -730,6 +731,12 @@ async def list_medicines(
     `search` matches the name, the generic name, the SKU, the **barcode**,
     the brand and the category (F-10). A barcode is matched **exactly** —
     a scanner sends a code, not a word.
+
+    `stock_status` is a **closed set** — `in_stock`, `low` or
+    `out_of_stock` — so an unrecognised value is a `422` rather than a
+    filter that quietly returns everything. `low` compares the medicine's
+    total available (summed over every batch) with **its own** reorder
+    level — the same definition the dashboard's `low_stock_count` uses.
     """
     rows, _total = await catalogue_service.list_medicines(
         session,

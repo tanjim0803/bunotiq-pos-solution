@@ -1446,10 +1446,21 @@ accepted by both `GET /medicines` and `GET /stock` and **ignored** — the
 service declares the constant and then branches only on `in_stock` and
 `out_of_stock`, so `low` falls through and returns every row. This is
 worse than a missing endpoint, because the endpoint *works*. The caller
-is not refused; the caller is **answered wrongly**. The frontend does
-not offer `low` as a filter option at all, and the dashboard's
-low-stock count comes from `GET /api/v1/dashboard`'s own
-`low_stock_count`, which the server computes.
+is not refused; the caller is **answered wrongly**.
+
+**Settled in Phase 9.** The filter now works, and the parameter is a
+**closed set** — `in_stock`, `low`, `out_of_stock` — so an unrecognised
+value is a `422` at the router rather than a no-op. The definition of
+"low stock" lives in one place,
+`backend/app/services/stock_status_service.py`, and the dashboard's
+`low_stock_count` and both `stock_status=low` filters read it, so they
+cannot drift. The frontend offers `low` as a real filter option on both
+the Medicines page and the Stock Levels page.
+
+The general rule this case taught is worth keeping: **a filter that
+cannot silently do nothing.** A closed set of values, refused at the
+edge, is the difference between a filter that works and one that looks
+like it works.
 
 **Why not a mock?** A mock in the frontend is a promise the server will
 keep, and this server cannot. The moment a real endpoint arrives, the

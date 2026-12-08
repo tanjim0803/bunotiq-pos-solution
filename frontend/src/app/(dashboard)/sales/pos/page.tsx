@@ -24,6 +24,12 @@
  * 6. **The group discount is visible.** The customer dropdown now holds
  *    a **`customer_id`**, so the server resolves the customer's group and
  *    applies its discount — and the till shows the discount it applied.
+ * 7. **The "Low" badge reads the medicine's own reorder level.** The
+ *    badge used to compare the available quantity against a `10` typed
+ *    into the browser — a second definition of "low stock" that the
+ *    server never agreed with. It now reads `reorder_level` from the
+ *    medicine, which is the same figure the dashboard's low-stock count
+ *    and the `stock_status=low` filter use.
  *
  * **The totals are never computed here.** The page calls
  * `POST /sales/validate` on every cart change and renders what comes
@@ -513,7 +519,13 @@ export default function PointOfSalePage() {
             {catalogue.map((medicine) => {
               const art = artFor(medicine);
               const available = Number(medicine.total_available ?? "0");
-              const low = available > 0 && available <= 10;
+              // The threshold is the **medicine's own** reorder level,
+              // not a number typed into the browser. The server's
+              // "low stock" is one definition (available <= reorder
+              // level), and a till that invents a second one will show
+              // a "Low" badge on something the dashboard says is fine.
+              const reorderLevel = Number(medicine.reorder_level ?? "0");
+              const low = available > 0 && available <= reorderLevel;
               const out = available <= 0;
 
               return (

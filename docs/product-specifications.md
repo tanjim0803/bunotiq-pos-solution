@@ -52,8 +52,9 @@ them is out of scope.
 
 **What is not done.** Eleven areas have **no endpoint**, and the screens
 for them say so on the screen rather than inventing data — see
-`docs/api-contracts.md` §19 and **DEC-33**. `stock_status=low` is
-accepted by the server and **ignored**, so the frontend does not offer it.
+`docs/api-contracts.md` §19 and **DEC-33**. The `stock_status=low` filter
+is **closed** as of Phase 9: it works, and an unrecognised value is a
+`422` rather than a filter that quietly returns everything.
 
 ---
 

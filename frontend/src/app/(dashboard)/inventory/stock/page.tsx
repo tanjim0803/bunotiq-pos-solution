@@ -14,11 +14,13 @@
  * page showed an "available" column computed from nothing and a
  * "reorder" column the server never sent (F-32).
  *
- * The **status filter is the server's**, and the server implements two
- * of the three statuses — `in_stock` and `out_of_stock`. The third,
- * `low`, is defined in the contract and in the service's constants but
- * no branch handles it, so asking for it returns every row. The page
- * therefore offers the two that work rather than a third that lies.
+ * The **status filter is the server's**, and the server implements all
+ * three statuses — `in_stock`, `low` and `out_of_stock`. `low` is the
+ * medicine at or below its reorder level, and the filter returns the
+ * **rows** of such a medicine: this list is a shelf, not a summary, so
+ * one low medicine in two locations gives two rows. An unrecognised
+ * value is a `422` rather than a filter that quietly returns
+ * everything.
  */
 
 import { useMemo, useState } from "react";
@@ -54,7 +56,7 @@ export default function StockLevelsPage() {
     () =>
       listStock({
         stock_status:
-          status === "all" ? undefined : (status as "in_stock" | "out_of_stock"),
+          status === "all" ? undefined : (status as "in_stock" | "low" | "out_of_stock"),
         page_size: 100,
       }),
     [status],
@@ -80,6 +82,7 @@ export default function StockLevelsPage() {
     () => [
       { value: "all", label: t("inventory.stock.allStatus") },
       { value: "in_stock", label: t("inventory.medicines.inStock") },
+      { value: "low", label: t("inventory.medicines.lowStock") },
       { value: "out_of_stock", label: t("inventory.medicines.outOfStock") },
     ],
     [t],

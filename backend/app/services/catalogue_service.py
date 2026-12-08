@@ -37,12 +37,14 @@ from app.models.medicine_unit_conversions import MedicineUnitConversion
 from app.models.medicines import Medicine
 from app.models.stock_levels import StockLevel
 from app.models.units import Unit
-from app.services import number_sequence_service
+from app.services import number_sequence_service, stock_status_service
 
 #: The stock statuses a medicine can be filtered by (api-contracts §3.1).
-STOCK_STATUS_IN_STOCK = "in_stock"
-STOCK_STATUS_LOW = "low"
-STOCK_STATUS_OUT_OF_STOCK = "out_of_stock"
+#: The definitions live in `stock_status_service`, so the medicine list,
+#: the stock list and the dashboard all read **one** "low stock".
+STOCK_STATUS_IN_STOCK = stock_status_service.STOCK_STATUS_IN_STOCK
+STOCK_STATUS_LOW = stock_status_service.STOCK_STATUS_LOW
+STOCK_STATUS_OUT_OF_STOCK = stock_status_service.STOCK_STATUS_OUT_OF_STOCK
 
 #: The reference tables that share the same shape: a code, a name, an
 #: active flag and a soft delete. One implementation serves all five.
@@ -310,7 +312,7 @@ async def list_medicines(
     form_id: uuid.UUID | None = None,
     is_active: bool | None = True,
     requires_prescription: bool | None = None,
-    stock_status: str | None = None,
+    stock_status: stock_status_service.StockStatus | None = None,
     sort: str = "name",
     page: int = 1,
     page_size: int = 25,
@@ -388,6 +390,15 @@ async def list_medicines(
     elif stock_status == STOCK_STATUS_OUT_OF_STOCK:
         statement = statement.having(
             func.coalesce(func.sum(StockLevel.quantity_available), 0) <= 0
+        )
+    elif stock_status == STOCK_STATUS_LOW:
+        # The shared definition: the medicine's **total** available
+        # (summed over every batch) against **its own** reorder level.
+        # The list is per medicine, so the comparison is one medicine
+        # against its own threshold — the same one the dashboard's
+        # `low_stock_count` uses.
+        statement = statement.where(
+            Medicine.id.in_(stock_status_service.low_stock_medicine_ids())
         )
 
     sort_column = MEDICINE_SORTS.get(sort)

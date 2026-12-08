@@ -31,7 +31,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.medicine_batches import MedicineBatch
@@ -41,6 +41,7 @@ from app.models.purchase_orders import PurchaseOrder
 from app.models.sale_items import SaleItem
 from app.models.sales import Sale
 from app.models.stock_levels import StockLevel
+from app.services import stock_status_service
 
 #: The sale status that means the sale is money.
 STATUS_POSTED = "posted"
@@ -522,21 +523,13 @@ async def _low_stock(
     # medicine with four batches reads as one line with the four
     # batches' stock added together — which is what "on hand" means to
     # somebody standing at the shelf.
-    stock = (
-        select(
-            MedicineBatch.medicine_id.label("medicine_id"),
-            func.coalesce(func.sum(StockLevel.quantity_on_hand), Decimal("0")).label(
-                "on_hand"
-            ),
-            func.coalesce(func.sum(StockLevel.quantity_available), Decimal("0")).label(
-                "available"
-            ),
-        )
-        .select_from(StockLevel)
-        .join(MedicineBatch, MedicineBatch.id == StockLevel.batch_id)
-        .group_by(MedicineBatch.medicine_id)
-        .subquery()
-    )
+    #
+    # The totals and the condition both come from
+    # `stock_status_service`, so this count and the `stock_status=low`
+    # filter on the medicine and stock lists read **one** definition.
+    # A dashboard that says "3" and a filter that returns 4 are the same
+    # defect wearing two costumes.
+    stock = stock_status_service.medicine_stock_totals()
 
     query = (
         select(
@@ -551,10 +544,7 @@ async def _low_stock(
         .join(stock, stock.c.medicine_id == Medicine.id)
         .where(
             Medicine.is_active.is_(True),
-            or_(
-                stock.c.available <= Medicine.reorder_level,
-                stock.c.on_hand <= 0,
-            ),
+            stock_status_service.low_stock_condition(stock),
         )
         .order_by(stock.c.available.asc(), Medicine.name.asc())
     )
