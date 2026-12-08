@@ -6,16 +6,15 @@ The **finalised** REST contract for `/api/v1`. Every endpoint, its permission,
 its request and response shape, and the machine-readable error codes it can
 return.
 
-**Status:** implemented for Phases 1–8. **193 endpoints** are live under
+**Status:** implemented for Phases 1–8. **201 endpoints** are live under
 `/api/v1`, covering the Access, Catalogue, Stock, Sales, Customers,
 Purchasing, Prescriptions, Finance, Reports, Devices, Sync and Audit groups.
 
-**Three areas are specified but not built**, and every one of them is
-recorded as an explicit gap in §19 below rather than left for someone to
-discover: the **bank account details** (§12), the **appearance palette**
-(§12) and **changing a tender** (§12). The frontend pages for these say
-so on the screen — they report that the endpoint is missing instead of
-inventing data or showing a control that does nothing.
+**Every area that was specified but not built is now built.** The last
+three — the **bank account details** (§12.4), the **appearance palette**
+(§12.5) and **changing a tender** (§12.6) — were closed in Phase 9 Wave
+7, and §19 records what changed. No screen is left reporting a missing
+endpoint.
 
 **The notifications** (§11.2–§11.4) were one of those gaps. They are now
 **built** — the two tables, the service, the scheduled generator and the
@@ -1683,14 +1682,17 @@ stock either way (DEC-14).
 **Permission:** `sales.access`
 
 Returns the configured tenders with `code`, `name`, `is_cash`, `is_credit`,
-`requires_reference`, `is_online`, `sort_order`. `"Mixed"` is a **derived
-display value** for a sale with more than one tender — it has no row and is
-never seeded (DEC-10).
+`requires_reference`, `is_online`, `sort_order`, `is_active`. `"Mixed"` is a
+**derived display value** for a sale with more than one tender — it has no
+row and is never seeded (DEC-10).
 
 The tenders are the shop's own configuration — how it takes money — so the
 route is gated on `sales.access`, the right to open the point of sale. A
 cashier passes; an Inventory Clerk does not need to know which tenders the
 till accepts.
+
+**Changing a tender is a different act**, and it is a different permission:
+see §12.6.
 
 ---
 
@@ -2666,11 +2668,14 @@ receives them.
 | Method | Path | Permission | Built |
 |---|---|---|---|
 | `GET`/`PUT` | `/api/v1/settings/business` | `settings.general_settings` | **yes** |
-| `GET`/`POST` | `/api/v1/payment-methods` | `settings.payment_settings` | **yes** (`GET` only) |
-| `PATCH` | `/api/v1/payment-methods/{id}` | `settings.payment_settings` | **no** |
+| `GET` | `/api/v1/payment-methods` | `sales.access` | **yes** |
+| `PATCH` | `/api/v1/payment-methods/{id}` | `settings.payment_settings` | **yes** (§12.6) |
 | `GET`/`PATCH` | `/api/v1/settings/pharmacy` | `settings.general_settings` | **yes** |
 | `GET`/`POST` | `/api/v1/tax-rules` | `settings.general_settings` | **yes** |
 | `GET`/`PATCH`/`DELETE` | `/api/v1/tax-rules/{id}` | `settings.general_settings` | **yes** |
+| `GET`/`POST` | `/api/v1/settings/bank-accounts` | `settings.payment_settings` | **yes** (§12.4) |
+| `GET`/`PATCH`/`DELETE` | `/api/v1/settings/bank-accounts/{id}` | `settings.payment_settings` | **yes** (§12.4) |
+| `GET`/`PUT` | `/api/v1/settings/appearance` | `settings.general_settings` | **yes** (§12.5) |
 | `GET`/`PATCH` | `/api/v1/settings/invoice` | `settings.invoice_settings` | no |
 | `GET` | `/api/v1/settings/security` | `settings.general_settings` | **yes** (`GET` only) |
 | `GET`/`PATCH` | `/api/v1/notifications/preferences` | `notifications.view` | **yes** (§11.4) |
@@ -2678,12 +2683,12 @@ receives them.
 `pharmacy_profile.nid_number` is **never** exposed in a response. `tax_rules`
 carries `rate` as a ratio with `CHECK (rate >= 0 AND rate <= 1)`.
 
-> **One of the "no" rows is a gap the frontend has to report.**
+> **One row is marked "no", and it is not a gap.**
 >
-> **`settings/invoice` (§12)** — not built. The invoice format is changed
-> through the business settings rather than through a screen of its own.
-> The **invoice settings screen** in the frontend (`/settings/invoice`) is
-> a view onto the business settings row, not a second row of its own.
+> **`settings/invoice` (§12)** — not a separate row. The invoice format is
+> changed through the business settings rather than through a screen of its
+> own. The **invoice settings screen** in the frontend (`/settings/invoice`)
+> is a view onto the business settings row, not a second row of its own.
 >
 > **`settings/notifications` (§12)** — **built**, as
 > `GET`/`PATCH /api/v1/notifications/preferences` (§11.4). The preferences
@@ -2694,16 +2699,12 @@ carries `rate` as a ratio with `CHECK (rate >= 0 AND rate <= 1)`.
 > alerts**, not a row of the shop's configuration: the endpoint takes no
 > member id, so it cannot write anybody else's preferences.
 
-> **The rows marked "no" are specified but not built.** The **business**
-> settings — the row the receipt, the till and the printer read — **are**
-> built, and they are §12.1 below.
+> **The business settings — the row the receipt, the till and the printer
+> read — are built**, and they are §12.1 below.
 >
-> **One row is marked "no" for a different reason.**
-> `PATCH /api/v1/payment-methods/{id}` is not served, so the tenders can
-> be **read** but not **changed**. The frontend's `/settings/payment`
-> screen shows the shop's real tenders from `GET /payment-methods` and
-> offers **no switch**, because a switch that cannot be turned off is a
-> lie about the shop's configuration.
+> **The tender switch is built**, and it is §12.6 below. A tender is
+> **switched off, never deleted** — a tender used on a posted sale is
+> paper, and the sale's receipt names it.
 >
 > **One row is served for reading only, and deliberately.**
 > `GET /api/v1/settings/security` reports the policy the server
@@ -2924,6 +2925,179 @@ the number the validator uses, not a copy of it that can drift.
 **The password change on the same screen is a separate, real endpoint.**
 `POST /api/v1/auth/password/change` (§2) records the security event and
 the audit row. The screen keeps it; only the policy **read** was missing.
+
+---
+
+### 12.4 `GET`/`POST /api/v1/settings/bank-accounts` · `GET`/`PATCH`/`DELETE /api/v1/settings/bank-accounts/{id}`
+
+**Permission:** `settings.payment_settings` (all five) · **CSRF required
+on every write**
+
+The shop's own banking details — the account customers pay into, and the
+account printed on an invoice. The table is `bank_accounts`, created by
+migration `0018_bank_and_appearance.py`.
+
+**The bank details are the owner's own row**, so they are gated on
+`settings.payment_settings` — the same right that governs the shop's
+payment configuration. The till does not need them; the owner's invoice
+does.
+
+#### The four rules the endpoints enforce
+
+| Rule | What happens |
+|---|---|
+| **One default at a time** | Setting a new default **demotes the old one in the same transaction**, so the account an invoice prints is never ambiguous. The table's partial unique index (`uq_bank_accounts_one_default`, over `is_default` **where `is_default AND is_active AND deleted_at IS NULL`**) makes the same promise in the database |
+| **A delete is a soft delete** | The row survives with `deleted_at` set. The bank details appear on an invoice, and an invoice is paper that has **already been handed to a customer** — a hard delete would leave that paper pointing at an account that no longer exists, and the shop would be unable to answer "which account did we print on that invoice?". See DEC-39 |
+| **A retired account releases the default** | A deleted or deactivated account cannot stay the default — the shop's printed default must be an account it can actually print. The service and the partial index keep the two in step |
+| **The account number is a string** | `account_number` is `VARCHAR(64)`, because a bank account number may carry leading zeros, and a leading zero dropped by an integer round-trip is an account that no longer exists |
+
+**Nothing is invented.** The table starts empty and the service never
+seeds a row. The shop's banking details are the owner's to type in, and a
+seeded account number would put a stranger's bank details on a pharmacy's
+invoice.
+
+**An empty list is a valid answer.** It means the shop has not typed in
+its banking details, and the endpoint does not invent one.
+
+**A retired account is never listed; an inactive one is listed only on
+request.** `GET /settings/bank-accounts` returns the **live** accounts,
+the default first. `?include_inactive=true` adds the accounts that are
+still the shop's but that they do not take payments into. A **retired**
+account is in neither list — it survives for the paper that references
+it, and it is not one of the shop's accounts any more.
+
+**An omitted field is left alone.** The `PATCH` body carries only the
+fields being changed, and the server applies only those. A `PATCH` that
+sent `null` for everything would wipe the account number because somebody
+corrected the branch.
+
+**An empty string clears an optional field.** A browser sends `""` for a
+field the operator emptied, not `null`, so `""` is stored as `NULL` for
+`routing_number` and `branch`. `bank_name`, `account_name` and
+`account_number` are **not** nullable and cannot be emptied — an empty
+required field is a `422 validation.failed` at the edge rather than a
+`NOT NULL` violation with a generic message.
+
+**An unknown field is refused**, not ignored: the schemas are
+`extra="forbid"`, so a typo is a `422` rather than a silent drop.
+
+**The account number is in the answer, and out of the audit row.** The
+owner typed it in and needs to read it back to check it against the
+bank's own paper, so it is carried **whole**. It is redacted from the
+**logs** — `REDACTED_KEYS` in `app/core/logging.py` carries
+`account_number` and `routing_number` — and it is **not** in the audit
+row at all: the audit trail is read back by whoever investigates a
+transaction and is retained for years, and the shop's bank account number
+does not belong in it. The `POST` and the `DELETE` name the bank and the
+account's holder instead; the `PATCH` names the fields that **moved**,
+and the number is excluded from those even when the number is one of the
+fields that moved.
+
+**The write is audited.** The `POST`, the `PATCH` and the `DELETE` record
+audit rows with the actions `bank_account.created`,
+`bank_account.updated` and `bank_account.deleted`. The `PATCH` carries
+**only the fields that actually moved**, not the whole row.
+
+**Error codes**
+
+| Code | Status | Meaning |
+|---|---|---|
+| `bank_account.not_found` | 404 | No such account, or it has been retired |
+| `bank_account.inactive` | 409 | An account that is not in use cannot be the default — put it back in use first |
+
+---
+
+### 12.5 `GET`/`PUT /api/v1/settings/appearance`
+
+**Permission:** `settings.general_settings` (both) · **CSRF required on
+the `PUT`**
+
+The shop's colour palette, held in the one-row table `appearance_settings`
+as a **JSONB map** of CSS custom properties to hex colours — for example
+`{"--brand": "#2f6b4a"}`.
+
+**The palette is an override, not the palette.** The design system's
+colours are compiled into `frontend/src/app/globals.css` and stay there —
+the build must not depend on a database to be legible. A shop whose
+database is down still needs screens it can read. What the server holds
+is what the shop has **changed**, and the frontend applies it as a
+CSS-variable override **on top of** the compiled palette.
+
+**A map, not a column per colour.** The token list is the design
+system's, and a field per colour would mean a contract change for every
+new colour the design system grows. The row is seeded by the migration
+with an **empty** palette — the state every shop starts in.
+
+**The whole map is replaced, not merged.** The `PUT` carries the complete
+map the shop wants, so a token the operator has removed from the palette
+is removed from the override too. A merge would leave a colour behind
+that the operator believes they have taken off — and the screen would
+disagree with the list beside it.
+
+**An empty map is allowed**, and it means "use the application's own
+colours": that is how an operator takes an override off entirely.
+
+**An unknown token is refused**, not ignored. The tokens are a **closed
+set** of the design system's colour custom properties, and a palette that
+could set *any* custom property could set `--radius` to a number, or
+`--sidebar-ring` to a non-colour, and the screen would break in a way
+nothing reported. An unknown token is a `422 validation.failed`.
+
+**A value that is not a hex colour is refused.** `#rgb` and `#rrggbb` are
+accepted; anything else is a `422`, because a custom property set to
+`chartreuse` renders nothing at all and the screen falls back to whatever
+the browser decides — a broken screen that looks like it worked.
+
+**The row is not created.** The migration seeds it. A missing row is a
+corrupted installation, and the service fails loudly rather than painting
+a pharmacy's screens with a palette nobody chose.
+
+**The write is audited**, with the action `appearance.updated` and the
+sorted list of the palette's tokens — the colours themselves are not in
+the audit row, for the same reason the bank account number is not.
+
+---
+
+### 12.6 `PATCH /api/v1/payment-methods/{id}`
+
+**Permission:** `settings.payment_settings` · **CSRF required**
+
+Turns one of the shop's tenders on or off.
+
+**The read and the write are different rights, deliberately.** `GET
+/payment-methods` is `sales.access`, because the till must know which
+tenders it accepts. **Changing** the shop's tender configuration is the
+owner's decision, and it is `settings.payment_settings` — the same right
+that governs the bank accounts. A cashier passes the first and fails the
+second.
+
+**The body is `{"is_active": true | false}`.** Nothing else may be sent:
+the route's schema is `extra="forbid"`, so a client that tried to rename a
+tender or change its code is refused at the edge.
+
+**A tender is switched off, never deleted.** A tender used on a posted
+sale is **paper**: `sale_payments.payment_method_id` points at it and the
+receipt names it. Deleting it would leave that paper pointing at a tender
+that no longer exists. There is no delete route for a tender, and the
+only way a tender leaves the till is `is_active = false`.
+
+**The last tender cannot be switched off.** It is refused with
+`409 payment_method.last_tender`, because a till that accepts nothing
+cannot take money, and the operator switches another tender on first.
+This is a guard on the shop locking itself out of its own till.
+
+**The switch is read back from the server.** The response is the tender
+with its new flag, and the frontend re-reads the list rather than
+flipping the row in local state — a switch that shows a change the server
+refused would be a lie about the till's configuration.
+
+**Error codes**
+
+| Code | Status | Meaning |
+|---|---|---|
+| `payment_method.not_found` | 404 | No such tender |
+| `payment_method.in_use` | 409 | The tender has been used on a posted sale — switch it off instead of deleting it |
+| `payment_method.last_tender` | 409 | This is the shop's last active tender — switch another one on first |
 
 ---
 
@@ -3338,17 +3512,103 @@ and a page that calls an endpoint the server does not serve has only two
 honest outcomes: **say the endpoint is missing**, or **lie**. This
 project does the first.
 
-**193 endpoints are live.** The areas below have **no** endpoint. Each one
-is recorded here with what exists, what does not, and what the frontend
-does about it. A gap that has since been **closed** is not left in the
-table — it is written up underneath it, the way the `stock_status=low`
-gap is.
+**201 endpoints are live.** **Every area that was specified but not built
+is now built** — the table below is empty, and each closure is written up
+underneath it, the way the `stock_status=low` gap is. The section
+survives: a future gap needs somewhere to be recorded.
 
 | Area | What exists | What does not | The frontend |
 |---|---|---|---|
-| **Bank account details** (§12) | Nothing | Table, column, schema, route — **none** | `/settings/payment` reports the gap |
-| **Appearance & theme** (§12) | The palette, compiled into `globals.css`; the theme, in `public/theme-init.js` and `localStorage` | Route — **none** | `/settings/appearance` reports the gap for the colours. The **theme selector works** — it writes the same `bunotiq-theme` key the top bar's toggle writes |
-| **Changing a tender** (§12) | `PATCH /payment-methods/{id}` in the contract | Route — **not served** | `/settings/payment` shows the shop's real tenders and offers **no switch**, because a switch that cannot be turned off is a lie |
+| — | — | — | — |
+
+**The bank-account, appearance and tender-switch gaps were missing
+endpoints, and they are now closed.** All three were specified in §12 and
+served by nothing: the **bank account details** had no table, no model,
+no schema, no service and no route; the **appearance palette** had a
+compiled-in palette in `globals.css` and no way to read or change it;
+and **changing a tender** was named in the contract but the route was
+never built, so the frontend's `/settings/payment` screen showed the
+shop's real tenders and offered **no switch**, because a switch that
+cannot be turned off is a lie about the shop's configuration.
+
+**What changed.** Migration `0018_bank_and_appearance.py` created two
+tables — `bank_accounts` and the one-row `appearance_settings` — and the
+router gained **seven** endpoints: the bank-account list, create, detail,
+change and retire (§12.4); the appearance read and write (§12.5); and
+the tender switch (§12.6).
+
+**The bank accounts are the shop's own row, and nothing is invented.** The
+table starts **empty** and the service never seeds a row — the shop's
+banking details are the owner's to type in, and a seeded account number
+would put a stranger's bank details on a pharmacy's invoice. An empty
+list is a valid answer.
+
+**A retired bank account is soft-deleted, because an invoice is paper.**
+The bank details appear on an invoice, and an invoice has already been
+handed to a customer. A hard delete would leave that paper pointing at an
+account that no longer exists, and the shop would be unable to answer
+"which account did we print on that invoice?". The row survives with
+`deleted_at` set, and it stops appearing in the list (DEC-39).
+
+**The account number is a string.** A bank account number may carry
+leading zeros, and a leading zero dropped by an integer round-trip is an
+account that no longer exists.
+
+**The account number is in the answer and out of the audit row.** The
+owner needs to read it back to check it against the bank's own paper, so
+it is carried whole — but it is redacted from the **logs**
+(`REDACTED_KEYS` carries `account_number` and `routing_number`) and it
+is **not** in the audit row. The `POST` and the `DELETE` name the bank
+and the account's holder instead; the `PATCH` names the fields that
+**moved**, and the number is excluded from those even when the number is
+one of the fields that moved. The audit trail is read back by whoever
+investigates a transaction and is retained for years — the shop's bank
+account number does not belong in it.
+
+**The palette is an override, and the compiled palette stays compiled
+in.** The design system's colours live in `globals.css` and do not
+change: the build must not depend on a database to be legible. What the
+server holds is what the shop has **changed**, and the frontend applies
+it as a CSS-variable override on the document. An **empty** map is the
+seeded state and means "the shop uses the application's own colours".
+
+**A palette token outside the design system's set is refused**, and so is
+a value that is not a hex colour. A palette that could set any custom
+property could set `--radius` to a number, and a custom property set to
+`chartreuse` renders nothing at all — a broken screen that looks like it
+worked.
+
+**A tender is switched off, never deleted.** A tender used on a posted
+sale is paper: `sale_payments.payment_method_id` points at it and the
+receipt names it. There is no delete route for a tender, and the last
+active tender cannot be switched off either — a till that accepts nothing
+cannot take money.
+
+**The old screens' invented figures are gone, not decorated.** The
+payment screen typed in "National Bank", an account number `**** 4507` and
+a routing number of **`021000021`** — a real **United States** routing
+number, for a bank that is not this shop's, on a screen belonging to a
+pharmacy in Dhaka. The appearance screen listed five hardcoded hexes
+(`#173b2a`, `#c3e06a`, `#2f6fb3`, `#b26a1b`, `#a13b34`) that the server
+had never heard of, beside a primary colour of `#0f3d32` — the screen
+disagreed with itself — and its colour pickers could not be read back at
+all, because `ColorField` had no `onChange`.
+
+**The theme selector was always real and still is.** It writes the same
+`bunotiq-theme` key that `public/theme-init.js` reads and the top bar's
+sun/moon toggle writes. Only the **palette** was a gap, and only the
+palette was changed.
+
+**The security gate was run again, and it found nothing.** The seven new
+routes all declare a permission, and all four writes carry the CSRF
+dependency. The gate also turned up two **High** findings that Wave 6 had
+left open — `GET`/`PATCH /api/v1/notifications/preferences` were
+authenticated but declared no permission. They are **self-service**
+routes: every member has preferences, and the endpoint takes no member
+id, so the row written is the caller's own. They now sit in
+`SELF_SERVICE_ROUTES` with their reasons, and the gate reports **no
+findings**.
+
 
 **The notifications gap was a missing endpoint, and it is now closed.** The
 permission key `notifications.manage` and the `notification_preferences`

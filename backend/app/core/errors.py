@@ -99,6 +99,13 @@ ERROR_CODES: dict[str, int] = {
     "payment.reference_required": 422,
     "payment.amount_invalid": 422,
     "payment.method_not_cash": 422,
+    # The tender switch (api-contracts §12)
+    "payment_method.not_found": 404,
+    "payment_method.in_use": 409,
+    "payment_method.last_tender": 409,
+    # The bank's account details (api-contracts §12)
+    "bank_account.not_found": 404,
+    "bank_account.inactive": 409,
     # Prescription
     "prescription.not_found": 404,
     "prescription.expired": 422,

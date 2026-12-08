@@ -88,7 +88,7 @@ Every box in `docs/installation-guide.md` §9 is ticked. In particular:
 
 ### 3.2 The business settings are set
 
-Four settings are **provisional** — the system has a defensible default,
+Five settings are **provisional** — the system has a defensible default,
 but the shop's own answer is better. They are set on the shop's screens,
 not in the source.
 
@@ -98,12 +98,22 @@ not in the source.
 | **The manager's discount ceiling** | Settings → Business | Above the customer group's cap, how far may a manager go? |
 | **The invoice format** | Settings → Invoice | 58 mm, 80 mm, or A4? |
 | **The business details** | Settings → Business | The shop's name, address and tax number — they appear on every receipt |
+| **The bank account** | Settings → Payment | Which account do customers pay into, and which one is printed on the invoice? |
 
 > **The tax rate is the one to get right.** It appears on every invoice
 > and it is what the return is calculated from. If the shop does not
 > know, leave it at zero and fix it in the first week — an empty
 > `tax_rules` table resolves to no tax, which is a correct and tested
 > configuration.
+
+> **The bank account is the one to check twice.** It is printed on the
+> invoice, so a typo sends a customer to the wrong account. The account
+> number is a **string** on purpose — it may carry leading zeros, and a
+> leading zero dropped by an integer round-trip is an account number that
+> no longer exists. Read it back against the bank's own paperwork before
+> the first day. The bank account table starts **empty** on purpose: no
+> account number is guessed for you, and an empty table is a correct
+> answer until the owner types the real one.
 
 ### 3.3 The catalogue is loaded
 

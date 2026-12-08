@@ -321,7 +321,47 @@ Recorded as **entries**, not edited. An expense entered in error is
 **reversed** with a new entry that says so. The original stays on the
 record.
 
-### 6.3 Who may do what with money
+### 6.3 The tenders the shop accepts
+
+**Manager** and **Administrator**.
+
+**Settings → Payment** lists the ways the shop takes money — Cash, Card,
+Mobile Payment, Bank Transfer — and the switch beside each one says whether
+the till is offering it today.
+
+- A tender that is **switched off** disappears from the till. It is not
+  deleted, and it is not lost: the sales that were paid with it still
+  point at it.
+- A tender that has already been used on a sale is **never deleted**. The
+  sale's payment line points at it, and that line has to keep meaning
+  something.
+- The shop cannot switch off its **last** tender. A shop with no way to
+  take money cannot open.
+
+> **Switching a tender off is not the same as removing it.** If a tender
+> comes back, the sales that used it are still there, and the numbers in
+> the reports do not move.
+
+### 6.4 The bank's account
+
+**Manager** and **Administrator**.
+
+**Settings → Payment** also holds the shop's own bank details — the
+account customers pay into, and the account printed on the invoice. One
+account is marked as the default; that is the one the invoice prints.
+
+- **Retiring** an account hides it but keeps the record. The account
+  number appears on paper that has already been handed to a customer, so
+  the row has to survive to answer "which account was on that invoice?".
+- The routing number and the branch are **optional** — a shop paid into a
+  mobile wallet has neither.
+
+> **Read the account number back against the bank's own paperwork before
+> the first customer of the day.** A typo here sends a customer to the
+> wrong account, and a dropped leading zero is a number that does not
+> exist.
+
+### 6.5 Who may do what with money
 
 | | Cashier | Pharmacist | Inventory Clerk | Manager | Administrator |
 |---|---|---|---|---|---|

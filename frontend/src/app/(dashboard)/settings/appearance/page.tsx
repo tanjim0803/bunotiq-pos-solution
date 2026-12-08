@@ -3,36 +3,47 @@
 /**
  * The appearance settings page.
  *
- * **The theme is real; the colours and the layout are not.**
+ * **The theme is real, and the colours are real too.**
  *
  * The theme works, because the app already has the mechanism:
  * `public/theme-init.js` reads the `bunotiq-theme` key before the first
  * paint, and the top bar's sun/moon toggle writes it. The selector
  * below writes the **same** key, so the two agree.
  *
- * The colours and the layout are a gap. There is no endpoint that
- * reads or writes a theme, and the design system's palette is
- * **compiled into the CSS** — `--brand`, `--signal`, `--line` and the
- * rest are CSS custom properties in `globals.css`, not values a
- * database holds. The old page offered a primary colour of `#0f3d32`
- * while the preset beside it offered `#173b2a` — the screen disagreed
- * with itself — and its colour pickers could not be read back at all,
- * because `ColorField` had no `onChange`.
+ * The colours come from `GET /api/v1/settings/appearance`, which holds
+ * the shop's palette as an **override** on top of the design system's
+ * compiled-in one. The compiled palette stays compiled in — the build
+ * must not depend on a database to be legible — and what the server
+ * holds is what the shop has **changed**, applied as a CSS-variable
+ * override on the document.
  *
- * **A theme the shop cannot change is not a broken feature; it is a
- * design decision.** The palette is the application's, and the honest
- * thing is to show the palette that is in effect rather than to offer
- * colour pickers that do nothing.
+ * The old page listed five **invented** hexes — `#173b2a`, `#c3e06a`,
+ * `#2f6fb3`, `#b26a1b`, `#a13b34` — that the server had never heard
+ * of, and offered a primary colour of `#0f3d32` beside a preset of
+ * `#173b2a`: the screen disagreed with itself, and neither value was
+ * the colour that was actually in effect. There was also no endpoint
+ * to change them, and its colour pickers could not be read back at all,
+ * because `ColorField` had no `onChange`.
  */
 
+import { useState } from "react";
+import { Loader2, Palette, Plus, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
-import { UnavailablePanel } from "@/components/ui/unavailable-panel";
+import { ActionButton } from "@/components/ui/action-button";
+import { ErrorState } from "@/components/ui/resource-state";
+import { useResource } from "@/hooks/use-resource";
 import { useMessages } from "@/components/offline/message-provider";
-import { UNAVAILABLE_ENDPOINTS } from "@/lib/api/stock";
+import { fetchAppearance } from "@/lib/api/settings";
 import { ThemeSelector } from "@/components/settings/theme-selector";
+import {
+  AppearancePalette,
+  AppearancePaletteEditor,
+} from "@/components/settings/appearance-palette";
 
 export default function AppearanceSettingsPage() {
   const { t } = useMessages();
+  const appearance = useResource(() => fetchAppearance(), []);
+  const [editing, setEditing] = useState(false);
 
   return (
     <div className="space-y-5">
@@ -51,42 +62,74 @@ export default function AppearanceSettingsPage() {
         </div>
       </div>
 
-      <UnavailablePanel endpoint={UNAVAILABLE_ENDPOINTS.appearance} />
-
       <div className="rounded-lg border border-line bg-panel p-5">
-        <h2 className="text-[13.5px] font-semibold text-strong">
-          {t("settings.appearance.palette.title")}
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-[13.5px] font-semibold text-strong">
+            {t("settings.appearance.palette.title")}
+          </h2>
+
+          {appearance.data ? (
+            <ActionButton
+              variant="primary"
+              size="sm"
+              onClick={() => setEditing((open) => !open)}
+              disabled={editing}
+            >
+              {editing ? (
+                <X className="size-3.5" strokeWidth={2.2} />
+              ) : (
+                <Plus className="size-3.5" strokeWidth={2.2} />
+              )}
+              {editing
+                ? t("settings.appearance.palette.editor.cancel")
+                : t("settings.appearance.palette.action.edit")}
+            </ActionButton>
+          ) : null}
+        </div>
 
         <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
           {t("settings.appearance.palette.detail")}
         </p>
 
-        <ul className="mt-4 flex flex-wrap gap-2">
-          {(
-            [
-              ["brand", "#173b2a"],
-              ["signal", "#c3e06a"],
-              ["info", "#2f6fb3"],
-              ["warning", "#b26a1b"],
-              ["negative", "#a13b34"],
-            ] as const
-          ).map(([token, hex]) => (
-            <li
-              key={token}
-              className="flex items-center gap-2 rounded-sm border border-line bg-surface-soft px-2.5 py-1.5"
-            >
-              <span
-                aria-hidden="true"
-                className="size-4 rounded-sm ring-1 ring-inset ring-black/10"
-                style={{ backgroundColor: hex }}
-              />
-              <span className="font-mono text-[11.5px] text-body">{token}</span>
-              <span className="font-mono text-[11.5px] text-faint">{hex}</span>
-            </li>
-          ))}
-        </ul>
+        {appearance.error ? (
+          <div className="mt-4">
+            <ErrorState
+              message={appearance.error.message}
+              onRetry={appearance.reload}
+            />
+          </div>
+        ) : appearance.data ? (
+          <div className="mt-4">
+            <AppearancePalette
+              appearance={appearance.data}
+              onChanged={appearance.reload}
+            />
+          </div>
+        ) : (
+          <p className="mt-4 flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+            <Loader2 className="size-3.5 animate-spin" strokeWidth={2} />
+            {t("common.loading")}
+          </p>
+        )}
+
+        {editing && appearance.data ? (
+          <div className="mt-4">
+            <AppearancePaletteEditor
+              appearance={appearance.data}
+              onSaved={() => {
+                setEditing(false);
+                appearance.reload();
+              }}
+              onCancel={() => setEditing(false)}
+            />
+          </div>
+        ) : null}
       </div>
+
+      <p className="flex items-start gap-1.5 text-[11.5px] leading-relaxed text-faint">
+        <Palette className="mt-0.5 size-3.5 shrink-0" strokeWidth={2} />
+        {t("settings.appearance.palette.note")}
+      </p>
     </div>
   );
 }

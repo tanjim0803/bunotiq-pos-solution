@@ -1,12 +1,14 @@
 # BunotiQ Pharmacy POS — Database Planning
 
-**Version:** 1.0 · **Updated:** 5 December 2026
+**Version:** 1.0 · **Updated:** 8 December 2026
 
 The data model for BunotiQ. It is derived from `docs/product-specifications.md`
-§4 (domain model) and `docs/features-planning.md`, and it is the input to the
+§4 (domain model) and `docs/features-planning.md`, and it was the input to the
 first Alembic migration (Phase 1).
 
-**Status:** planning only. Nothing here is implemented. No migration has run.
+**Status:** **implemented.** Every table in §2 is built and migrated; the
+database is at head `0018_bank_and_appearance`. The live figures are
+**74 tables · 998 columns · 174 foreign keys**.
 
 ---
 
@@ -143,17 +145,16 @@ second record.
 
 ## 2. Table inventory
 
-**70 tables in 11 groups** — the 58 named in spec §4, plus 12 the features
+**72 tables in 11 groups** — the 58 named in spec §4, plus 14 the features
 require. Every table is listed here; §3 details each one. The additions are
 marked ▲ and each is justified in its own section.
 
-**Built:** **all 70.** The last pair — `notifications` and
-`notification_recipients` — arrived with migration
-`0016_notifications.py` in Phase 9 Wave 6, and migration
-`0017_seed_notifications_view` seeded the permission key the new router's
-guard reads. The live figures at head `0017` are
-**72 tables · 983 columns · 174 foreign keys** — the two beyond this
-contract's 70 are `audit_chain_state`, an internal table from migration
+**Built:** **all 72.** The last pair — `bank_accounts` and
+`appearance_settings` — arrived with migration
+`0018_bank_and_appearance.py` in Phase 9 Wave 7. The live figures at head
+`0018_bank_and_appearance` are
+**74 tables · 998 columns · 174 foreign keys** — the two beyond this
+contract's 72 are `audit_chain_state`, an internal table from migration
 `0011`, and `alembic_version`, which is Alembic's own bookkeeping.
 
 | # | Group | Table | Purpose | Key relationships |
@@ -164,74 +165,76 @@ contract's 70 are `audit_chain_state`, an internal table from migration
 | 4 | Config | `payment_methods` | Tender types the pharmacy accepts | — |
 | 5 | Config | `number_sequences` | Server-side business number allocator | — |
 | 6 | Config | `locations` | Stock locations (single-location in v1) | — |
-| 7 | Access | `staff_members` | Staff accounts, profile, status | → `staff_roles` |
-| 8 | Access | `roles` | Role definitions | → `role_permissions` |
-| 9 | Access | `permissions` | The canonical permission catalogue | → `role_permissions` |
-| 10 | Access | `staff_roles` | Staff-to-role assignment | `staff_members` ↔ `roles` |
-| 11 | Access | `role_permissions` | Role-to-permission grant | `roles` ↔ `permissions` |
-| 12 | Access | `staff_sessions` | Opaque server-side sessions | → `staff_members` |
-| 13 | Access | `login_attempts` | Every login attempt, outcome, IP | → `staff_members` |
-| 14 | Access | `staff_2fa` | TOTP enrolment secrets | → `staff_members` |
-| 15 | Catalogue | `categories` | Medicine categories | — |
-| 16 | Catalogue | `brands` | Product brands | — |
-| 17 | Catalogue | `units` | Units of measure | — |
-| 18 | Catalogue | `medicine_forms` | Dosage forms (Capsule, Tablet…) | — |
-| 19 | Catalogue | `manufacturers` | Manufacturing companies | — |
-| 20 | Catalogue | `medicines` | The medicine master record | → `categories`, `brands`, `units`, `medicine_forms`, `manufacturers` |
-| 21 | Catalogue | `medicine_barcodes` | Multiple barcodes per medicine | → `medicines` |
-| 22 | Catalogue | `medicine_unit_conversions` ▲ | Per-medicine unit conversion factors | → `medicines`, `units` |
-| 23 | Purchasing | `suppliers` | Supplier master | — |
-| 24 | Purchasing | `purchase_orders` | PO header | → `suppliers` |
-| 25 | Purchasing | `purchase_order_items` | PO lines | → `purchase_orders`, `medicines` |
-| 26 | Purchasing | `purchases` | Purchase invoice header | → `suppliers`, `purchase_orders` |
-| 27 | Purchasing | `purchase_items` | Purchase lines | → `purchases`, `medicines` |
-| 28 | Purchasing | `goods_receipts` | GRN header | → `purchase_orders`, `purchases`, `suppliers` |
-| 29 | Purchasing | `goods_receipt_items` | GRN lines; **posting creates batches** | → `goods_receipts`, `medicines`, `medicine_batches` |
-| 30 | Purchasing | `purchase_returns` | Purchase return header | → `purchases`, `suppliers` |
-| 31 | Purchasing | `purchase_return_items` | Purchase return lines | → `purchase_returns`, `medicine_batches` |
-| 32 | Stock | `medicine_batches` | Batch: numbers, dates, cost, price, MRP | → `medicines`, `manufacturers` |
-| 33 | Stock | `stock_levels` | Current projection per (batch, location) | → `medicine_batches`, `locations` |
-| 34 | Stock | `stock_movements` | Append-only ledger of every stock change | → `medicine_batches`, `locations` |
-| 35 | Stock | `stock_adjustments` | Adjustment header | → `locations` |
-| 36 | Stock | `stock_adjustment_items` ▲ | Adjustment lines | → `stock_adjustments`, `medicine_batches` |
-| 37 | Stock | `stock_transfers` | Transfer header | → `locations` |
-| 38 | Stock | `stock_transfer_items` ▲ | Transfer lines | → `stock_transfers`, `medicine_batches` |
-| 39 | Stock | `stock_counts` | Physical count header | → `locations` |
-| 40 | Stock | `stock_count_items` ▲ | Count lines | → `stock_counts`, `medicine_batches` |
-| 41 | Customers | `customer_groups` | Discount groups | — |
-| 42 | Customers | `customers` | Customer master | → `customer_groups` |
-| 43 | Customers | `customer_transactions` | Append-only customer ledger | → `customers`, `sales` |
-| 44 | Sales | `sales` | Sale header | → `customers`, `locations`, `staff_members` |
-| 45 | Sales | `sale_items` | Sale lines with full snapshots | → `sales`, `medicines`, `medicine_batches` |
-| 46 | Sales | `sale_payments` | Payment tenders | → `sales`, `payment_methods` |
-| 47 | Sales | `sale_returns` | Sales return header | → `sales` |
-| 48 | Sales | `sale_return_items` ▲ | Sales return lines | → `sale_returns`, `sale_items` |
-| 49 | Sales | `quotations` | Quotation header | → `customers` |
-| 50 | Sales | `quotation_items` ▲ | Quotation lines | → `quotations`, `medicines` |
-| 51 | Prescriptions | `prescriptions` | Prescription record | → `customers`, `staff_members` |
-| 52 | Prescriptions | `prescription_items` | Prescribed medicines | → `prescriptions`, `medicines` |
-| 53 | Prescriptions | `dispensings` | Dispensing header, tied to a sale | → `prescriptions`, `sales` |
-| 54 | Prescriptions | `dispensing_items` ▲ | Dispensed lines | → `dispensings`, `medicine_batches` |
-| 55 | Finance | `cash_registers` | Register definitions | → `locations` |
-| 56 | Finance | `cash_register_sessions` | Open/closed register session | → `cash_registers`, `staff_members` |
-| 57 | Finance | `cash_movements` ▲ | Every cash in/out | → `cash_register_sessions` |
-| 58 | Finance | `expenses` | Expense entries | — |
-| 59 | Finance | `income_entries` ▲ | Other income entries | — |
-| 60 | Finance | `financial_transactions` | Traceable register over source records | → polymorphic by `code` |
-| 61 | Notifications | `notifications` | Generated notifications | — |
-| 62 | Notifications | `notification_recipients` | Per-recipient delivery state | → `notifications`, `staff_members` |
-| 63 | Devices & audit | `devices` | Registered POS terminals | — |
-| 64 | Devices & audit | `sync_operations` | Server record of processed outbox operations | → `devices` |
-| 65 | Devices & audit | `sync_cursors` | Per (device, resource) pull position | → `devices` |
-| 66 | Devices & audit | `device_data_scopes` ▲ | What a device may pull | → `devices`, `staff_members` |
-| 67 | Devices & audit | `audit_logs` | Append-only audit trail | → `staff_members` |
-| 68 | Devices & audit | `security_events` | Auth/security event log | → `staff_members` |
-| 69 | Prescriptions | `prescription_attachments` ▲ | Attachment metadata. Bytes live outside the web root | → `prescriptions` |
-| 70 | Access | `staff_password_resets` ▲ | One-time password-reset tokens. A token is stored as a hash and expires | → `staff_members` |
+| 7 | Config | `bank_accounts` ▲ | The shop's own banking details, as printed on an invoice | — |
+| 10 | Config | `appearance_settings` ▲ | Single-row colour palette override on the compiled design system | — |
+| 11 | Access | `staff_members` | Staff accounts, profile, status | → `staff_roles` |
+| 10 | Access | `roles` | Role definitions | → `role_permissions` |
+| 11 | Access | `permissions` | The canonical permission catalogue | → `role_permissions` |
+| 12 | Access | `staff_roles` | Staff-to-role assignment | `staff_members` ↔ `roles` |
+| 13 | Access | `role_permissions` | Role-to-permission grant | `roles` ↔ `permissions` |
+| 14 | Access | `staff_sessions` | Opaque server-side sessions | → `staff_members` |
+| 15 | Access | `login_attempts` | Every login attempt, outcome, IP | → `staff_members` |
+| 16 | Access | `staff_2fa` | TOTP enrolment secrets | → `staff_members` |
+| 17 | Catalogue | `categories` | Medicine categories | — |
+| 18 | Catalogue | `brands` | Product brands | — |
+| 19 | Catalogue | `units` | Units of measure | — |
+| 20 | Catalogue | `medicine_forms` | Dosage forms (Capsule, Tablet…) | — |
+| 21 | Catalogue | `manufacturers` | Manufacturing companies | — |
+| 22 | Catalogue | `medicines` | The medicine master record | → `categories`, `brands`, `units`, `medicine_forms`, `manufacturers` |
+| 23 | Catalogue | `medicine_barcodes` | Multiple barcodes per medicine | → `medicines` |
+| 24 | Catalogue | `medicine_unit_conversions` ▲ | Per-medicine unit conversion factors | → `medicines`, `units` |
+| 25 | Purchasing | `suppliers` | Supplier master | — |
+| 26 | Purchasing | `purchase_orders` | PO header | → `suppliers` |
+| 27 | Purchasing | `purchase_order_items` | PO lines | → `purchase_orders`, `medicines` |
+| 28 | Purchasing | `purchases` | Purchase invoice header | → `suppliers`, `purchase_orders` |
+| 29 | Purchasing | `purchase_items` | Purchase lines | → `purchases`, `medicines` |
+| 30 | Purchasing | `goods_receipts` | GRN header | → `purchase_orders`, `purchases`, `suppliers` |
+| 31 | Purchasing | `goods_receipt_items` | GRN lines; **posting creates batches** | → `goods_receipts`, `medicines`, `medicine_batches` |
+| 32 | Purchasing | `purchase_returns` | Purchase return header | → `purchases`, `suppliers` |
+| 33 | Purchasing | `purchase_return_items` | Purchase return lines | → `purchase_returns`, `medicine_batches` |
+| 34 | Stock | `medicine_batches` | Batch: numbers, dates, cost, price, MRP | → `medicines`, `manufacturers` |
+| 35 | Stock | `stock_levels` | Current projection per (batch, location) | → `medicine_batches`, `locations` |
+| 36 | Stock | `stock_movements` | Append-only ledger of every stock change | → `medicine_batches`, `locations` |
+| 37 | Stock | `stock_adjustments` | Adjustment header | → `locations` |
+| 38 | Stock | `stock_adjustment_items` ▲ | Adjustment lines | → `stock_adjustments`, `medicine_batches` |
+| 39 | Stock | `stock_transfers` | Transfer header | → `locations` |
+| 40 | Stock | `stock_transfer_items` ▲ | Transfer lines | → `stock_transfers`, `medicine_batches` |
+| 41 | Stock | `stock_counts` | Physical count header | → `locations` |
+| 42 | Stock | `stock_count_items` ▲ | Count lines | → `stock_counts`, `medicine_batches` |
+| 43 | Customers | `customer_groups` | Discount groups | — |
+| 44 | Customers | `customers` | Customer master | → `customer_groups` |
+| 45 | Customers | `customer_transactions` | Append-only customer ledger | → `customers`, `sales` |
+| 46 | Sales | `sales` | Sale header | → `customers`, `locations`, `staff_members` |
+| 47 | Sales | `sale_items` | Sale lines with full snapshots | → `sales`, `medicines`, `medicine_batches` |
+| 48 | Sales | `sale_payments` | Payment tenders | → `sales`, `payment_methods` |
+| 49 | Sales | `sale_returns` | Sales return header | → `sales` |
+| 50 | Sales | `sale_return_items` ▲ | Sales return lines | → `sale_returns`, `sale_items` |
+| 51 | Sales | `quotations` | Quotation header | → `customers` |
+| 52 | Sales | `quotation_items` ▲ | Quotation lines | → `quotations`, `medicines` |
+| 53 | Prescriptions | `prescriptions` | Prescription record | → `customers`, `staff_members` |
+| 54 | Prescriptions | `prescription_items` | Prescribed medicines | → `prescriptions`, `medicines` |
+| 55 | Prescriptions | `dispensings` | Dispensing header, tied to a sale | → `prescriptions`, `sales` |
+| 56 | Prescriptions | `dispensing_items` ▲ | Dispensed lines | → `dispensings`, `medicine_batches` |
+| 57 | Finance | `cash_registers` | Register definitions | → `locations` |
+| 58 | Finance | `cash_register_sessions` | Open/closed register session | → `cash_registers`, `staff_members` |
+| 59 | Finance | `cash_movements` ▲ | Every cash in/out | → `cash_register_sessions` |
+| 60 | Finance | `expenses` | Expense entries | — |
+| 61 | Finance | `income_entries` ▲ | Other income entries | — |
+| 62 | Finance | `financial_transactions` | Traceable register over source records | → polymorphic by `code` |
+| 63 | Notifications | `notifications` | Generated notifications | — |
+| 64 | Notifications | `notification_recipients` | Per-recipient delivery state | → `notifications`, `staff_members` |
+| 65 | Devices & audit | `devices` | Registered POS terminals | — |
+| 66 | Devices & audit | `sync_operations` | Server record of processed outbox operations | → `devices` |
+| 67 | Devices & audit | `sync_cursors` | Per (device, resource) pull position | → `devices` |
+| 68 | Devices & audit | `device_data_scopes` ▲ | What a device may pull | → `devices`, `staff_members` |
+| 69 | Devices & audit | `audit_logs` | Append-only audit trail | → `staff_members` |
+| 70 | Devices & audit | `security_events` | Auth/security event log | → `staff_members` |
+| 71 | Prescriptions | `prescription_attachments` ▲ | Attachment metadata. Bytes live outside the web root | → `prescriptions` |
+| 72 | Access | `staff_password_resets` ▲ | One-time password-reset tokens. A token is stored as a hash and expires | → `staff_members` |
 
-### The twelve additions to the spec's table list
+### The fourteen additions to the spec's table list
 
-Spec §4 lists 58 tables. The features require twelve more. Each is listed with
+Spec §4 lists 58 tables. The features require fourteen more. Each is listed with
 its reason, so a reviewer can reject any of them.
 
 | # | Table | Why the spec's 58 are not enough |
@@ -248,6 +251,8 @@ its reason, so a reviewer can reject any of them.
 | ▲66 | `device_data_scopes` | F-105 and F-110 require pull to be **scoped by permissions** and clinical data never cached offline. That enforcement point needs a table |
 | ▲69 | `prescription_attachments` | F-53 requires prescription files stored **outside the public web root** and served through an authorising endpoint with access logged. The file bytes are on disk; only the metadata is relational |
 | ▲70 | `staff_password_resets` | The password reset is a **token**, not a flag on the staff row. A one-time token has to be stored with its hash, its expiry and its use, and it must be consumed — a boolean column on `staff_members` cannot say which reset a staff member used, or when |
+| ▲7 | `bank_accounts` | The shop's banking details are printed on an **invoice**, and an invoice is paper that has already been handed to a customer. They cannot live as columns on `business_settings`, because a shop may hold **several** accounts — a current account and a savings account — and exactly one of them is the one an invoice prints. A delete must be a **soft** one, so the table needs `deleted_at` and the row must outlive the account. See DEC-39 |
+| ▲8 | `appearance_settings` | The palette is an **override** on the design system's compiled-in colours, not a replacement for them, and it is a **map** of CSS custom properties to hex values rather than a column per colour — the token list is the design system's, and a field per colour would mean a contract change for every new colour it grows. It is a single row, seeded by the migration with an empty map |
 
 ### Not modelled as tables
 
@@ -455,6 +460,61 @@ Stock locations. The schema supports many; the UI ships single-location
 **Notes:** One location is seeded as the default. `stock_levels` is unique per
 `(batch_id, location_id)`, so adding a second location later requires a stock
 distribution, not just a new row.
+
+#### 3.1.7 `bank_accounts` ▲
+
+The shop's own banking details — the account customers pay into, and the
+account printed on an invoice. A shop may hold several; exactly **one** of
+them is **the** account an invoice prints.
+
+| Column | Type | Attributes | Purpose |
+|---|---|---|---|
+| `id` | `UUID` | PK | Row identity |
+| `bank_name` | `VARCHAR(120)` | NN, REQ | The bank's name |
+| `account_name` | `VARCHAR(200)` | NN, REQ | The name the account is held in |
+| `account_number` | `VARCHAR(64)` | NN, REQ | The account number. **A string** — it may carry leading zeros |
+| `routing_number` | `VARCHAR(32)` | NULL | The Bangladesh routing identifier. Optional: a shop may be paid into a wallet |
+| `branch` | `VARCHAR(120)` | NULL | The branch the account is held at |
+| `is_default` | `BOOLEAN` | NN, DEFAULT `false` | The account an invoice prints |
+| `is_active` | `BOOLEAN` | NN, DEFAULT `true` | Soft enable/disable |
+| `deleted_at` | `TIMESTAMPTZ` | NULL | When the account was retired. **The row survives** |
+| `created_at` | `TIMESTAMPTZ` | NN | Insert time |
+| `updated_at` | `TIMESTAMPTZ` | NN | Last update |
+
+**Indexes:** partial `UQ (is_default) WHERE is_default AND is_active AND
+deleted_at IS NULL`; `(is_active, deleted_at)`.
+**Notes:** The table starts **empty** and the service never seeds a row — the
+shop's banking details are the owner's to type in, and a seeded account
+number would put a stranger's bank details on a pharmacy's invoice. The
+partial unique index makes the same promise the service does: one default at
+a time, among the accounts that are still live, and a retired or deactivated
+account releases the default. **A delete is a soft delete**, because the bank
+details appear on an invoice and an invoice is paper that has already been
+handed to a customer (DEC-39).
+
+#### 3.1.8 `appearance_settings` ▲
+
+Single-row table holding the shop's colour palette **override**. The design
+system's colours are compiled into `frontend/src/app/globals.css` and stay
+there — the build must not depend on a database to be legible. What this row
+holds is what the shop has **changed**.
+
+| Column | Type | Attributes | Purpose |
+|---|---|---|---|
+| `id` | `UUID` | PK | Row identity |
+| `palette` | `JSONB` | NN, DEFAULT `'{}'` | The override: CSS custom property name → hex colour |
+| `created_at` | `TIMESTAMPTZ` | NN | Insert time |
+| `updated_at` | `TIMESTAMPTZ` | NN | Last update |
+
+**Indexes:** `UQ (id)` — the table is a singleton.
+**Notes:** The row is **seeded by the migration** with an empty palette, which
+is the state every shop starts in: the shop uses the application's own
+colours. The palette is a **map**, not a column per colour, because the token
+list is the design system's and a field per colour would mean a contract
+change for every new colour the design system grows. The token set is closed
+and a value must be a hex colour — both are refused at the edge rather than
+stored, because a custom property set to a non-colour renders nothing at all
+and the screen falls back to whatever the browser decides.
 
 ---
 
@@ -2492,6 +2552,8 @@ sales (spec §14).
 | Permissions | The full catalogue from `app/core/permissions.py` | The seed validates every key against the module and fails the migration on a mismatch |
 | Role permissions | The Administrator gets **every** permission | Not the current 24 of 41 |
 | Number sequences | One row per document type | All formats in §1, including `ADJ-`, `TRF-` and `CNT-` |
+| Appearance settings | One row, **empty palette** | The shop uses the application's own colours — the state every shop starts in. The row is **seeded** because a missing row is a corrupted installation, and the service fails loudly rather than painting a pharmacy's screens with a palette nobody chose |
+| Bank accounts | **None** | The shop's banking details are the owner's to type in. A seeded account number would put a stranger's bank details on a pharmacy's invoice. An empty table is a valid answer |
 | Owner account | Created through a **runtime bootstrap flow** | **No hardcoded password in source control** |
 
 **Two seed rules that are easy to get wrong and are enforced by the migration:**
@@ -2565,6 +2627,7 @@ migration that runs cleanly on an empty database and on the previous version.
 | **7 — Finance** | `expenses`, `income_entries`, `financial_transactions` | Reports verified against manual examples |
 | **8 — Hardening** | `notifications`, `notification_recipients` | Backup restored, checklist green, pilot-ready |
 | **9 — Stock writes** | `stock_adjustments`, `stock_adjustment_items`, `stock_transfers`, `stock_transfer_items`, `stock_counts`, `stock_count_items` | The three stock writes are end-to-end against a real PostgreSQL |
+| **10 — Shop's own configuration** | `bank_accounts`, `appearance_settings` | The shop's banking details and its palette override are read and written through the server |
 
 **Every model must be imported in `backend/alembic/env.py`**, or autogenerate
 silently misses it.
@@ -2573,23 +2636,23 @@ silently misses it.
 
 ## 9. Index and constraint summary
 
-Measured from a freshly migrated database at head `0017` — the 70 contract
-tables carry **286 indexes, 174 foreign keys, 168 check constraints and 17
-unique constraints**. (Two tables beyond this contract's 70 exist in the
-database: `audit_chain_state`, an internal table from migration `0011`, and
-`alembic_version`, which is Alembic's own.)
+Measured from a freshly migrated database at head `0018_bank_and_appearance` —
+the 72 contract tables carry **291 indexes, 174 foreign keys, 893 check
+constraints and 17 unique constraints**. (Two tables beyond this contract's
+72 exist in the database: `audit_chain_state`, an internal table from
+migration `0011`, and `alembic_version`, which is Alembic's own.)
 
 The categories are:
 
 | Kind | Count | Purpose |
 |---|---|---|
-| Primary keys | 68 | `id UUID` on every table, plus `alembic_version` |
-| Foreign keys | 172 | Every FK is indexed; unindexed FKs slow joins and cascade checks |
+| Primary keys | 70 | `id UUID` on every table, plus `alembic_version` |
+| Foreign keys | 174 | Every FK is indexed; unindexed FKs slow joins and cascade checks |
 | Unique constraints | 17 | Business codes, idempotency keys, natural keys |
 | Reporting indexes | ~30 | `created_at DESC`, `business_date DESC`, category+date composites |
 | Search indexes | ~8 | GIN trigram on `medicines`, GIN on `search_text`, barcode exact lookup |
-| Partial indexes | ~12 | Active/undeleted rows, open sessions, active batches by expiry |
-| Check constraints | 861 | Enumerations, non-negative amounts, positive quantities, date ordering, `include_phi` |
+| Partial indexes | ~13 | Active/undeleted rows, open sessions, active batches by expiry, the one default bank account |
+| Check constraints | 893 | Enumerations, non-negative amounts, positive quantities, date ordering, `include_phi` |
 
 **Every check constraint that encodes a domain rule is listed in its table's
 notes.** The ones that matter most:
@@ -2612,6 +2675,7 @@ notes.** The ones that matter most:
 
 ```
 pharmacy_profile (1)          business_settings (1)
+appearance_settings (1)       bank_accounts (many)
 number_sequences (many)       locations (many)
 tax_rules ──┬── medicines ────┤
              │                 │
@@ -2714,7 +2778,7 @@ describe it:
 
 | Document | What it is | How it is kept in step |
 |---|---|---|
-| `docs/database-erd.html` | The interactive entity relationship diagram — 70 tables, 978 columns, 174 foreign keys | Hand-maintained; the figures are the contract's |
+| `docs/database-erd.html` | The interactive entity relationship diagram — 72 tables, 993 columns, 174 foreign keys | Hand-maintained; the figures are the contract's |
 | `docs/data-dictionary.md` | Every column, typed, constrained and described | Hand-maintained |
 
 > **There is no generator.** An earlier revision of this plan described a

@@ -526,7 +526,7 @@
     <div class="side-label">View</div>
     <button class="group-btn on" id="viewDiagram" data-view="diagram">
       <span class="group-dot" style="background:var(--green)"></span>Diagram
-      <span class="group-count" id="cDiagram">70</span>
+      <span class="group-count" id="cDiagram">72</span>
     </button>
     <button class="group-btn" id="viewGroups" data-view="groups">
       <span class="group-dot" style="background:var(--blue)"></span>By group
@@ -553,16 +553,16 @@
         <div class="eyebrow">Data model</div>
         <h1>Entity relationship diagram</h1>
         <p class="lede">
-          All <code>70</code> tables across <code>11</code> groups, with every
+          All <code>72</code> tables across <code>11</code> groups, with every
           foreign key resolved. Click a table to open its full column list,
           indexes, constraints and relationships. The layout is generated from
           <code>docs/database-planning.md</code> — that file stays the source of
           truth for column detail.
         </p>
         <p class="lede">
-          <strong>All 70 are built.</strong> This diagram is the full
+          <strong>All 72 are built.</strong> This diagram is the full
           contract, and every table in it is in the database. The live schema
-          at head <code>0017</code> carries 72 tables, 983 columns and 174
+          at head <code>0018</code> carries 74 tables, 998 columns and 174
           foreign keys &#8212; the two beyond this contract are
           <code>audit_chain_state</code>, an internal table from migration
           <code>0011</code>, and <code>alembic_version</code>, which is
@@ -570,8 +570,8 @@
         </p>
       </div>
       <div class="stats">
-        <div class="stat"><b id="sTables">70</b><span>Tables</span></div>
-        <div class="stat"><b id="sCols">978</b><span>Columns</span></div>
+        <div class="stat"><b id="sTables">72</b><span>Tables</span></div>
+        <div class="stat"><b id="sCols">993</b><span>Columns</span></div>
         <div class="stat"><b id="sFks">174</b><span>Foreign keys</span></div>
         <div class="stat"><b id="sGroups">11</b><span>Groups</span></div>
       </div>
@@ -1009,6 +1009,77 @@
      "raw_attrs": "NN, DEFAULT `90`",
      "purpose": "Near-expiry window for notifications",
      "raw_purpose": "Near-expiry window for notifications",
+     "enum": []
+    },
+    {
+     "name": "paper_size",
+     "type": "VARCHAR(16)",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NOT NULL · DEFAULT `'thermal-80'`",
+     "purpose": "The paper the receipt prints on: thermal-80, thermal-58, a4, a5",
+     "raw_purpose": "The paper the receipt prints on: thermal-80, thermal-58, a4, a5",
+     "enum": [
+      "thermal-80",
+      "thermal-58",
+      "a4",
+      "a5"
+     ]
+    },
+    {
+     "name": "receipt_show_logo",
+     "type": "BOOLEAN",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NOT NULL · DEFAULT false",
+     "purpose": "Whether the shop's logo prints on the receipt",
+     "raw_purpose": "Whether the shop's logo prints on the receipt",
+     "enum": []
+    },
+    {
+     "name": "receipt_show_tax_breakdown",
+     "type": "BOOLEAN",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NOT NULL · DEFAULT true",
+     "purpose": "Whether the receipt itemises the tax",
+     "raw_purpose": "Whether the receipt itemises the tax",
+     "enum": []
+    },
+    {
+     "name": "receipt_show_discount_lines",
+     "type": "BOOLEAN",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NOT NULL · DEFAULT true",
+     "purpose": "Whether the receipt itemises discounts as their own lines",
+     "raw_purpose": "Whether the receipt itemises discounts as their own lines",
+     "enum": []
+    },
+    {
+     "name": "receipt_show_signature",
+     "type": "BOOLEAN",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NOT NULL · DEFAULT false",
+     "purpose": "Whether the receipt carries a signature line",
+     "raw_purpose": "Whether the receipt carries a signature line",
+     "enum": []
+    },
+    {
+     "name": "receipt_auto_print",
+     "type": "BOOLEAN",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NOT NULL · DEFAULT false",
+     "purpose": "Whether the till prints the receipt without asking",
+     "raw_purpose": "Whether the till prints the receipt without asking",
      "enum": []
     },
     {
@@ -1594,6 +1665,187 @@
    ],
    "notes": "One location is seeded as the default. stock_levels is unique per (batch_id, location_id), so adding a second location later requires a stock distribution, not just a new row.",
    "indexes": "UQ (code); partial UQ (is_default) WHERE is_default.",
+   "constraints": "",
+   "relationships": "",
+   "fks": []
+  },
+  {
+   "name": "bank_accounts",
+   "group": "Config",
+   "columns": [
+    {
+     "name": "id",
+     "type": "UUID",
+     "attrs": [
+      "PK"
+     ],
+     "raw_attrs": "PK",
+     "purpose": "Row identity",
+     "raw_purpose": "Row identity",
+     "enum": []
+    },
+    {
+     "name": "bank_name",
+     "type": "VARCHAR(120)",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NN",
+     "purpose": "The bank's name",
+     "raw_purpose": "The bank's name",
+     "enum": []
+    },
+    {
+     "name": "account_name",
+     "type": "VARCHAR(200)",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NN",
+     "purpose": "The name the account is held in",
+     "raw_purpose": "The name the account is held in",
+     "enum": []
+    },
+    {
+     "name": "account_number",
+     "type": "VARCHAR(64)",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NN",
+     "purpose": "The account number. A string — it may carry leading zeros, and a leading zero dropped by an integer round-trip is an account that no longer exists",
+     "raw_purpose": "The account number. **A string** — it may carry leading zeros, and a leading zero dropped by an integer round-trip is an account that no longer exists",
+     "enum": []
+    },
+    {
+     "name": "routing_number",
+     "type": "VARCHAR(32)",
+     "attrs": [],
+     "raw_attrs": "NULL",
+     "purpose": "The Bangladesh routing identifier. Optional: a shop may be paid into a wallet",
+     "raw_purpose": "The Bangladesh routing identifier. Optional: a shop may be paid into a wallet",
+     "enum": []
+    },
+    {
+     "name": "branch",
+     "type": "VARCHAR(120)",
+     "attrs": [],
+     "raw_attrs": "NULL",
+     "purpose": "The branch the account is held at",
+     "raw_purpose": "The branch the account is held at",
+     "enum": []
+    },
+    {
+     "name": "is_default",
+     "type": "BOOLEAN",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NN, DEFAULT `false`",
+     "purpose": "The account an invoice prints",
+     "raw_purpose": "The account an invoice prints",
+     "enum": []
+    },
+    {
+     "name": "is_active",
+     "type": "BOOLEAN",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NN, DEFAULT `true`",
+     "purpose": "Soft enable/disable",
+     "raw_purpose": "Soft enable/disable",
+     "enum": []
+    },
+    {
+     "name": "deleted_at",
+     "type": "TIMESTAMPTZ",
+     "attrs": [],
+     "raw_attrs": "NULL",
+     "purpose": "When the account was retired. The row survives",
+     "raw_purpose": "When the account was retired. **The row survives**",
+     "enum": []
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMPTZ",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NN",
+     "purpose": "Insert time",
+     "raw_purpose": "Insert time",
+     "enum": []
+    },
+    {
+     "name": "updated_at",
+     "type": "TIMESTAMPTZ",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NN",
+     "purpose": "Last update",
+     "raw_purpose": "Last update",
+     "enum": []
+    }
+   ],
+   "notes": "The table starts empty and the service never seeds a row — the shop's banking details are the owner's to type in, and a seeded account number would put a stranger's bank details on a pharmacy's invoice. An empty table is a valid answer. The partial unique index makes the same promise the service does: one default at a time, among the accounts that are still live, and a retired or deactivated account releases the default. A delete is a soft delete (deleted_at is set), because the bank details appear on an invoice and an invoice is paper that has already been handed to a customer — a hard delete would leave that paper pointing at an account that no longer exists (DEC-39). The account number is redacted from the logs (REDACTED_KEYS in app/core/logging.py) but is carried whole in the response, because the owner needs to read it back against the bank's own paper; it is not in the audit row.",
+   "indexes": "partial UQ (is_default) WHERE is_default AND is_active AND deleted_at IS NULL; INDEX (is_active, deleted_at).",
+   "constraints": "",
+   "relationships": "",
+   "fks": []
+  },
+  {
+   "name": "appearance_settings",
+   "group": "Config",
+   "columns": [
+    {
+     "name": "id",
+     "type": "UUID",
+     "attrs": [
+      "PK"
+     ],
+     "raw_attrs": "PK",
+     "purpose": "Row identity",
+     "raw_purpose": "Row identity",
+     "enum": []
+    },
+    {
+     "name": "palette",
+     "type": "JSONB",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NN, DEFAULT `'{}'::jsonb`",
+     "purpose": "The colour overrides, keyed by CSS custom-property name",
+     "raw_purpose": "The colour overrides, keyed by CSS custom-property name",
+     "enum": []
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMPTZ",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NN",
+     "purpose": "Insert time",
+     "raw_purpose": "Insert time",
+     "enum": []
+    },
+    {
+     "name": "updated_at",
+     "type": "TIMESTAMPTZ",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NN",
+     "purpose": "Last update",
+     "raw_purpose": "Last update",
+     "enum": []
+    }
+   ],
+   "notes": "A single-row table — one row, seeded by migration 0018 with an empty palette. The palette is an override, not a replacement: the compiled-in palette in globals.css is the floor, and each key here overwrites one CSS custom property on :root. An empty map means 'use the application's own colours', so the row always exists and the screen never has to handle a missing record. The map is replaced whole on save, not merged, so removing an override actually removes it.",
+   "indexes": "",
    "constraints": "",
    "relationships": "",
    "fks": []
@@ -7938,7 +8190,7 @@
     },
     {
      "name": "reference_id",
-     "type": "UUID",
+     "type": "VARCHAR(36)",
      "attrs": [
       "IDX"
      ],
@@ -10667,15 +10919,15 @@
      "enum": []
     },
     {
-     "name": "register_code",
-     "type": "VARCHAR(20)",
+     "name": "code",
+     "type": "VARCHAR(30)",
      "attrs": [
       "NN",
       "UQ"
      ],
      "raw_attrs": "NN, UQ",
-     "purpose": "Short code, e.g. TILL-01",
-     "raw_purpose": "Short code, e.g. `TILL-01`",
+     "purpose": "Short code, e.g. TILL-1",
+     "raw_purpose": "Short code, e.g. `TILL-1`",
      "enum": []
     },
     {
@@ -10699,17 +10951,6 @@
      "raw_attrs": "NN, FK → `locations.id`",
      "purpose": "Where the register sits",
      "raw_purpose": "Where the register sits",
-     "enum": []
-    },
-    {
-     "name": "is_default",
-     "type": "BOOLEAN",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN, DEFAULT `false`",
-     "purpose": "The default register for the location",
-     "raw_purpose": "The default register for the location",
      "enum": []
     },
     {
@@ -10747,7 +10988,7 @@
     }
    ],
    "notes": "One register, session-scoped (DEC-15). The schema permits more for future multi-terminal use.",
-   "indexes": "UQ (register_code); IDX (location_id).",
+   "indexes": "UQ (code); IDX (location_id).",
    "constraints": "",
    "relationships": "",
    "fks": [
@@ -11352,6 +11593,15 @@
      "enum": []
     },
     {
+     "name": "notes",
+     "type": "TEXT",
+     "attrs": [],
+     "raw_attrs": "NULL",
+     "purpose": "Free-text note",
+     "raw_purpose": "Free-text note",
+     "enum": []
+    },
+    {
      "name": "created_at",
      "type": "TIMESTAMPTZ",
      "attrs": [
@@ -11554,6 +11804,15 @@
      "raw_attrs": "NN, FK → `staff_members.id`",
      "purpose": "Who recorded it",
      "raw_purpose": "Who recorded it",
+     "enum": []
+    },
+    {
+     "name": "notes",
+     "type": "TEXT",
+     "attrs": [],
+     "raw_attrs": "NULL",
+     "purpose": "Free-text note",
+     "raw_purpose": "Free-text note",
      "enum": []
     },
     {
@@ -12575,6 +12834,17 @@
      "enum": []
     },
     {
+     "name": "created_at",
+     "type": "TIMESTAMPTZ",
+     "attrs": [
+      "NN"
+     ],
+     "raw_attrs": "NN",
+     "purpose": "Insert time",
+     "raw_purpose": "Insert time",
+     "enum": []
+    },
+    {
      "name": "updated_at",
      "type": "TIMESTAMPTZ",
      "attrs": [
@@ -12879,6 +13149,24 @@
      "enum": []
     },
     {
+     "name": "prev_hash",
+     "type": "VARCHAR(64)",
+     "attrs": [],
+     "raw_attrs": "NULL",
+     "purpose": "The hash of the previous row in the audit chain",
+     "raw_purpose": "The hash of the previous row in the audit chain",
+     "enum": []
+    },
+    {
+     "name": "row_hash",
+     "type": "VARCHAR(64)",
+     "attrs": [],
+     "raw_attrs": "NULL",
+     "purpose": "The hash of this row. Together with prev_hash it makes the log tamper-evident",
+     "raw_purpose": "The hash of this row. Together with prev_hash it makes the log tamper-evident",
+     "enum": []
+    },
+    {
      "name": "created_at",
      "type": "TIMESTAMPTZ",
      "attrs": [
@@ -12894,18 +13182,7 @@
    "indexes": "IDX (actor_id, occurred_at DESC); IDX (entity_type, entity_id, occurred_at DESC); IDX (action, occurred_at DESC); IDX (occurred_at DESC).",
    "constraints": "",
    "relationships": "",
-   "fks": [
-    {
-     "column": "actor_id",
-     "target_table": "staff_members",
-     "target_column": "id"
-    },
-    {
-     "column": "device_id",
-     "target_table": "devices",
-     "target_column": "id"
-    }
-   ]
+   "fks": []
   },
   {
    "name": "security_events",
@@ -13063,23 +13340,7 @@
    "indexes": "IDX (event_type, occurred_at DESC); IDX (staff_member_id, occurred_at DESC); IDX (ip_address, occurred_at DESC).",
    "constraints": "CHECK (severity IN ('info','warning','critical')).",
    "relationships": "",
-   "fks": [
-    {
-     "column": "staff_member_id",
-     "target_table": "staff_members",
-     "target_column": "id"
-    },
-    {
-     "column": "actor_id",
-     "target_table": "staff_members",
-     "target_column": "id"
-    },
-    {
-     "column": "device_id",
-     "target_table": "devices",
-     "target_column": "id"
-    }
-   ]
+   "fks": []
   },
   {
    "name": "prescription_attachments",

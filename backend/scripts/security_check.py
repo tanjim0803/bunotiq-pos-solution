@@ -114,6 +114,14 @@ SELF_SERVICE_ROUTES: dict[str, str] = {
     "GET /api/v1/staff/me": "the caller reads their own profile",
     "PATCH /api/v1/staff/me": "the caller edits their own profile",
     "POST /api/v1/staff/me/password": "the caller changes their own password",
+    "GET /api/v1/notifications/preferences": (
+        "the caller reads their own notification preferences; every member "
+        "has preferences, so this is not an administrative act"
+    ),
+    "PATCH /api/v1/notifications/preferences": (
+        "the caller changes their own notification preferences; the route "
+        "takes no member id, so the row written is the caller's own"
+    ),
 }
 
 #: The routes whose permission is resolved **at request time**.

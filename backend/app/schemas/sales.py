@@ -15,7 +15,7 @@ them would suggest they mean something.
 import uuid
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 # --- the requests ------------------------------------------------------------
 
@@ -285,6 +285,11 @@ class PaymentMethodSummary(BaseModel):
 
     "Mixed" is a **derived display value** for a sale with more than one
     tender — it has no row and is never seeded (DEC-10).
+
+    `is_active` is carried so that a screen showing the shop's tenders
+    can say which of them are in use. `GET /payment-methods` filters on
+    it, so the till's buttons and the settings screen read the same
+    answer.
     """
 
     id: uuid.UUID
@@ -294,7 +299,30 @@ class PaymentMethodSummary(BaseModel):
     is_credit: bool
     requires_reference: bool
     is_online: bool
+    is_active: bool
     sort_order: int
+
+
+class PaymentMethodUpdate(BaseModel):
+    """A change to one of the shop's tenders.
+
+    **Only `is_active` is changeable.** A tender's `code`, its name
+    and the traits the till reads (`is_cash`, `is_credit`,
+    `requires_reference`, `is_online`) are the shape of the tender
+    itself: the receipt prints the name, and the sale's payment rows
+    are computed from the traits. Changing one of them underneath the
+    history would make a receipt printed last month disagree with the
+    tender it was taken against.
+
+    **Turning a tender off is a deactivation, not a delete.** A tender
+    that has been used on a posted sale keeps its row, because the
+    sale's `payment_method_id` points at it and the receipt must keep
+    its reference.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    is_active: bool = Field(description="Whether the shop still accepts this tender.")
 
 
 # --- the additional-tender request --------------------------------------------

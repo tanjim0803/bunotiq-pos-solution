@@ -9,7 +9,9 @@ Four things live here:
 - `POST /sales` — the **checkout**. One transaction; on any failure the
   whole thing rolls back and zero rows remain (spec §5.7).
 - `GET /sales` and `GET /sales/{id}` — the sales ledger.
-- `GET /payment-methods` — the tenders the till accepts.
+- `GET /payment-methods` — the tenders the till accepts, and
+  `PATCH /payment-methods/{id}` — the switch that turns one of them on
+  or off.
 
 The **server is the sole authority** on price, discount, tax and totals. A
 client-sent price is ignored and recomputed, never compared (ACC-16).
@@ -31,8 +33,10 @@ from app.models.payment_methods import PaymentMethod
 from app.models.sale_return_items import SaleReturnItem
 from app.models.sale_returns import SaleReturn
 from app.models.sales import Sale
+from app.schemas.common import DataResponse
 from app.schemas.sales import (
     PaymentMethodSummary,
+    PaymentMethodUpdate,
     SaleCreateRequest,
     SaleListItem,
     SalePaymentCreateRequest,
@@ -43,7 +47,13 @@ from app.schemas.sales import (
     SaleValidateRequest,
     SaleVoidRequest,
 )
-from app.services import receipt_service, sale_adjustment_service, sale_service
+from app.services import (
+    audit_service,
+    payment_method_service,
+    receipt_service,
+    sale_adjustment_service,
+    sale_service,
+)
 from app.services.pricing_service import money_str, percent_str, quantity_str, rate_str
 
 router = APIRouter(tags=["sales"])
@@ -53,6 +63,11 @@ _view_sales = RequirePermission("sales.view")
 _record_payments = RequirePermission("finance.record_payments")
 _void_sales = RequirePermission("sales.void")
 _process_returns = RequirePermission("sales.process_returns")
+
+#: The right to change **how the shop takes money** — the tenders it
+#: accepts. The **read** of the tender list is `sales.access`, because
+#: the till needs it; the **write** is the owner's decision.
+_manage_payment_settings = RequirePermission("settings.payment_settings")
 
 #: The right to open the point-of-sale screen. The till needs it to
 #: read the tenders the shop accepts.
@@ -530,6 +545,11 @@ async def list_payment_methods(
     so they are read by the till, and the till is gated by
     `sales.access`. A staff member who may not open the point of sale
     has no business asking what tenders the shop accepts.
+
+    **Only the active tenders are listed**, and that is the same answer
+    the till's buttons are built from. A tender the shop has turned off
+    is gone from here, so the till and the settings screen cannot
+    disagree about what the shop takes.
     """
     from sqlalchemy import select
 
@@ -554,10 +574,63 @@ async def list_payment_methods(
             is_credit=method.is_credit,
             requires_reference=method.requires_reference,
             is_online=method.is_online,
+            is_active=method.is_active,
             sort_order=method.sort_order,
         )
         for method in rows
     ]
+
+
+@router.patch(
+    "/payment-methods/{method_id}",
+    response_model=DataResponse[PaymentMethodSummary],
+    dependencies=[Depends(_manage_payment_settings), Depends(require_csrf)],
+    summary="Turn one of the shop's tenders on or off",
+)
+async def update_payment_method(
+    session: SessionDep,
+    user: CurrentUser,
+    method_id: uuid.UUID,
+    payload: PaymentMethodUpdate,
+) -> DataResponse[PaymentMethodSummary]:
+    """Turn one of the shop's tenders on or off.
+
+    **The read and the write are gated differently, deliberately.** The
+    **read** is `sales.access`, because the till needs to know what
+    tenders the shop takes. The **write** is `settings.payment_settings`,
+    because changing how the shop takes money is the owner's decision —
+    a cashier can work the till and cannot reconfigure it.
+
+    **Turning a tender off is a deactivation, not a delete.** A tender
+    that has been used on a posted sale keeps its row: the sale's
+    `payment_method_id` points at it and the receipt must keep its
+    reference. The tender simply stops appearing in
+    `GET /payment-methods`, and so stops being accepted at the till.
+
+    **The last tender cannot be turned off.** A shop with no tender at
+    all cannot take money.
+    """
+    method = await payment_method_service.get_payment_method(session, method_id)
+
+    before = payment_method_service.payment_method_payload(method)
+
+    updated = await payment_method_service.set_payment_method_active(
+        session, method, is_active=payload.is_active
+    )
+
+    after = payment_method_service.payment_method_payload(updated)
+
+    await audit_service.record_audit(
+        session,
+        action="payment_method.updated",
+        entity_type="payment_method",
+        entity_id=updated.id,
+        before_data={"is_active": before["is_active"]},
+        after_data={"is_active": after["is_active"]},
+    )
+
+    await session.commit()
+    return DataResponse(data=PaymentMethodSummary(**after))
 
 
 # --- the adjustments to a posted sale ------------------------------------------

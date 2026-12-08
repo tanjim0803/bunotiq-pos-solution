@@ -42,21 +42,22 @@ them is out of scope.
 
 | Layer | State |
 |---|---|
-| `frontend/` | **Wired against the API.** 62 pages, design system, every screen reading the server's answer. 202 tests. The catalogue holds **1380 keys** in two locales. |
-| `backend/` | **Built.** 193 live endpoints, FastAPI, async SQLAlchemy, Alembic at head `0017`, PostgreSQL 16. |
-| Database | 70 tables, 978 columns, 174 foreign keys, 70 permissions in 15 groups. Migrations run and round-trip against PostgreSQL. |
+| `frontend/` | **Wired against the API.** 62 pages, design system, every screen reading the server's answer. 209 tests. The catalogue holds **1426 keys** in two locales. |
+| `backend/` | **Built.** 201 live endpoints, FastAPI, async SQLAlchemy, Alembic at head `0018`, PostgreSQL 16. |
+| Database | 72 tables, 993 columns, 174 foreign keys, 70 permissions in 15 groups. Migrations run and round-trip against PostgreSQL. |
 | Auth | Opaque server-side sessions, Argon2id, server-enforced RBAC on every route, CSRF, device approval, 2FA. |
-| Tests | 1073 backend tests, 202 frontend tests. |
+| Tests | 1103 backend tests, 209 frontend tests. |
 | i18n | `en` and `bn`, identical key sets and placeholders, enforced by `npm run check:messages`. |
 | Offline | Dexie with 17 stores, the outbox, the sync engine, the service worker, the PWA shell. |
 
-**What is not done.** Three areas have **no endpoint**, and the screens
-for them say so on the screen rather than inventing data — see
-`docs/api-contracts.md` §19 and **DEC-33**. Two of the original eleven
-gaps were closed in Phase 9 alongside the tax rules: the **pharmacy
-profile** (`GET`/`PATCH /api/v1/settings/pharmacy`) and the **security
-policy** (`GET /api/v1/settings/security`, read-only — the policy is
-enforced in code, so a client toggle would not change it; see DEC-36).
+**What is not done.** Nothing in the specified scope is missing an
+endpoint. The eleven areas the features asked for and the backend had not
+built were closed across Phase 9 — see `docs/api-contracts.md` §19 and
+**DEC-33**. Two of the original eleven gaps were closed in Phase 9
+alongside the tax rules: the **pharmacy profile**
+(`GET`/`PATCH /api/v1/settings/pharmacy`) and the **security policy**
+(`GET /api/v1/settings/security`, read-only — the policy is enforced in
+code, so a client toggle would not change it; see DEC-36).
 The **three stock writes** were closed in Phase 9 Wave 4 — the adjustments,
 the transfers and the counts now have their endpoints and their screens
 (DEC-37). The **quotations** were closed in Phase 9 Wave 5 — the priced
@@ -64,6 +65,11 @@ draft now has its eight routes, its two tables and its screen (DEC-14).
 The **notifications** were closed in Phase 9 Wave 6 — the per-person
 inbox, its generator and the five routes are live, and the top bar's bell
 and the Notifications page now read the same endpoint (F-86).
+The **last three** were closed in Phase 9 Wave 7 — the **bank account
+details** (`GET`/`POST /api/v1/settings/bank-accounts`,
+`PATCH`/`DELETE /api/v1/settings/bank-accounts/{id}`), the **appearance
+palette** (`GET`/`PUT /api/v1/settings/appearance`) and the **tender
+switch** (`PATCH /api/v1/payment-methods/{id}`) (DEC-39).
 The `stock_status=low` filter is **closed** as of Phase 9: it works, and
 an unrecognised value is a `422` rather than a filter that quietly returns
 everything.
@@ -175,24 +181,25 @@ bunotiq-pos-solution/
 
 ~58 tables in 11 groups.
 
-> **The finalised schema is 70 tables.** Twelve tables the features require
+> **The finalised schema is 72 tables.** Fourteen tables the features require
 > were added beyond the list below — each is justified in
 > `docs/database-planning.md` §2. The column-level detail is in
 > `docs/data-dictionary.md`; the relationships are drawn in
 > `docs/database-erd.html`.
 >
-> **All 70 are built.** Phases 1–7 are migrated, the three stock
+> **All 72 are built.** Phases 1–7 are migrated, the three stock
 > documents came with the Phase 9 Wave 4 migration `0014`, the two
-> quotation tables came with the Phase 9 Wave 5 migration `0015`, and the
-> two notification tables came with the Phase 9 Wave 6 migration `0016`.
-> The live schema at head `0017` carries
-> **72 tables · 983 columns · 174 foreign keys** — the two beyond this
-> contract's 70 are `audit_chain_state`, an internal table from migration
+> quotation tables came with the Phase 9 Wave 5 migration `0015`, the
+> two notification tables came with the Phase 9 Wave 6 migration `0016`,
+> and `bank_accounts` and `appearance_settings` came with the Phase 9
+> Wave 7 migration `0018`. The live schema at head `0018` carries
+> **74 tables · 998 columns · 174 foreign keys** — the two beyond this
+> contract's 72 are `audit_chain_state`, an internal table from migration
 > `0011`, and `alembic_version`, which is Alembic's own.
 
 | Group | Tables |
 |---|---|
-| Config | `pharmacy_profile` `business_settings` `tax_rules` `payment_methods` `number_sequences` `locations` |
+| Config | `pharmacy_profile` `business_settings` `tax_rules` `payment_methods` `number_sequences` `locations` `bank_accounts` `appearance_settings` |
 | Access | `staff_members` `roles` `permissions` `staff_roles` `role_permissions` `staff_sessions` `login_attempts` `staff_2fa` `staff_password_resets` |
 | Catalogue | `categories` `brands` `units` `medicine_forms` `manufacturers` `medicines` `medicine_barcodes` `medicine_unit_conversions` |
 | Purchasing | `suppliers` `purchase_orders` `purchase_order_items` `purchases` `purchase_items` `goods_receipts` `goods_receipt_items` `purchase_returns` `purchase_return_items` |
@@ -1498,10 +1505,10 @@ a shop that did not exist.
 
 **The schema.** Migration `0016_notifications` creates two tables —
 `notifications` (14 columns) and `notification_recipients` (7 columns).
-The live schema at head `0017` is
-**72 tables · 983 columns · 174 foreign keys · 70 permissions in 15 groups ·
+The live schema at head `0018` is
+**74 tables · 998 columns · 174 foreign keys · 70 permissions in 15 groups ·
 19 number sequences · 5 roles · 6 customer groups**. The two tables beyond
-the contract's 70 are `audit_chain_state` and `alembic_version`.
+the contract's 72 are `audit_chain_state` and `alembic_version`.
 
 **Two tables, because an inbox is per person.** A notification is a *fact*
 about the shop — a batch is expiring, a medicine has fallen to its reorder
@@ -1540,6 +1547,62 @@ without the server knowing what language it is in (F-111).
 inbox, because there is only one answer to that question. The bell's
 failure state is deliberately **not** "0 unread" — a failure sets the count
 to unknown rather than to a number that would read as "nothing to do".
+
+### 13.7 What shipped in Phase 9 — Wave 7: the bank details, the palette and the tender switch
+
+Wave 7 closed the **last three** of the eleven gaps. Like Waves 4–6, the
+work was **building the endpoint**, not rewording the screen: each of the
+three screens had been honest about its missing backend, and each now reads
+the server's answer.
+
+**The schema.** Migration `0018_bank_and_appearance` creates two tables —
+`bank_accounts` (11 columns) and `appearance_settings` (4 columns). The live
+schema at head `0018` is
+**74 tables · 998 columns · 174 foreign keys · 70 permissions in 15 groups ·
+19 number sequences · 5 roles · 6 customer groups**. The two tables beyond
+the contract's 72 are `audit_chain_state` and `alembic_version`.
+
+**A bank account is retired, not deleted.** `bank_accounts` carries
+`deleted_at`, and `DELETE /api/v1/settings/bank-accounts/{id}` sets it
+rather than dropping the row. The reason is the paper: the account number
+is printed on an invoice, and an invoice is a thing that has already been
+handed to a customer. A hard delete would leave that paper pointing at an
+account that no longer exists, and there would be no row left to answer
+"which account was on invoice PH2601-0001?". The account number is
+**redacted from the logs** (`REDACTED_KEYS`) but is carried whole in the
+response, because the owner has to be able to read it back against the
+bank's own paperwork (DEC-39).
+
+**The account number is a string.** `account_number` is `VARCHAR(64)`, not
+an integer, because it may carry leading zeros — and a leading zero
+dropped by an integer round-trip is an account number that no longer
+exists. `routing_number` is `VARCHAR(32)` and nullable: a shop paid into a
+mobile wallet has no routing number, and the column says so rather than
+holding an empty string that looks like a real value.
+
+**The palette is an override, not a replacement.** `appearance_settings` is
+a **single-row** table seeded with an empty map. The compiled-in palette in
+`globals.css` is the floor; each key in the stored map overwrites one CSS
+custom property on `:root`. The frontend applies the server's map to
+`document.documentElement`, so every screen moves at once — overriding a
+subtree would leave the sidebar, the modal and the top bar on the old
+colours. The map is **replaced whole** on save, not merged, so removing an
+override actually removes it rather than leaving a stale value behind. The
+token set is closed (43 CSS custom-property names) and every value must be
+a hex colour, so the screen cannot be handed something it cannot paint.
+
+**A tender is switched off, never deleted.** `PATCH
+/api/v1/payment-methods/{id}` sets `is_active`. A tender used on a posted
+sale **must not be deleted** — the sale's payment row points at it, and the
+row must keep resolving to something meaningful. So the switch is the only
+way to retire a tender, and the endpoint refuses to deactivate the **last**
+active tender, because a shop with no tender cannot take money.
+
+**The read and the write are not the same permission.** `GET
+/api/v1/payment-methods` is `sales.access` — the till needs to read the
+tenders it can pay with. `PATCH /api/v1/payment-methods/{id}` is
+`settings.payment_settings` — turning a tender off is the owner's
+decision, not the cashier's.
 
 ### Frontend integration sequence
 
@@ -1695,6 +1758,9 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 36 | ~~The notifications had no endpoint, so `/notifications` was an `UnavailablePanel` and the top bar's bell showed three invented rows~~ — **fixed in Phase 9 Wave 6**: the two tables, the service, the scheduled generator and the five routes are built, and both the page and the bell now read `GET /api/v1/notifications` (F-86) | `app/api/routers/notifications.py`, `notifications/page.tsx`, `components/layout/notifications-menu.tsx` |
 | 37 | ~~The inbox was guarded by `notifications.manage`, which only the Administrator held, so no other role could read its own alerts~~ — **fixed in Phase 9 Wave 6**: `notifications.view` joined the catalogue, every role holds it, and migration `0017` seeded it | `app/core/permissions.py`, `alembic/versions/0017_seed_notifications_view.py` |
 | 38 | ~~The notification settings screen held five invented preferences in local state with no save button~~ — **fixed in Phase 9 Wave 6**: it reads and writes `GET`/`PATCH /api/v1/notifications/preferences`, and the toggles show the server's answer | `settings/notifications/page.tsx`, `lib/api/notifications.ts` |
+| 39 | ~~The bank details had no endpoint, so the payment settings screen could not show the shop's own banking details~~ — **fixed in Phase 9 Wave 7**: the `bank_accounts` table, the service and the four routes are built, and the screen lists the server's accounts, marks the default, and lets the owner add, edit and retire one | `app/api/routers/settings.py`, `app/services/bank_account_service.py`, `components/settings/bank-accounts.tsx` |
+| 40 | ~~The appearance screen held five invented hex colours and could not save them~~ — **fixed in Phase 9 Wave 7**: the palette is read from and written to `GET`/`PUT /api/v1/settings/appearance`; the screen shows the server's overrides, applies them to the document, and the editor sends only the tokens the operator actually changed | `app/api/routers/settings.py`, `app/services/appearance_service.py`, `components/settings/appearance-palette.tsx` |
+| 41 | ~~A tender used on a posted sale could not be taken out of service without deleting it~~ — **fixed in Phase 9 Wave 7**: `PATCH /api/v1/payment-methods/{id}` switches a tender off, the endpoint refuses to deactivate the last active tender, and a tender in use is never deleted | `app/api/routers/sales.py`, `app/services/payment_method_service.py`, `components/settings/payment-methods.tsx` |
 
 ---
 
@@ -1720,9 +1786,9 @@ green, and a backup has been restored from scratch on a clean machine.
 
 | Path | What it defines |
 |---|---|
-| `docs/decisions.md` | DEC-1…DEC-37 resolutions — rationale, status, what each blocks |
-| `docs/database-planning.md` | ERD and data dictionary for the 70-table schema |
-| `docs/features-planning.md` | Feature-by-feature work list (F-01…F-127) |
+| `docs/decisions.md` | DEC-1…DEC-39 resolutions — rationale, status, what each blocks |
+| `docs/database-planning.md` | ERD and data dictionary for the 72-table schema |
+| `docs/features-planning.md` | Feature-by-feature work list (F-01…F-128) |
 | `backend/app/core/permissions.py` | RBAC catalogue, roles, default grants — the only source of truth |
 | `frontend/src/components/layout/nav-data.ts` | Navigation tree; every item carries its permission key |
 | `frontend/src/app/(dashboard)/sales/pos/page.tsx` | POS layout, cart shape, tax constant |

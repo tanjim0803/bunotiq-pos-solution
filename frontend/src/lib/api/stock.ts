@@ -185,25 +185,6 @@ export const ADJUSTMENT_REASON_CODES = [
 
 export type AdjustmentReasonCode = (typeof ADJUSTMENT_REASON_CODES)[number];
 
-/**
- * The endpoints this build does not serve.
- *
- * Kept as one list so the pages that depend on them can say what is
- * missing in one sentence, and so the list is a single place to delete
- * from when the endpoints arrive.
- *
- * The three stock documents are **not** in this list — they were built
- * in Wave 4, and their pages call the real endpoints. Neither are the
- * **quotations** — they were built in Wave 5, and the quotations page
- * calls the real `/quotations` endpoints. Nor are the **notifications**
- * — they were built in Wave 6, and the notifications page and the
- * notification settings page call the real endpoints.
- */
-export const UNAVAILABLE_ENDPOINTS = {
-  bankAccount: "/settings/payment/bank-account",
-  appearance: "/settings/appearance",
-} as const;
-
 // --- the three stock writes ------------------------------------------------
 //
 // Adjustments, transfers and counts all write to the same append-only

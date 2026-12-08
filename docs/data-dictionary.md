@@ -1,25 +1,28 @@
 # BunotiQ Pharmacy POS — Data Dictionary
 
-**Version:** 1.1 · **Updated:** 6 December 2026
+**Version:** 1.1 · **Updated:** 8 December 2026
 
 Every column of every table: its type, whether it is nullable, the
 constraints it carries, the stable codes it accepts, and what it is for.
 
 **Status:** contract, with the implementation state recorded per group in
 §1.1. **Every contracted table is now built and migrated.** Phases 1–7,
-the Phase 8 audit-integrity work, and Phase 9's Waves 4, 5 and 6 — the
-stock documents, the quotations and the notifications — are all in the
-database at head `0017`.
+the Phase 8 audit-integrity work, and Phase 9's Waves 4, 5, 6 and 7 — the
+stock documents, the quotations, the notifications, the bank accounts and
+the appearance settings — are all in the database at head
+`0018_bank_and_appearance`.
 
 **Source of truth:** `docs/database-planning.md` §3. This file is
-**generated** from it by `docs/_build_dict.py`; edit the plan, not this
-file. The visual companion is `docs/database-erd.html`.
+**hand-maintained** — the generator it once described is not in the
+repository — so the figures in it must be re-measured against a migrated
+database whenever the schema changes. The visual companion is
+`docs/database-erd.html`.
 
 ---
 
 ## 1. Contents
 
-**70 tables · 978 columns · 174 foreign keys** in 11 groups.
+**72 tables · 993 columns · 174 foreign keys** in 11 groups.
 
 ### 1.1 What is built
 
@@ -28,7 +31,7 @@ Not all of it is in the database yet. This table says which is.
 
 | Group | Tables | Contracted | Built | Migration |
 |---|---:|---:|---:|---|
-| Config | 6 | 6 | **6** | `0001` |
+| Config | 8 | 8 | **8** | `0001`; `bank_accounts` and `appearance_settings` are `0018` — Phase 9 Wave 7 |
 | Access | 9 | 9 | **9** | `0002`, `0004` |
 | Catalogue | 8 | 8 | **8** | `0003` |
 | Purchasing | 9 | 9 | **9** | `0008` — Phase 6 |
@@ -39,23 +42,23 @@ Not all of it is in the database yet. This table says which is.
 | Finance | 6 | 6 | **6** | `0005`, `0009` — Phase 7 |
 | Notifications | 2 | 2 | **2** | `0016` — Phase 9 Wave 6 |
 | Devices & audit | 7 | 7 | **7** | `0002`, `0007`, `0008` |
-| **Total** | **70** | **70** | **70** | head `0017` |
+| **Total** | **72** | **72** | **72** | head `0018` |
 
-**Every contracted table is now built.** The two notification tables —
-`notifications` and `notification_recipients` — were the last pair, and
-migration `0016_notifications.py` created them in Phase 9 Wave 6.
+**Every contracted table is now built.** The last pair — `bank_accounts`
+and `appearance_settings` — arrived with migration
+`0018_bank_and_appearance.py` in Phase 9 Wave 7.
 
 The **built** figures, measured from a freshly migrated database at head
-`0017`, are **72 tables · 983 columns · 174 foreign keys**. The two
-tables that are in the database but not in the contract's 70 are
-`audit_chain_state` — migration `0011`'s hash-chain anchor, which is
+`0018_bank_and_appearance`, are **74 tables · 998 columns · 174 foreign
+keys**. The two tables that are in the database but not in the contract's
+72 are `audit_chain_state` — migration `0011`'s hash-chain anchor, which is
 internal — and `alembic_version`, which is Alembic's own bookkeeping.
 
 ### 1.2 Groups
 
 | Group | Tables | Columns | Foreign keys |
 |---|---:|---:|---:|
-| [Config](#config) | 6 | 89 | 2 |
+| [Config](#config) | 8 | 104 | 2 |
 | [Access](#access) | 9 | 82 | 14 |
 | [Catalogue](#catalogue) | 8 | 89 | 13 |
 | [Purchasing](#purchasing) | 9 | 155 | 35 |
@@ -66,11 +69,11 @@ internal — and `alembic_version`, which is Alembic's own bookkeeping.
 | [Finance](#finance) | 6 | 88 | 15 |
 | [Notifications](#notifications) | 2 | 21 | 2 |
 | [Devices & audit](#devices-audit) | 7 | 88 | 10 |
-| **Total** | **70** | **978** | **174** |
+| **Total** | **72** | **993** | **174** |
 
 Per-group table index:
 
-- **Config** — `pharmacy_profile`, `business_settings`, `tax_rules`, `payment_methods`, `number_sequences`, `locations`
+- **Config** — `pharmacy_profile`, `business_settings`, `tax_rules`, `payment_methods`, `number_sequences`, `locations`, `bank_accounts`, `appearance_settings`
 - **Access** — `staff_members`, `roles`, `permissions`, `staff_roles`, `role_permissions`, `staff_sessions`, `login_attempts`, `staff_2fa`, `staff_password_resets`
 - **Catalogue** — `categories`, `brands`, `units`, `medicine_forms`, `manufacturers`, `medicines`, `medicine_barcodes`, `medicine_unit_conversions`
 - **Purchasing** — `suppliers`, `purchase_orders`, `purchase_order_items`, `purchases`, `purchase_items`, `goods_receipts`, `goods_receipt_items`, `purchase_returns`, `purchase_return_items`
@@ -371,6 +374,49 @@ Stock locations. The schema supports many; the UI ships single-location (DEC-11)
 - ← `stock_transfers`.`to_location_id` references this table
 
 **Notes:** One location is seeded as the default. stock_levels is unique per (batch_id, location_id), so adding a second location later requires a stock distribution, not just a new row.
+
+---
+
+The shop's own banking details — the account customers pay into, and the account printed on an invoice.
+
+### 3.7 `bank_accounts`
+
+11 columns · 0 foreign keys
+
+| Column | Type | Null | Constraints | Values | Purpose |
+|---|---|---|---|---|---|
+| `id` | `UUID` | No | PK |  | Row identity |
+| `bank_name` | `VARCHAR(120)` | No | NOT NULL |  | The bank's name |
+| `account_name` | `VARCHAR(200)` | No | NOT NULL |  | The name the account is held in |
+| `account_number` | `VARCHAR(64)` | No | NOT NULL |  | The account number. **A string** — it may carry leading zeros, and a leading zero dropped by an integer round-trip is an account that no longer exists |
+| `routing_number` | `VARCHAR(32)` | Yes | NULLABLE |  | The Bangladesh routing identifier. Optional: a shop may be paid into a wallet |
+| `branch` | `VARCHAR(120)` | Yes | NULLABLE |  | The branch the account is held at |
+| `is_default` | `BOOLEAN` | No | NOT NULL · DEFAULT false |  | The account an invoice prints |
+| `is_active` | `BOOLEAN` | No | NOT NULL · DEFAULT true |  | Soft enable/disable |
+| `deleted_at` | `TIMESTAMPTZ` | Yes | NULLABLE |  | When the account was retired. **The row survives** |
+| `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
+| `updated_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Last update |
+
+**Indexes:** partial UQ (is_default) WHERE is_default AND is_active AND deleted_at IS NULL; INDEX (is_active, deleted_at).
+
+**Notes:** The table starts **empty** and the service never seeds a row — the shop's banking details are the owner's to type in, and a seeded account number would put a stranger's bank details on a pharmacy's invoice. An empty table is a valid answer. The partial unique index makes the same promise the service does: **one default at a time**, among the accounts that are still live, and a retired or deactivated account **releases** the default. **A delete is a soft delete** (`deleted_at` is set), because the bank details appear on an invoice and an invoice is paper that has already been handed to a customer — a hard delete would leave that paper pointing at an account that no longer exists (DEC-39). The **account number is redacted from the logs** (`REDACTED_KEYS` in `app/core/logging.py`) but is carried whole in the response, because the owner needs to read it back against the bank's own paper; it is **not** in the audit row.
+
+---
+
+Single-row table holding the shop's colour palette **override**.
+
+### 3.8 `appearance_settings`
+
+4 columns · 0 foreign keys
+
+| Column | Type | Null | Constraints | Values | Purpose |
+|---|---|---|---|---|---|
+| `id` | `UUID` | No | PK · UNIQUE |  | Row identity. The table is a singleton |
+| `palette` | `JSONB` | No | NOT NULL · DEFAULT '{}' | CSS custom property name → hex colour | The override on top of the compiled-in palette |
+| `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
+| `updated_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Last update |
+
+**Notes:** The row is **seeded by the migration** with an empty palette — the state every shop starts in, meaning the shop uses the application's own colours. The design system's colours are compiled into `frontend/src/app/globals.css` and **stay there**: the build must not depend on a database to be legible. What this row holds is what the shop has **changed**, and the frontend applies it as a CSS-variable override on the document. The palette is a **map**, not a column per colour, because the token list is the design system's and a field per colour would mean a contract change for every new colour it grows. The token set is **closed** and every value must be a hex colour — both are refused at the edge rather than stored, because a custom property set to a non-colour renders nothing at all and the screen falls back to whatever the browser decides.
 
 ---
 
@@ -3022,69 +3068,72 @@ Extension table. Prescription file metadata. The file bytes live **outside the p
 | 4 | `payment_methods` | Config | 11 | 0 | 5 |
 | 5 | `number_sequences` | Config | 11 | 0 | 0 |
 | 6 | `locations` | Config | 9 | 0 | 13 |
-| 7 | `staff_members` | Access | 19 | 1 | 49 |
-| 8 | `roles` | Access | 8 | 0 | 2 |
-| 9 | `permissions` | Access | 7 | 0 | 1 |
-| 10 | `staff_roles` | Access | 5 | 3 | 0 |
-| 11 | `role_permissions` | Access | 5 | 3 | 0 |
-| 12 | `staff_sessions` | Access | 13 | 3 | 1 |
-| 13 | `login_attempts` | Access | 8 | 2 | 0 |
-| 14 | `staff_2fa` | Access | 11 | 1 | 0 |
-| 15 | `categories` | Catalogue | 10 | 1 | 3 |
-| 16 | `brands` | Catalogue | 8 | 0 | 1 |
-| 17 | `units` | Catalogue | 10 | 0 | 14 |
-| 18 | `medicine_forms` | Catalogue | 9 | 0 | 1 |
-| 19 | `manufacturers` | Catalogue | 8 | 0 | 2 |
-| 20 | `medicines` | Catalogue | 26 | 8 | 15 |
-| 21 | `medicine_barcodes` | Catalogue | 9 | 1 | 0 |
-| 22 | `medicine_unit_conversions` | Catalogue | 9 | 3 | 0 |
-| 23 | `suppliers` | Purchasing | 16 | 1 | 5 |
-| 24 | `purchase_orders` | Purchasing | 17 | 4 | 3 |
-| 25 | `purchase_order_items` | Purchasing | 15 | 3 | 0 |
-| 26 | `purchases` | Purchasing | 25 | 4 | 4 |
-| 27 | `purchase_items` | Purchasing | 20 | 3 | 2 |
-| 28 | `goods_receipts` | Purchasing | 17 | 6 | 1 |
-| 29 | `goods_receipt_items` | Purchasing | 16 | 5 | 1 |
-| 30 | `purchase_returns` | Purchasing | 17 | 4 | 1 |
-| 31 | `purchase_return_items` | Purchasing | 12 | 5 | 0 |
-| 32 | `medicine_batches` | Stock | 18 | 6 | 11 |
-| 33 | `stock_levels` | Stock | 11 | 3 | 0 |
-| 34 | `stock_movements` | Stock | 17 | 4 | 1 |
-| 35 | `stock_adjustments` | Stock | 15 | 3 | 1 |
-| 36 | `stock_adjustment_items` | Stock | 11 | 3 | 0 |
-| 37 | `stock_transfers` | Stock | 15 | 3 | 1 |
-| 38 | `stock_transfer_items` | Stock | 10 | 4 | 0 |
-| 39 | `stock_counts` | Stock | 14 | 3 | 1 |
-| 40 | `stock_count_items` | Stock | 11 | 3 | 0 |
-| 41 | `customer_groups` | Customers | 10 | 0 | 1 |
-| 42 | `customers` | Customers | 17 | 2 | 5 |
-| 43 | `customer_transactions` | Customers | 15 | 2 | 0 |
-| 44 | `sales` | Sales | 30 | 6 | 5 |
-| 45 | `sale_items` | Sales | 23 | 5 | 2 |
-| 46 | `sale_payments` | Sales | 14 | 3 | 0 |
-| 47 | `sale_returns` | Sales | 22 | 6 | 1 |
-| 48 | `sale_return_items` | Sales | 16 | 5 | 0 |
-| 49 | `quotations` | Sales | 21 | 4 | 1 |
-| 50 | `quotation_items` | Sales | 17 | 4 | 0 |
-| 51 | `prescriptions` | Prescriptions | 22 | 2 | 4 |
-| 52 | `prescription_items` | Prescriptions | 15 | 3 | 1 |
-| 53 | `dispensings` | Prescriptions | 8 | 3 | 1 |
-| 54 | `dispensing_items` | Prescriptions | 13 | 6 | 0 |
-| 55 | `cash_registers` | Finance | 7 | 1 | 1 |
-| 56 | `cash_register_sessions` | Finance | 19 | 4 | 5 |
-| 57 | `cash_movements` | Finance | 14 | 2 | 0 |
-| 58 | `expenses` | Finance | 17 | 3 | 0 |
-| 59 | `income_entries` | Finance | 16 | 3 | 0 |
-| 60 | `financial_transactions` | Finance | 16 | 2 | 0 |
-| 61 | `notifications` | Notifications | 14 | 0 | 1 |
-| 62 | `notification_recipients` | Notifications | 7 | 2 | 0 |
-| 63 | `devices` | Devices & audit | 17 | 3 | 9 |
-| 64 | `sync_operations` | Devices & audit | 16 | 1 | 0 |
-| 65 | `sync_cursors` | Devices & audit | 6 | 1 | 0 |
-| 66 | `device_data_scopes` | Devices & audit | 9 | 3 | 0 |
-| 67 | `audit_logs` | Devices & audit | 15 | 2 | 0 |
-| 68 | `security_events` | Devices & audit | 12 | 3 | 0 |
-| 69 | `prescription_attachments` | Devices & audit | 10 | 2 | 0 |
+| 7 | `bank_accounts` | Config | 11 | 0 | 0 |
+| 8 | `appearance_settings` | Config | 4 | 0 | 0 |
+| 9 | `staff_members` | Access | 19 | 1 | 49 |
+| 10 | `roles` | Access | 8 | 0 | 2 |
+| 11 | `permissions` | Access | 7 | 0 | 1 |
+| 12 | `staff_roles` | Access | 5 | 3 | 0 |
+| 13 | `role_permissions` | Access | 5 | 3 | 0 |
+| 14 | `staff_sessions` | Access | 13 | 3 | 1 |
+| 15 | `login_attempts` | Access | 8 | 2 | 0 |
+| 16 | `staff_2fa` | Access | 11 | 1 | 0 |
+| 17 | `staff_password_resets` | Access | 6 | 1 | 0 |
+| 18 | `categories` | Catalogue | 10 | 1 | 3 |
+| 19 | `brands` | Catalogue | 8 | 0 | 1 |
+| 20 | `units` | Catalogue | 10 | 0 | 14 |
+| 21 | `medicine_forms` | Catalogue | 9 | 0 | 1 |
+| 22 | `manufacturers` | Catalogue | 8 | 0 | 2 |
+| 23 | `medicines` | Catalogue | 26 | 8 | 15 |
+| 24 | `medicine_barcodes` | Catalogue | 9 | 1 | 0 |
+| 25 | `medicine_unit_conversions` | Catalogue | 9 | 3 | 0 |
+| 26 | `suppliers` | Purchasing | 16 | 1 | 5 |
+| 27 | `purchase_orders` | Purchasing | 17 | 4 | 3 |
+| 28 | `purchase_order_items` | Purchasing | 15 | 3 | 0 |
+| 29 | `purchases` | Purchasing | 25 | 4 | 4 |
+| 30 | `purchase_items` | Purchasing | 20 | 3 | 2 |
+| 31 | `goods_receipts` | Purchasing | 17 | 6 | 1 |
+| 32 | `goods_receipt_items` | Purchasing | 16 | 5 | 1 |
+| 33 | `purchase_returns` | Purchasing | 17 | 4 | 1 |
+| 34 | `purchase_return_items` | Purchasing | 12 | 5 | 0 |
+| 35 | `medicine_batches` | Stock | 18 | 6 | 11 |
+| 36 | `stock_levels` | Stock | 11 | 3 | 0 |
+| 37 | `stock_movements` | Stock | 17 | 4 | 1 |
+| 38 | `stock_adjustments` | Stock | 15 | 3 | 1 |
+| 39 | `stock_adjustment_items` | Stock | 11 | 3 | 0 |
+| 40 | `stock_transfers` | Stock | 15 | 3 | 1 |
+| 41 | `stock_transfer_items` | Stock | 10 | 4 | 0 |
+| 42 | `stock_counts` | Stock | 14 | 3 | 1 |
+| 43 | `stock_count_items` | Stock | 11 | 3 | 0 |
+| 44 | `customer_groups` | Customers | 10 | 0 | 1 |
+| 45 | `customers` | Customers | 17 | 2 | 5 |
+| 46 | `customer_transactions` | Customers | 15 | 2 | 0 |
+| 47 | `sales` | Sales | 30 | 6 | 5 |
+| 48 | `sale_items` | Sales | 23 | 5 | 2 |
+| 49 | `sale_payments` | Sales | 14 | 3 | 0 |
+| 50 | `sale_returns` | Sales | 22 | 6 | 1 |
+| 51 | `sale_return_items` | Sales | 16 | 5 | 0 |
+| 52 | `quotations` | Sales | 21 | 4 | 1 |
+| 53 | `quotation_items` | Sales | 17 | 4 | 0 |
+| 54 | `prescriptions` | Prescriptions | 22 | 2 | 4 |
+| 55 | `prescription_items` | Prescriptions | 15 | 3 | 1 |
+| 56 | `dispensings` | Prescriptions | 8 | 3 | 1 |
+| 57 | `dispensing_items` | Prescriptions | 13 | 6 | 0 |
+| 58 | `cash_registers` | Finance | 7 | 1 | 1 |
+| 59 | `cash_register_sessions` | Finance | 19 | 4 | 5 |
+| 60 | `cash_movements` | Finance | 14 | 2 | 0 |
+| 61 | `expenses` | Finance | 17 | 3 | 0 |
+| 62 | `income_entries` | Finance | 16 | 3 | 0 |
+| 63 | `financial_transactions` | Finance | 16 | 2 | 0 |
+| 64 | `notifications` | Notifications | 14 | 0 | 1 |
+| 65 | `notification_recipients` | Notifications | 7 | 2 | 0 |
+| 66 | `devices` | Devices & audit | 17 | 3 | 9 |
+| 67 | `sync_operations` | Devices & audit | 16 | 1 | 0 |
+| 68 | `sync_cursors` | Devices & audit | 6 | 1 | 0 |
+| 69 | `device_data_scopes` | Devices & audit | 9 | 3 | 0 |
+| 70 | `audit_logs` | Devices & audit | 15 | 2 | 0 |
+| 71 | `security_events` | Devices & audit | 12 | 3 | 0 |
+| 72 | `prescription_attachments` | Devices & audit | 10 | 2 | 0 |
 
 ### 14.2 Idempotency keys
 

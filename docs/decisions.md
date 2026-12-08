@@ -75,6 +75,7 @@ to implement it — it is an open question with a named owner and a deadline.
 | DEC-36 | How the security policy and the two identity rows are served | **Decided** — the policy is read-only and cannot drift; the two identity rows stay separate | Phase 9 — **shipped** |
 | DEC-37 | How a stock write touches the ledger, and when a count is measured | **Decided** — one transaction, one writer, locks in a deterministic order; the count is snapshotted at posting | Phase 9 — **shipped** |
 | DEC-38 | How the notification inbox is addressed, and who may read it | **Decided** — the inbox is per person, and reading your own is not an administrative act | Phase 9 — **shipped** |
+| DEC-39 | How the bank accounts, the palette and the tenders are retired | **Decided** — a bank account is retired, not deleted; the palette is an override on the compiled one; a tender is switched off, never deleted | Phase 9 — **shipped** |
 
 **Two decisions remain provisional.** DEC-2 and DEC-7's rate both require a fact
 only the pilot pharmacy can supply. Neither blocks Phase 1, Phase 2 or the
@@ -103,6 +104,18 @@ frontend's `UNAVAILABLE_ENDPOINTS`.
 **A fourth is now closed** — the **quotations**, in Phase 9 Wave 5 — so
 **four remain**: notifications, the bank account, the notification
 preferences and the appearance settings. The rule still governs the four.
+
+**All eleven are now closed.** The **notifications** were closed in Wave 6,
+and the **bank account**, the **appearance settings** and the **tender
+switch** in Wave 7. The frontend's `UNAVAILABLE_ENDPOINTS` map is empty,
+and no screen is left reporting a missing endpoint. DEC-33 is **obeyed**,
+not revisited: the gap panels were replaced by real screens that read the
+server's answer.
+
+**What Wave 7 settled** is recorded in **DEC-39** — a bank account is
+retired rather than deleted, the palette is an override on the compiled
+one rather than a replacement for it, and a tender is switched off rather
+than deleted.
 
 ---
 
@@ -1489,9 +1502,16 @@ missing. A **number the server chose** is shown; a number the server
 does not choose is not. That single question settles the awkward cases:
 the theme is shown (the server's bootstrap script and the top bar's
 toggle both write `bunotiq-theme`, so there *is* an answer), the palette
-is not (the colours are compiled into `globals.css`); the tenders are
-shown (`GET /payment-methods` serves them), a switch on them is not
-(`PATCH /payment-methods/{id}` does not exist).
+was not (the colours were compiled into `globals.css` and there was no
+endpoint that read them); the tenders were shown
+(`GET /payment-methods` serves them), a switch on them was not
+(`PATCH /payment-methods/{id}` did not exist).
+
+**Both of the latter two are now answered.** The palette is served by
+`GET /api/v1/settings/appearance` and the tender switch by
+`PATCH /api/v1/payment-methods/{id}` — both built in Phase 9 Wave 7, and
+both recorded in DEC-39. The screens now show the server's answer and
+offer a switch that changes it.
 
 **The awkward case: a filter that does nothing.** `stock_status=low` is
 accepted by both `GET /medicines` and `GET /stock` and **ignored** — the
@@ -1872,6 +1892,101 @@ have to be made then.
 
 ---
 
+### DEC-39 — A bank account is retired, not deleted; the palette is an override; a tender is switched off
+
+**Decision.** Three rules, one for each of the three gaps Phase 9 Wave 7
+closed.
+
+1. **A bank account is soft-deleted.** The row survives with `deleted_at`
+   set, is deactivated, and releases the default. There is no hard delete.
+2. **The palette is an override, not the palette.** The design system's
+   colours stay compiled into `globals.css`; what the server holds is what
+   the shop has *changed*, applied on top as CSS-variable overrides. An
+   empty map means the shop uses the application's own colours.
+3. **A tender is switched off, never deleted.** `is_active` goes to
+   `false`; there is no delete route for a tender, and the last active
+   tender cannot be switched off.
+
+**Status.** Decided.
+
+**Rationale — the bank account.** The bank details appear on an **invoice**,
+and an invoice is a document that has **already been handed to a customer**.
+A hard delete would leave that paper pointing at an account that no longer
+exists, and the shop would be unable to answer "which account did we print
+on that invoice?" — a question asked months later, about a document the
+customer still has. Soft-deleting keeps the reference and drops the account
+from the list, so the operator's list is what they can use and the paper is
+still answerable.
+
+This is the same reasoning as DEC-35 (a tax rule is deactivated, never
+deleted) and DEC-14 (a quotation is marked `converted`, never edited), and
+it is the same shape of hazard: **a document that has left the building
+still refers to a row.** The remedy is always the same — the row survives,
+and a flag says whether it is still in use.
+
+The **account number is a string** for the same class of reason: a bank
+account number may carry leading zeros, and a leading zero dropped by an
+integer round-trip is an account that no longer exists. A number that
+cannot hold every valid value is a number that will eventually be wrong.
+
+**Rationale — the palette.** The build must not depend on a database to be
+legible. A shop whose database is down still needs screens it can read, so
+the design system's colours are compiled into `globals.css` and stay there.
+What the server holds is the **difference** — the shop's override — and the
+frontend applies it on top. Storing the whole palette in the database would
+mean the design system's colours were pinned to whatever the database said
+at install time, and a design system change would need a migration for every
+shop.
+
+The palette is a **map of CSS custom properties to hex values**, not a
+column per colour. The token list is the design system's, and a field per
+colour would mean a contract change for every new colour the design system
+grows. The map is also a **closed set** of tokens: a palette that could set
+*any* custom property could set `--radius` to a number, and a value that is
+not a hex colour renders nothing at all — a broken screen that looks like
+it worked. Both are refused at the edge rather than stored and discovered.
+
+**Rationale — the tender.** `sale_payments.payment_method_id` points at the
+tender, and the receipt names it. A tender that has taken a sale is paper
+in the same way an invoice is paper, and it is **switched off** rather than
+deleted. This is DEC-35's rule applied to the till: the same row, the same
+reference, the same hazard.
+
+The **last tender cannot be switched off**, and the refusal is
+`409 payment_method.last_tender`. A till that accepts nothing cannot take
+money, and the shop would be locking itself out of its own till with a
+switch. The guard is a `409` rather than a silent no-op, so the operator
+learns what happened.
+
+The **read and the write are different rights.** `GET /payment-methods` is
+`sales.access`, because the till must know which tenders it accepts — a
+cashier needs that. **Changing** the shop's tender configuration is
+`settings.payment_settings`, because that is the owner's decision about
+how the shop takes money. The same asymmetry governs the bank accounts:
+the shop's banking details are the owner's own row, gated on the same
+right.
+
+**Why the account number is out of the audit row.** The audit trail is read
+back by whoever investigates a transaction and is retained for years. The
+shop's bank account number does not belong in it. The audit row names the
+bank and the account's holder instead. The number is **in** the response —
+the owner typed it in and needs to read it back against the bank's own
+paper — and it is redacted from the **logs** through `REDACTED_KEYS`, which
+is where a request body logged whole would otherwise carry the shop's
+banking detail into the log store.
+
+**Blocks.** Nothing. These are rules about how the shop's own configuration
+is retired and shown.
+
+**Revisit when.** The bank account needs to be *gone* rather than retired —
+for instance because the shop entered it in error and it was never printed
+on an invoice. The soft delete keeps the row, and a hard-delete path could
+be added for accounts that have never appeared on a document, exactly as
+DEC-35 keeps one for tax rules that have never been used. Nothing in the
+schema suggests this will be needed soon.
+
+---
+
 ## What this file does not decide
 
 Some open items remain in `docs/database-planning.md` §7. They are **not**
@@ -1906,3 +2021,4 @@ that takes the approval permission.
 | 8 December 2026 | DEC-36 added, settled while Phase 9 closed the pharmacy-profile and security-policy gaps: the security policy is served **read-only**, because a `PATCH` on a figure the enforcement does not read would accept a number and leave the rule in force exactly as it was — a setting that does not change the enforcement is a lie about the shop's rules. The report is held against the enforcement by two tests. The two identity rows, `business_settings` and `pharmacy_profile`, are served by two separate endpoints; neither reads the other, and the owner's national ID is not writable from a settings screen at all. |
 | 8 December 2026 | DEC-37 added, settled while Phase 9 built the three stock writes: the adjustment, the transfer and the count share **one** writer, so the ledger and the projection cannot drift apart; the level and the ledger row are written in **one transaction**, and the `stock_levels` rows are locked `FOR UPDATE` in ascending `(batch_id, location_id)` order so two documents touching the same batch cannot deadlock. The **direction of an adjustment comes from its type, not from the sign of the number on the wire** — the client always sends a positive quantity, because "remove two" and "add minus two" are two readings of one field and a sign error becomes a stock error. A count's expected quantity is **snapshotted at posting**, not when the count was opened, so the variance a manager acts on is measured against the belief that actually held at that moment; and a line whose counted quantity is null was **not counted**, which is not the same as counted as zero. |
 | 8 December 2026 | DEC-38 added, settled while Phase 9 built the notifications: the inbox is **per person** — the fact is one row in `notifications`, and each person who has to see it gets one row in `notification_recipients` with their own `read_at` and `dismissed_at`. Reading your own alerts is **not an administrative act**, so `notifications.view` is a right every role holds and `notifications.manage` stays with the Administrator alone; the contract had named `notifications.view` all along, and the catalogue had not caught up — the same seam DEC-34 recorded for Phase 8, closed by migration `0017`. The content is a **catalogue key**, never a sentence, so a notification can be shown in the member's own language; the generator's `dedupe_key` stops the same alert being raised every night; and the bell and the page read **one** endpoint, so they cannot disagree (F-86). The preferences are the `staff_members.notification_preferences` column, the endpoint takes **no member id**, and an absent key means **on**. |
+| 8 December 2026 | DEC-39 added, settled while Phase 9 closed the last three gaps — the bank account, the appearance palette and the tender switch. A **bank account is soft-deleted**, because the bank details appear on an invoice and an invoice is paper that has already been handed to a customer; the row survives so the shop can still answer "which account did we print on that invoice?", and the **account number is a string**, because a leading zero dropped by an integer round-trip is an account that no longer exists. The number is in the response — the owner needs to read it back against the bank's paper — but **out of the audit row** and redacted from the logs. The **palette is an override**, not the palette: the design system's colours stay compiled into `globals.css`, because the build must not depend on a database to be legible, and what the server holds is the shop's difference from them; the token set is **closed** and a value must be a hex colour, so a broken screen cannot be stored. A **tender is switched off, never deleted**, because `sale_payments.payment_method_id` points at it and the receipt names it — the same hazard as DEC-35's tax rule — and the **last active tender cannot be switched off**, so the shop cannot lock itself out of its own till. The **read and the write are different rights**: the till reads the tenders on `sales.access`, the owner changes them on `settings.payment_settings`. |

@@ -21,11 +21,17 @@ documents** — `stock_adjustments`, `stock_transfers` and `stock_counts`,
 with their line tables — and, in Wave 5, the **quotations** —
 `quotations` and `quotation_items`, a priced draft that reserves no stock
 — and, in Wave 6, the **notifications** — `notifications` and
-`notification_recipients`, the per-person inbox.
+`notification_recipients`, the per-person inbox — and, in Wave 7, the
+**bank accounts** — `bank_accounts`, the shop's own banking details,
+soft-deleted so that a printed invoice keeps its reference — and the
+**appearance** — `appearance_settings`, the shop's palette override on
+top of the compiled-in one.
 """
 
+from app.models.appearance_settings import AppearanceSettings
 from app.models.audit_chain_state import AuditChainState
 from app.models.audit_logs import AuditLog
+from app.models.bank_accounts import BankAccount
 from app.models.base import (
     Base,
     CreatedAtMixin,
@@ -102,8 +108,10 @@ from app.models.tax_rules import TaxRule
 from app.models.units import Unit
 
 __all__ = [
+    "AppearanceSettings",
     "AuditChainState",
     "AuditLog",
+    "BankAccount",
     "Base",
     "Brand",
     "BusinessSettings",

@@ -12,7 +12,7 @@
  * The POS calls it on every cart change and renders the answer.
  */
 
-import { get, post } from "@/lib/offline/api";
+import { get, patch, post } from "@/lib/offline/api";
 import type {
   DataResponse,
   IsoDateTime,
@@ -212,6 +212,14 @@ export type PaymentMethod = {
   requires_reference: boolean;
   is_online: boolean;
   sort_order: number;
+  /**
+   * Whether the shop still takes this tender.
+   *
+   * A tender used on a posted sale is **switched off, never deleted** —
+   * the sale's paper keeps its reference. The till reads this flag and
+   * will not offer a tender the shop has turned off.
+   */
+  is_active: boolean;
 };
 
 // --- the receipt --------------------------------------------------------------
@@ -397,4 +405,22 @@ export function listSales(query?: {
 /** The tenders the till accepts. */
 export function listPaymentMethods(): Promise<PaymentMethod[]> {
   return get<PaymentMethod[]>("/payment-methods");
+}
+
+/**
+ * Turn one of the shop's tenders on or off.
+ *
+ * **The tender is switched off, never deleted.** A tender that was
+ * used on a posted sale is paper: the sale's receipt names it, and a
+ * delete would leave that paper pointing at a tender that no longer
+ * exists. The server refuses the change when it would leave the till
+ * with no tender at all.
+ */
+export function setPaymentMethodActive(
+  id: string,
+  isActive: boolean,
+): Promise<DataResponse<PaymentMethod>> {
+  return patch<DataResponse<PaymentMethod>>(`/payment-methods/${id}`, {
+    is_active: isActive,
+  });
 }

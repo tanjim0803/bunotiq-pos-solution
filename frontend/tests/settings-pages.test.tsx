@@ -24,10 +24,13 @@
  * - **Payment** held five invented tenders, and typed in "National
  *   Bank", `**** 4507` and a routing number of **`021000021`** — a
  *   real **United States** routing number, on a pharmacy's screen in
- *   Dhaka.
+ *   Dhaka. It now reads the shop's real tenders from the server,
+ *   **switches** them through `PATCH /payment-methods/{id}`, and
+ *   carries the shop's own bank accounts.
  * - **Appearance** offered colour pickers that could not be read
  *   back, and a theme selector that changed a border and was gone on
- *   the next visit.
+ *   the next visit. It now shows the **server's** palette override
+ *   from `GET /settings/appearance` and applies it to the document.
  * - **Pharmacy** typed in "Dr. James Taylor", a New York licence
  *   number and a tax ID, and saved none of it.
  *
@@ -40,7 +43,9 @@
  *   `GET /tax-rules`, shows the rate as a **percentage**, and sends the
  *   server's own ratio back unchanged.
  * - The **payment** screen reads the shop's real tenders from
- *   `GET /payment-methods`.
+ *   `GET /payment-methods`, **switches them** through
+ *   `PATCH /payment-methods/{id}`, and shows the shop's own bank
+ *   accounts from `GET /settings/bank-accounts`.
  * - The **pharmacy** screen reads the shop's real profile from
  *   `GET /settings/pharmacy`, and sends back **only** the fields that
  *   were changed — the row is a receipt's header.
@@ -48,7 +53,8 @@
  *   enforces, from `GET /settings/security`, offers **no switch** for
  *   it, and its password change still **posts** to the server.
  * - The **appearance** screen's theme choice **reaches** the document,
- *   so it is not a highlight that changes nothing.
+ *   so it is not a highlight that changes nothing, and the palette it
+ *   shows is the **server's** override from `GET /settings/appearance`.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,6 +72,7 @@ import type {
   PharmacyProfileUpdate,
 } from "@/lib/api/pharmacy";
 import type { SecurityPolicy } from "@/lib/api/security";
+import type { BankAccount } from "@/lib/api/settings";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -75,6 +82,9 @@ vi.mock("next/navigation", () => ({
 
 /** The tenders the server holds. */
 let methods: PaymentMethod[] = [];
+
+/** The tender switches the screen sent, recorded. */
+let toggledTenders: { id: string; is_active: boolean }[] = [];
 
 /** The password changes the screen sent, recorded. */
 let passwords: { current_password: string; new_password: string }[] = [];
@@ -90,6 +100,7 @@ beforeEach(() => {
       requires_reference: false,
       is_online: false,
       sort_order: 1,
+      is_active: true,
     },
     {
       id: "m2",
@@ -100,6 +111,7 @@ beforeEach(() => {
       requires_reference: false,
       is_online: false,
       sort_order: 2,
+      is_active: true,
     },
     {
       id: "m3",
@@ -110,9 +122,11 @@ beforeEach(() => {
       requires_reference: false,
       is_online: false,
       sort_order: 3,
+      is_active: true,
     },
   ];
 
+  toggledTenders = [];
   passwords = [];
 });
 
@@ -142,6 +156,16 @@ async function stubApi() {
     return {
       ...actual,
       listPaymentMethods: vi.fn(async () => methods),
+      setPaymentMethodActive: vi.fn(
+        async (id: string, isActive: boolean) => {
+          toggledTenders.push({ id, is_active: isActive });
+          const method = methods.find((m) => m.id === id)!;
+          methods = methods.map((m) =>
+            m.id === id ? { ...m, is_active: isActive } : m,
+          );
+          return { data: method };
+        },
+      ),
     };
   });
 
@@ -157,6 +181,63 @@ async function stubApi() {
           return { message: "The password has been changed." };
         },
       ),
+    };
+  });
+}
+
+/** The bank accounts the server holds. */
+let accounts: BankAccount[] = [];
+
+/** The bank account changes the screen sent, recorded. */
+let savedAccounts: { id: string | null; body: unknown }[] = [];
+
+beforeEach(() => {
+  accounts = [
+    {
+      id: "b1",
+      bank_name: "Dutch-Bangla Bank",
+      account_name: "BunotiQ Pharmacy",
+      account_number: "001234567890",
+      routing_number: "1002751234",
+      branch: "Dhanmondi",
+      is_default: true,
+      is_active: true,
+      deleted_at: null,
+      created_at: "2026-12-08T00:00:00Z",
+      updated_at: "2026-12-08T00:00:00Z",
+    },
+  ];
+
+  savedAccounts = [];
+});
+
+async function stubSettingsApi() {
+  vi.doMock("@/lib/api/settings", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/api/settings")>(
+      "@/lib/api/settings"
+    );
+    return {
+      ...actual,
+      fetchBankAccounts: vi.fn(async () => accounts),
+      createBankAccount: vi.fn(async (body: unknown) => {
+        savedAccounts.push({ id: null, body });
+        return { ...accounts[0], ...(body as object), id: "b2" };
+      }),
+      updateBankAccount: vi.fn(async (id: string, body: unknown) => {
+        savedAccounts.push({ id, body });
+        return { ...accounts.find((a) => a.id === id)!, ...(body as object) };
+      }),
+      deleteBankAccount: vi.fn(async (id: string) => {
+        savedAccounts.push({ id, body: "deleted" });
+      }),
+      fetchAppearance: vi.fn(async () => ({
+        palette: { "--brand": "#173b2a" },
+        updated_at: "2026-12-08T00:00:00Z",
+      })),
+      saveAppearance: vi.fn(async (palette: Record<string, string>) => ({
+        palette,
+        updated_at: "2026-12-08T00:00:00Z",
+      })),
     };
   });
 }
@@ -538,6 +619,7 @@ describe("the pharmacy profile screen", () => {
 describe("the payment settings screen", () => {
   it("shows the tenders the server holds", async () => {
     await stubApi();
+    await stubSettingsApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/payment/page"
     );
@@ -552,6 +634,7 @@ describe("the payment settings screen", () => {
 
   it("does not show a tender the shop never configured", async () => {
     await stubApi();
+    await stubSettingsApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/payment/page"
     );
@@ -569,6 +652,7 @@ describe("the payment settings screen", () => {
 
   it("does not show the bank details the old screen typed in", async () => {
     await stubApi();
+    await stubSettingsApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/payment/page"
     );
@@ -584,8 +668,9 @@ describe("the payment settings screen", () => {
     expect(screen.queryByText("021000021")).toBeNull();
   });
 
-  it("offers no switch for a tender it cannot change", async () => {
+  it("offers a switch for each tender, because the server can change them", async () => {
     await stubApi();
+    await stubSettingsApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/payment/page"
     );
@@ -595,9 +680,81 @@ describe("the payment settings screen", () => {
       expect(screen.getByText("Cash")).toBeTruthy();
     });
 
-    // The server has no `PATCH /payment-methods/{id}`, so a toggle here
-    // would be a switch that does nothing.
-    expect(screen.queryByRole("switch")).toBeNull();
+    // The server has `PATCH /payment-methods/{id}`, so a switch here
+    // changes something real.
+    expect(screen.getAllByRole("switch")).toHaveLength(3);
+  });
+
+  it("sends the tender switch to the server", async () => {
+    await stubApi();
+    await stubSettingsApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/payment/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Cash")).toBeTruthy();
+    });
+
+    // The second tender is the card. Switching it off is a change to
+    // the shop's configuration, and it goes to the server.
+    const switches = screen.getAllByRole("switch");
+    fireEvent.click(switches[1]);
+
+    await waitFor(() => {
+      expect(toggledTenders.length).toBe(1);
+    });
+
+    expect(toggledTenders[0]).toEqual({ id: "m2", is_active: false });
+  });
+
+  it("shows the shop's own bank accounts", async () => {
+    await stubApi();
+    await stubSettingsApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/payment/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Dutch-Bangla Bank")).toBeTruthy();
+    });
+
+    // The account number is shown whole, so the owner can check it
+    // against the bank's own paper.
+    expect(screen.getByText("001234567890")).toBeTruthy();
+  });
+
+  it("does not report the bank-account endpoint as missing", async () => {
+    await stubApi();
+    await stubSettingsApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/payment/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Dutch-Bangla Bank")).toBeTruthy();
+    });
+
+    expect(screen.queryByText(/not available in this build/i)).toBeNull();
+  });
+
+  it("says so when the shop has entered no bank account at all", async () => {
+    accounts = [];
+    await stubApi();
+    await stubSettingsApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/payment/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/has not entered its banking details yet/i),
+      ).toBeTruthy();
+    });
   });
 });
 
@@ -753,6 +910,7 @@ describe("the security settings screen", () => {
 
 describe("the appearance settings screen", () => {
   it("applies the theme it is given", async () => {
+    await stubSettingsApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/appearance/page"
     );
@@ -772,20 +930,76 @@ describe("the appearance settings screen", () => {
     expect(localStorage.getItem("bunotiq-theme")).toBe("dark");
   });
 
-  it("says which endpoint is missing", async () => {
+  it("says the endpoint is missing no more — the palette is the server's", async () => {
+    await stubSettingsApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/appearance/page"
     );
     await renderPage(Page);
 
     await waitFor(() => {
-      expect(screen.getByText(/not available in this build/i)).toBeTruthy();
+      expect(screen.getByText("Dark")).toBeTruthy();
     });
 
-    expect(screen.getByText("/settings/appearance")).toBeTruthy();
+    expect(screen.queryByText(/not available in this build/i)).toBeNull();
+    expect(screen.queryByText("/settings/appearance")).toBeNull();
+  });
+
+  it("shows the palette the server holds", async () => {
+    await stubSettingsApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/appearance/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("--brand")).toBeTruthy();
+    });
+
+    // The shop's own override, not an invented hex.
+    expect(screen.getByText("#173b2a")).toBeTruthy();
+  });
+
+  it("applies the server's palette to the document", async () => {
+    await stubSettingsApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/appearance/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("--brand")).toBeTruthy();
+    });
+
+    // The override is applied to `:root`, so every screen in the shop
+    // moves at once.
+    await waitFor(() => {
+      expect(
+        document.documentElement.style.getPropertyValue("--brand"),
+      ).toBe("#173b2a");
+    });
+  });
+
+  it("does not show the five invented colours the old screen listed", async () => {
+    await stubSettingsApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/appearance/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Dark")).toBeTruthy();
+    });
+
+    // The old screen's hardcoded list — none of it from the server.
+    expect(screen.queryByText("#c3e06a")).toBeNull();
+    expect(screen.queryByText("#2f6fb3")).toBeNull();
+    expect(screen.queryByText("#b26a1b")).toBeNull();
+    expect(screen.queryByText("#a13b34")).toBeNull();
   });
 
   it("does not offer a colour picker that cannot be read back", async () => {
+    await stubSettingsApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/appearance/page"
     );

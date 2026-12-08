@@ -359,11 +359,23 @@ static check cannot see.
 ```
 cd backend
 ruff check .                  # All checks passed!
-ruff format --check .         # 211 files already formatted
-mypy app                      # Success: no issues found in 163 source files
-pytest -q                     # 896 passed
+ruff format --check .         # 277 files already formatted
+mypy app                      # Success: no issues found in 199 source files
+pytest -q                     # 1103 passed
 python -m scripts.security_check   # PASSED: no critical or high findings
 ```
+
+**Re-verified after Phase 9 Wave 7** (the bank accounts, the appearance and
+the tender switch). Wave 7 added six routes and the gate was run again: it
+found **no findings**, so every new route declares a permission, every new
+write is CSRF-protected, and every permission key is real. Two **High**
+findings that Wave 6 had left open were closed at the same time —
+`GET`/`PATCH /api/v1/notifications/preferences` were authenticated but
+declared no permission. They are **self-service** routes (every member has
+preferences, and the endpoint takes no member id, so the row written is the
+caller's own), and they now sit in `SELF_SERVICE_ROUTES` with their reasons.
+The migration round-trip was run too: upgrade to head → downgrade to base →
+upgrade to head again, all **OK**.
 
 The permission catalogue is checked against the **seeded table**, not
 against a frontend mirror:

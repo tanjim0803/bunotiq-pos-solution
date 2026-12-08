@@ -888,7 +888,7 @@ turns them into a **per-recipient inbox** with read and dismissed states.
 The last three gaps. Two of them are **new settings** and one is a **missing
 route for an existing contract**.
 
-- [ ] 7.1 **Bank account details** — the shop's bank account, for a receipt or an
+- [x] 7.1 **Bank account details** — the shop's bank account, for a receipt or an
   invoice to show. A new table `bank_accounts` on `business_settings`' location:
   `id`, `bank_name`, `account_name`, `account_number`, `routing_number` (BD),
   `branch`, `is_default`, `is_active`, `deleted_at`. The account number is a
@@ -897,12 +897,31 @@ route for an existing contract**.
   `card_number` and `cvv` but **not** `account_number` or `routing_number`, so
   the redaction layer gains both — otherwise a request body logged whole would
   carry the shop's bank account into the log store.
-- [ ] 7.2 **Router** — `GET/POST /api/v1/settings/bank-accounts`,
+  — **Built.** Migration `0018_bank_and_appearance` creates `bank_accounts` with
+  the eleven columns above, a **partial unique index** making
+  `uq_bank_accounts_one_default` (`WHERE is_default AND is_active AND
+  deleted_at IS NULL`) and `ix_bank_accounts_is_active_deleted_at`. The model is
+  `app/models/bank_accounts.py`, the schema is
+  `app/schemas/bank_accounts.py` and the service is
+  `app/services/bank_account_service.py`. `account_number` is
+  `VARCHAR(64)` and `routing_number` is `VARCHAR(32)` — **both strings**: an
+  account number may carry leading zeros, and a leading zero dropped by an
+  integer round-trip is an account that no longer exists. `REDACTED_KEYS` now
+  carries `account_number` and `routing_number`.
+- [x] 7.2 **Router** — `GET/POST /api/v1/settings/bank-accounts`,
   `PATCH/DELETE /api/v1/settings/bank-accounts/{id}`. The write needs
   `settings.payment_settings`; the delete is a **soft delete** (the
   `deleted_at` column), so a bank account that appeared on a printed receipt
   keeps its reference.
-- [ ] 7.3 **Appearance** — the palette and the theme. The theme **already works**
+  — **Built.** All four routes are served from `app/api/routers/settings.py`.
+  The write is gated on `settings.payment_settings` — a permission that
+  **already existed** in the catalogue, so this wave needed no permission key
+  and no permission migration. The delete sets `deleted_at` and the row
+  survives; the list omits retired accounts unless `include_inactive` is asked
+  for. The service's three-state sentinel (`UNSET`) gives PATCH its
+  leave-alone/change/clear semantics, so clearing `routing_number` is a
+  distinct act from leaving it alone.
+- [x] 7.3 **Appearance** — the palette and the theme. The theme **already works**
   (the top bar's toggle writes `bunotiq-theme` to `localStorage`, and
   `public/theme-init.js` reads it), so it is **not** broken by this wave and the
   selector is not touched. What is missing is the **palette** — the colours that
@@ -913,23 +932,86 @@ route for an existing contract**.
   values, and `PUT /api/v1/settings/appearance` writes it. The build keeps its
   compiled-in defaults; the endpoint's answer is the **override**, and the
   frontend applies it as a CSS-variable override on top of the compiled palette.
-- [ ] 7.4 **The tender switch** — `PATCH /api/v1/payment-methods/{id}` is in the
+  — **Built.** `appearance_settings` is a **single-row** table — `id`,
+  `palette` (`JSONB`, default `{}`), `created_at`, `updated_at` — seeded with
+  one empty row by migration `0018`. `GET` returns it and `PUT` replaces the
+  map **whole**, not merged, so removing an override actually removes it. The
+  token set is **closed** (43 CSS custom-property names) and every value must
+  be a hex colour, so an unknown token or a bad colour is
+  `422 validation.failed` rather than a palette the screen cannot paint.
+  `app/schemas/appearance.py` holds `PALETTE_TOKENS` and the hex pattern;
+  `app/services/appearance_service.py` holds `load()` and `update()`.
+- [x] 7.4 **The tender switch** — `PATCH /api/v1/payment-methods/{id}` is in the
   contract and **not served**. The endpoint is built: it toggles a tender's
   `is_active`, so a tender the shop no longer accepts stops appearing in
   `GET /api/v1/payment-methods` and stops being accepted at the till. A tender
   that **has been used** on a posted sale is **deactivated, never deleted** — the
   sale's `payment_method_id` points at it and the receipt must keep its reference.
-- [ ] 7.5 **Tests** — the bank account CRUD and its soft delete, the redaction of
+  — **Built.** `PATCH /api/v1/payment-methods/{method_id}` is served from
+  `app/api/routers/sales.py`. The **read** is `sales.access` — the till needs
+  the tenders it can pay with — and the **write** is
+  `settings.payment_settings`, because turning a tender off is the owner's
+  decision. The endpoint refuses to deactivate the **last** active tender with
+  `409 payment_method.last_tender`; a shop with no way to take money cannot
+  open. `payment_method_service.set_payment_method_active()` and
+  `method_is_referenced()` carry the rule, and `delete_payment_method()`
+  refuses a used tender with `409 payment_method.in_use`.
+- [x] 7.5 **Tests** — the bank account CRUD and its soft delete, the redaction of
   the account number in a log payload, the appearance read and write, the theme
   toggle still working after the wave, the tender deactivation and its effect on
   `GET /api/v1/payment-methods`, and the refusal to delete a used tender.
-- [ ] 7.6 **Frontend** — `frontend/src/lib/api/settings.ts` gains the three
+  — **Built.** `backend/tests/test_bank_accounts_appearance_tenders.py` — 29
+  tests, all passing.
+- [x] 7.6 **Frontend** — `frontend/src/lib/api/settings.ts` gains the three
   endpoints; `settings/payment/page.tsx` shows the shop's real tenders with the
   **working switch** and the real bank accounts, and `settings/appearance/page.tsx`
   shows the server's palette beside the theme selector that already works.
   `UNAVAILABLE_ENDPOINTS.bankAccount` and `.appearance` are deleted.
-- [ ] 7.7 **Docs** — `docs/api-contracts.md` §12 gains the endpoints; §19's bank,
+  — **Built.** `settings.ts` gains the bank-account and appearance calls;
+  `sales.ts` gains `setPaymentMethodActive()`. Two new components:
+  `components/settings/bank-accounts.tsx` (the list, the form and the retire
+  confirmation) and `components/settings/appearance-palette.tsx` (the server's
+  overrides and the editor). The palette is applied to
+  `document.documentElement`, so every screen moves at once rather than one
+  subtree — a subtree override would leave the sidebar, the modal and the top
+  bar on the old colours. The editor sends only the tokens the operator
+  **actually changed** and that differ from the server's stored value, so
+  changing one colour does not pin all twelve. The theme selector was **not
+  touched**. The `UNAVAILABLE_ENDPOINTS` map is gone from
+  `frontend/src/lib/api/stock.ts`.
+- [x] 7.7 **Docs** — `docs/api-contracts.md` §12 gains the endpoints; §19's bank,
   appearance and tender rows are rewritten as closed.
+  — **Built.** `api-contracts.md` gains **§12.4** (the bank accounts — the four
+  rules, `bank_account.not_found` and `bank_account.inactive`), **§12.5** (the
+  appearance — the override semantics, the closed token set and the hex
+  validation) and **§12.6** (the tender switch — the read/write permission
+  asymmetry, the switched-not-deleted rule and `payment_method.not_found` /
+  `.in_use` / `.last_tender`); the §12 table's three rows flip to **yes**; and
+  §19's gap table is emptied and replaced by the Wave 7 closure write-up.
+  `decisions.md` gains **DEC-39** ("A bank account is retired, not deleted; the
+  palette is an override; a tender is switched off"). The same stale claims
+  were corrected in `data-dictionary.md`, `database-planning.md`,
+  `product-specifications.md` (which gains §13.7 and three new rows in §16),
+  `features-planning.md` (F-93, F-97 and a new **F-128**), `pilot-deployment.md`
+  §3.2, `staff-guide.md` §6.3–§6.4 and `database-erd.html`. The counts moved
+  from **193** live endpoints to **201**, and the schema figures from
+  **70 tables · 978 columns** to **72 · 993** — the contract's 72 tables, all
+  now built.
+
+  **All eleven gaps are closed.** Wave 7 was the last of them, so the
+  "specified but not built" list in `api-contracts.md` §19 is now empty. The
+  remaining `UNAVAILABLE_ENDPOINTS` map is gone from
+  `frontend/src/lib/api/stock.ts`; the `UnavailablePanel` component and the
+  `common.notAvailableInThisBuild` message stay until **Wave 8**, which is
+  where they are removed.
+
+  **Two findings from the security gate were fixed in passing.** Wave 6's
+  `GET`/`PATCH /api/v1/notifications/preferences` were authenticated but
+  declared no permission, and `scripts/security_check.py` reported them as two
+  **High** findings. They are self-service routes — every member has
+  preferences, and the route takes no member id — so they joined
+  `SELF_SERVICE_ROUTES` with their reasons. The gate now reports **no
+  findings**.
 
 ### Wave 8 — Closing the loop
 

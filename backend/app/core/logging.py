@@ -58,6 +58,12 @@ REDACTED_KEYS = frozenset(
         "license_number",
         "card_number",
         "cvv",
+        # The shop's own banking details. A request body logged whole
+        # would otherwise carry the shop's account number into the log
+        # store, where it would sit for as long as the logs are kept
+        # (Wave 7).
+        "account_number",
+        "routing_number",
     }
 )
 

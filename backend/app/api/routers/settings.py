@@ -7,6 +7,11 @@ manager changes.
 the name, the address, the licence and the logo printed on the receipt.
 `GET /api/v1/settings/security` — **the security policy the server
 enforces**, read-only.
+`GET`/`POST /api/v1/settings/bank-accounts` ·
+`PATCH`/`DELETE /api/v1/settings/bank-accounts/{id}` — the shop's own
+banking details, the ones printed on an invoice.
+`GET`/`PUT /api/v1/settings/appearance` — the shop's colour palette, as
+an override on top of the design system's compiled-in one.
 
 **One row, read by everything.** The invoice prefix, the rounding rule
 and the currency all live in `business_settings`, and every part of the
@@ -29,20 +34,35 @@ for it: the policy is enforced in code and in the server's
 configuration, so an endpoint that accepted a number without changing
 the enforcement would be a lie about the shop's rules. See
 `security_policy_service`.
+
+**The bank accounts and the appearance are the owner's own rows**, and
+they are gated on `settings.payment_settings` and
+`settings.general_settings` respectively — the bank details are what
+the shop takes money into, and the palette is what every screen in the
+shop is painted with.
 """
 
+import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response, status
 
 from app.database.session import SessionDep
 from app.dependencies.auth import CurrentUser, RequirePermission, require_csrf
+from app.schemas.appearance import AppearanceResponse, AppearanceUpdate
+from app.schemas.bank_accounts import (
+    BankAccountCreate,
+    BankAccountResponse,
+    BankAccountUpdate,
+)
 from app.schemas.common import DataResponse
 from app.schemas.pharmacy import PharmacyProfileResponse, PharmacyProfileUpdate
 from app.schemas.security import SecurityPolicyResponse
 from app.schemas.settings import BusinessSettingsResponse, BusinessSettingsUpdate
 from app.services import (
+    appearance_service,
     audit_service,
+    bank_account_service,
     pharmacy_profile_service,
     security_policy_service,
     settings_service,
@@ -52,6 +72,10 @@ router = APIRouter(tags=["settings"])
 
 #: The right to read and change the settings.
 _manage_settings = RequirePermission("settings.general_settings")
+
+#: The right to read and change the shop's **payment** configuration —
+#: the tenders it accepts and the bank account the money arrives in.
+_manage_payment_settings = RequirePermission("settings.payment_settings")
 
 
 @router.get(
@@ -206,6 +230,16 @@ async def get_security_policy(
     )
 
 
+#: The fields that **never** reach an audit row.
+#:
+#: The audit trail is read back by whoever investigates a transaction and
+#: is retained for years. The shop's bank account number is the owner's
+#: own sensitive figure — the audit row names the bank and the account's
+#: holder instead, which is enough to say *which* account changed without
+#: carrying the number itself.
+_NEVER_AUDITED = frozenset({"account_number", "routing_number"})
+
+
 def _changed_fields(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
     """The fields a change actually moved.
 
@@ -213,10 +247,310 @@ def _changed_fields(before: dict[str, Any], after: dict[str, Any]) -> dict[str, 
     receipt's header is on every receipt, so an audit row that carried
     the whole row on every keystroke would bury the one thing the row
     is for — who changed what, and when.
+
+    **The account number is never one of them.** The audit trail is read
+    back by whoever investigates a transaction and is retained for
+    years; the shop's bank account number does not belong in it. The row
+    names the bank and the account's holder instead, which is enough to
+    say *which* account was changed without carrying the number itself.
     """
     return {
         field: after[field]
         for field in after
         if field not in ("created_at", "updated_at", "id")
+        and field not in _NEVER_AUDITED
         and before.get(field) != after.get(field)
     }
+
+
+# --- the bank accounts ------------------------------------------------------
+
+
+@router.get(
+    "/settings/bank-accounts",
+    response_model=list[BankAccountResponse],
+    dependencies=[Depends(_manage_payment_settings)],
+    summary="The shop's bank accounts",
+)
+async def list_bank_accounts(
+    session: SessionDep,
+    user: CurrentUser,
+    include_inactive: bool = False,
+) -> list[BankAccountResponse]:
+    """The shop's bank accounts, the default first.
+
+    **An empty list is a valid answer.** It means the shop has not
+    typed in its banking details, and the endpoint does not invent one:
+    a bank account number is not something to guess at.
+
+    A **deleted** account is never listed — it survives so that a
+    printed invoice keeps its reference, but it is not one of the
+    shop's accounts any more. An **inactive** account is still the
+    shop's account, and is listed only when the caller asks.
+    """
+    accounts = await bank_account_service.list_bank_accounts(
+        session, include_inactive=include_inactive
+    )
+    return [
+        BankAccountResponse(**bank_account_service.bank_account_payload(account))
+        for account in accounts
+    ]
+
+
+@router.post(
+    "/settings/bank-accounts",
+    response_model=DataResponse[BankAccountResponse],
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(_manage_payment_settings), Depends(require_csrf)],
+    summary="Add a bank account",
+)
+async def create_bank_account(
+    session: SessionDep,
+    user: CurrentUser,
+    payload: BankAccountCreate,
+) -> DataResponse[BankAccountResponse]:
+    """Add one of the shop's bank accounts.
+
+    **A new default demotes the previous one in the same transaction**,
+    so the shop's printed default is never ambiguous.
+
+    **The account number is not in the audit row.** The audit trail is
+    read back by whoever investigates a transaction and is retained for
+    years; the shop's bank account number does not belong in it. The
+    audit row names the bank and the account's holder instead.
+    """
+    account = await bank_account_service.create_bank_account(
+        session,
+        bank_name=payload.bank_name,
+        account_name=payload.account_name,
+        account_number=payload.account_number,
+        routing_number=payload.routing_number,
+        branch=payload.branch,
+        is_default=payload.is_default,
+    )
+
+    await audit_service.record_audit(
+        session,
+        action="bank_account.created",
+        entity_type="bank_account",
+        entity_id=account.id,
+        after_data={
+            "bank_name": account.bank_name,
+            "account_name": account.account_name,
+            "branch": account.branch,
+            "is_default": account.is_default,
+        },
+    )
+
+    await session.commit()
+    return DataResponse(
+        data=BankAccountResponse(**bank_account_service.bank_account_payload(account))
+    )
+
+
+@router.get(
+    "/settings/bank-accounts/{account_id}",
+    response_model=DataResponse[BankAccountResponse],
+    dependencies=[Depends(_manage_payment_settings)],
+    summary="One bank account",
+)
+async def get_bank_account(
+    session: SessionDep,
+    user: CurrentUser,
+    account_id: uuid.UUID,
+) -> DataResponse[BankAccountResponse]:
+    """One of the shop's bank accounts."""
+    account = await bank_account_service.get_bank_account(session, account_id)
+    return DataResponse(
+        data=BankAccountResponse(**bank_account_service.bank_account_payload(account))
+    )
+
+
+@router.patch(
+    "/settings/bank-accounts/{account_id}",
+    response_model=DataResponse[BankAccountResponse],
+    dependencies=[Depends(_manage_payment_settings), Depends(require_csrf)],
+    summary="Change a bank account",
+)
+async def update_bank_account(
+    session: SessionDep,
+    user: CurrentUser,
+    account_id: uuid.UUID,
+    payload: BankAccountUpdate,
+) -> DataResponse[BankAccountResponse]:
+    """Change one of the shop's bank accounts.
+
+    **An omitted field is left alone.** A `PATCH` that sent `null` for
+    everything would wipe the account number because somebody
+    corrected the branch.
+
+    **The account number is not in the audit row**, for the same reason
+    it is not in the create's.
+    """
+    account = await bank_account_service.get_bank_account(session, account_id)
+
+    before = bank_account_service.bank_account_payload(account)
+
+    # **Only the fields that were actually sent** are passed on. A
+    # field the operator did not mention is left alone, and a field
+    # they emptied (`""`) is cleared — two different instructions that
+    # one `None` cannot carry.
+    sent = payload.model_fields_set
+
+    updated = await bank_account_service.update_bank_account(
+        session,
+        account,
+        bank_name=payload.bank_name
+        if "bank_name" in sent
+        else bank_account_service.UNSET,
+        account_name=(
+            payload.account_name
+            if "account_name" in sent
+            else bank_account_service.UNSET
+        ),
+        account_number=(
+            payload.account_number
+            if "account_number" in sent
+            else bank_account_service.UNSET
+        ),
+        routing_number=(
+            payload.routing_number
+            if "routing_number" in sent
+            else bank_account_service.UNSET
+        ),
+        branch=payload.branch if "branch" in sent else bank_account_service.UNSET,
+        is_default=(
+            payload.is_default if "is_default" in sent else bank_account_service.UNSET
+        ),
+        is_active=payload.is_active
+        if "is_active" in sent
+        else bank_account_service.UNSET,
+    )
+
+    after = bank_account_service.bank_account_payload(updated)
+
+    await audit_service.record_audit(
+        session,
+        action="bank_account.updated",
+        entity_type="bank_account",
+        entity_id=updated.id,
+        before_data=_changed_fields(before, after),
+        after_data=_changed_fields(before, after),
+    )
+
+    await session.commit()
+    return DataResponse(data=BankAccountResponse(**after))
+
+
+@router.delete(
+    "/settings/bank-accounts/{account_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(_manage_payment_settings), Depends(require_csrf)],
+    summary="Retire a bank account",
+)
+async def delete_bank_account(
+    session: SessionDep,
+    user: CurrentUser,
+    account_id: uuid.UUID,
+) -> Response:
+    """Retire one of the shop's bank accounts.
+
+    **This is a soft delete, and the reason is paper.** The bank
+    details appear on an invoice, and an invoice is a document that has
+    already been handed to a customer. A hard delete would leave that
+    paper pointing at an account that no longer exists, and the shop
+    would be unable to answer "which account did we print on that
+    invoice?". So the row survives with `deleted_at` set, and the
+    account stops appearing in the list.
+
+    **The account number is not in the audit row.**
+    """
+    account = await bank_account_service.get_bank_account(session, account_id)
+
+    before = bank_account_service.bank_account_payload(account)
+
+    await bank_account_service.delete_bank_account(session, account)
+
+    await audit_service.record_audit(
+        session,
+        action="bank_account.deleted",
+        entity_type="bank_account",
+        entity_id=account_id,
+        before_data={
+            "bank_name": before["bank_name"],
+            "account_name": before["account_name"],
+            "branch": before["branch"],
+        },
+    )
+
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --- the appearance ---------------------------------------------------------
+
+
+@router.get(
+    "/settings/appearance",
+    response_model=DataResponse[AppearanceResponse],
+    dependencies=[Depends(_manage_settings)],
+    summary="The shop's colour palette",
+)
+async def get_appearance(
+    session: SessionDep,
+    user: CurrentUser,
+) -> DataResponse[AppearanceResponse]:
+    """The shop's palette override.
+
+    **The palette is an override, not the palette.** The design
+    system's colours are compiled into `globals.css` and stay there:
+    the build must not depend on a database to be legible. What this
+    endpoint carries is what the shop has **changed**, and the frontend
+    applies it as a CSS-variable override on top of the compiled
+    palette.
+
+    **An empty map is a valid answer** — it means the shop uses the
+    application's own colours, which is where every shop starts.
+    """
+    settings = await appearance_service.load(session)
+    return DataResponse(
+        data=AppearanceResponse(**appearance_service.appearance_payload(settings))
+    )
+
+
+@router.put(
+    "/settings/appearance",
+    response_model=DataResponse[AppearanceResponse],
+    dependencies=[Depends(_manage_settings), Depends(require_csrf)],
+    summary="Change the shop's colour palette",
+)
+async def update_appearance(
+    session: SessionDep,
+    user: CurrentUser,
+    payload: AppearanceUpdate,
+) -> DataResponse[AppearanceResponse]:
+    """Change the shop's palette override.
+
+    **The whole palette is replaced, not merged.** A `PUT` carries the
+    complete map the shop wants, so a token the operator has removed
+    from the palette is removed from the override too. A merge would
+    leave a colour behind that the operator believes they have taken
+    off — and the screen would disagree with the list beside it.
+
+    **An empty map is allowed**, and it means "use the application's own
+    colours": that is how an operator takes an override off entirely.
+    """
+    settings = await appearance_service.update(session, payload.palette)
+
+    await audit_service.record_audit(
+        session,
+        action="appearance.updated",
+        entity_type="appearance_settings",
+        entity_id=settings.id,
+        after_data={"palette_tokens": sorted(payload.palette)},
+    )
+
+    await session.commit()
+    return DataResponse(
+        data=AppearanceResponse(**appearance_service.appearance_payload(settings))
+    )
