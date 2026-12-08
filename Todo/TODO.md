@@ -143,16 +143,16 @@
 - [x] 2. Configure Docker for the Frontend
   - **Done in Phase 8** — `frontend/Dockerfile` builds the Next.js app as a non-root user and `infra/` holds the reverse proxy (Caddy) and the compose stack that puts the API, the database and the frontend behind one hostname. The proxy terminates TLS and the **database is not published to the LAN** — only the API talks to it. The installation guide (§3, §5) and the operations runbook carry the steps
 - [x] 3. Create the Required Files and Folders Based on the Backend API Documentation
-  - **Done across four sprints** — the frontend's structure now mirrors the backend's API groups. `src/lib/api/` holds one client module per group (`auth`, `staff`, `roles`, `catalogue`, `stock`, `sales`, `customers`, `purchases`, `prescriptions`, `finance`, `reports`, `devices`, `sync`, `settings`, `dashboard`, `system`), all over the single typed envelope in `src/lib/offline/api.ts`. `src/hooks/use-resource.ts` holds `useResource` (read) and `useAction` (write); `src/components/ui/resource-state.tsx` holds the loading/empty/error surface every page renders through. **167 endpoints are live** and 61 pages sit on them.
+  - **Done across four sprints** — the frontend's structure now mirrors the backend's API groups. `src/lib/api/` holds one client module per group (`auth`, `staff`, `roles`, `catalogue`, `stock`, `sales`, `customers`, `purchases`, `prescriptions`, `finance`, `reports`, `devices`, `sync`, `settings`, `dashboard`, `system`), all over the single typed envelope in `src/lib/offline/api.ts`. `src/hooks/use-resource.ts` holds `useResource` (read) and `useAction` (write); `src/components/ui/resource-state.tsx` holds the loading/empty/error surface every page renders through. **179 endpoints are live** and 62 pages sit on them.
 - [x] 4. Plan Frontend Sprints
   - **Five sprints, in dependency order** — Sprint 0 (the structure, the API client, the session and auth layer), Sprint 1 (the inventory and catalogue reads), Sprint 2 (sales, the till, invoices, staff, settings), Sprint 3 (the dashboard, the notifications, the support and the profile), Sprint 4 (the tests, the lint, the typecheck, the build and the docs). The order is the order of dependency: nothing could be wired until the client existed, and nothing could be tested until it was wired.
 - [x] 5. Develop the Frontend Sprint by Sprint
-  - **Done.** Every screen that has an endpoint reads it; every screen that does **not** has an endpoint says so on the screen, by name, in both locales (**DEC-33**). The catalogue grew from 957 to **1251 keys** per locale with exact key-set and placeholder parity, enforced by `npm run check:messages`. The suite is **180 tests across 15 files**. `npm run lint`, `npx tsc --noEmit`, `npm run test` and `npm run build` are all clean.
-  - **Nine areas have no backend endpoint** — quotations, notifications, stock adjustments, stock transfers, stock counts, the notification preferences, the bank account details, the appearance palette and the tender switch. Each is recorded in `docs/api-contracts.md` §19 with what exists, what does not, and what the frontend does about it. **Three of the original eleven have been closed** since: the tax-rule CRUD, the pharmacy profile and the password policy — all three now render the server's own answer.
+  - **Done.** Every screen that has an endpoint reads it; every screen that does **not** has an endpoint says so on the screen, by name, in both locales (**DEC-33**). The catalogue grew from 957 to **1309 keys** per locale with exact key-set and placeholder parity, enforced by `npm run check:messages`. The suite is **188 tests across 16 files**. `npm run lint`, `npx tsc --noEmit`, `npm run test` and `npm run build` are all clean.
+  - **Five areas have no backend endpoint** — quotations, notifications, the notification preferences, the bank account details and the appearance palette. Each is recorded in `docs/api-contracts.md` §19 with what exists, what does not, and what the frontend does about it. **Six of the original eleven have been closed** since: the tax-rule CRUD, the pharmacy profile, the password policy and the **three stock writes** (the adjustments, the transfers and the counts) — all six now render the server's own answer.
   - **One filter is silently ignored.** `stock_status=low` is accepted by `GET /medicines` and `GET /stock` and **not applied** — the service declares the constant and branches only on `in_stock` and `out_of_stock`, so `low` falls through and returns every row. The frontend does not offer it as a filter option, and the dashboard's low-stock count comes from `GET /api/v1/dashboard`'s own `low_stock_count`, which the server computes.
   - **Verifying the frontend against the API found a backend gap.** The frontend's own checks all passed, and the numbers did not agree with the server: the catalogue held **69** permission keys and the seeded `permissions` table held **67**. Two rights the routers enforce — `devices.view` and `settings.view_roles` — had never been seeded, so they were documented and unenforced. Migration `0013_seed_view_permissions` seeds them, the check now compares the catalogue to the **seeded table** rather than to a frontend mirror, and the frontend's static mirror and its generator are gone, because the permissions screen reads `GET /permissions` at runtime (**DEC-34**).
 - [x] 6. Perform Frontend Testing Through Test Automation
-  - **Done in Phase 5, extended by the frontend sprints** — `npm run test` runs vitest against jsdom with a faked IndexedDB. What is faked is the network, never the client logic. **180 tests across 15 files**: `tests/offline-sync.test.ts` (the outbox invariants, the exactly-once reconnect, the provisional-to-final receipt, the restart survival), `tests/offline-ui.test.tsx` (the receipt rendering and the offline Bangla rendering), `tests/i18n.test.ts` (the catalogue's key sets and placeholders), `tests/phase6-pages.test.tsx` (the GRN's three distinct numbers, the till's server-computed group discount), `tests/business-settings.test.tsx` (the settings the server holds, only the changed fields sent), `tests/devices-page.test.tsx` (the terminals, the approval and the one-time device key), `tests/sales-pages.test.tsx` (the sales the server returned, the receipt it built), `tests/workspace-pages.test.tsx` (the profile from `GET /staff/me`, the password change, the missing notifications endpoint, the support answers), `tests/settings-pages.test.tsx` (the settings screens — the tax rules, the pharmacy profile, the real tenders, the working password change beside the policy read, the working theme) and the format, barcode, print-layout and API-client tests.
+  - **Done in Phase 5, extended by the frontend sprints** — `npm run test` runs vitest against jsdom with a faked IndexedDB. What is faked is the network, never the client logic. **188 tests across 16 files**: `tests/offline-sync.test.ts` (the outbox invariants, the exactly-once reconnect, the provisional-to-final receipt, the restart survival), `tests/offline-ui.test.tsx` (the receipt rendering and the offline Bangla rendering), `tests/i18n.test.ts` (the catalogue's key sets and placeholders), `tests/phase6-pages.test.tsx` (the GRN's three distinct numbers, the till's server-computed group discount), `tests/business-settings.test.tsx` (the settings the server holds, only the changed fields sent), `tests/devices-page.test.tsx` (the terminals, the approval and the one-time device key), `tests/sales-pages.test.tsx` (the sales the server returned, the receipt it built), `tests/workspace-pages.test.tsx` (the profile from `GET /staff/me`, the password change, the missing notifications endpoint, the support answers), `tests/settings-pages.test.tsx` (the settings screens — the tax rules, the pharmacy profile, the real tenders, the working password change beside the policy read, the working theme), `tests/stock-documents-pages.test.tsx` (the adjustments' five types, the transfer's dispatch and receive, the count's post) and the format, barcode, print-layout and API-client tests.
 
 ### Frontend Integration Sequence (spec §13)
 - [x] 1. Typed API client and common error handler
@@ -219,9 +219,9 @@ This is the plan for the work recorded in `docs/api-contracts.md` §19. Twelve i
 the eleven areas with no backend endpoint, plus the one filter that is accepted and
 silently ignored.
 
-**Progress.** Waves 1, 2 and 3 are done. The `stock_status=low` filter works, the
+**Progress.** Waves 1, 2, 3 and 4 are done. The `stock_status=low` filter works, the
 tax rules are served, and the pharmacy profile and the security policy are served.
-**Nine** of the eleven endpoint gaps remain open.
+**Five** of the eleven endpoint gaps remain open.
 
 **The rule this plan keeps.** A gap is closed by **building the endpoint**, never by
 mocking the response. Every screen that currently reports a missing endpoint must,
@@ -240,8 +240,9 @@ carries a second copy of the truth.
   `permissions` table does not need a new migration for grants.
 - **The number prefixes are already seeded** in `number_sequences` (migration
   `0001`): `QUO-` (quotation), `ADJ-` (stock_adjustment), `TRF-` (stock_transfer).
-  A `stock_count` sequence (`STC-`) is **not** seeded and must be added by the
-  migration that introduces stock counts.
+  A `stock_count` sequence was **not** seeded and was added by the migration that
+  introduced stock counts — as **`CNT-`**, not `STC-`, because the contract fixes
+  the format `CNT-{YYYY}-{NNNN}`.
 - **`tax_rules` exists as a table and a model** (`backend/app/models/tax_rules.py`),
   created empty by DEC-7, with `CHECK` constraints on `rate` (0–1) and `tax_type`
   (`sales`/`exempt`/`purchase`). Only the **schema and the route** are missing.
@@ -508,10 +509,11 @@ let a client change it.
 ### Wave 4 — Stock adjustments, transfers and counts (the three stock writes)
 
 This is the largest wave: three new document families, and all three write the
-**append-only** `stock_movements` ledger. `routers/stock.py` currently serves
-**four `GET`s and no writes**.
+**append-only** `stock_movements` ledger. `routers/stock.py` served
+**four `GET`s and no writes**; the three document families now have their own
+router, `routers/stock_documents.py`.
 
-- [ ] 4.1 **Schema — adjustments** — `backend/app/models/stock_adjustments.py`:
+- [x] 4.1 **Schema — adjustments** — `backend/app/models/stock_adjustments.py`:
   `stock_adjustments` (header: `adjustment_number` from `ADJ-`, `adjustment_type`
   ∈ `addition`/`subtraction`/`expiry`/`damage`/`restock`, `reason_code` ∈ the six
   the contract fixes, `notes`, `status`, `total_quantity`, `total_value`) and
@@ -519,20 +521,27 @@ This is the largest wave: three new document families, and all three write the
   `quantity_before`, `quantity_after`, `unit_cost`, `total_value`). The header is
   `CHECK`-constrained on the type and the reason code, so an unknown value cannot
   be written by a migration, a console or a hand-edited row.
-- [ ] 4.2 **Schema — transfers** — `backend/app/models/stock_transfers.py`:
+- [x] 4.2 **Schema — transfers** — `backend/app/models/stock_transfers.py`:
   `stock_transfers` (`transfer_number` from `TRF-`, `from_location_id`,
   `to_location_id`, `status`, `notes`) and `stock_transfer_items`. The two
   locations are `CHECK`-constrained to be **different**.
-- [ ] 4.3 **Schema — counts** — `backend/app/models/stock_counts.py`:
+- [x] 4.3 **Schema — counts** — `backend/app/models/stock_counts.py`:
   `stock_counts` (`count_number`, `location_id`, `counted_at`, `status`, `notes`)
   and `stock_count_items` (`medicine_id`, `batch_id`, `system_quantity`,
   `counted_quantity`, `variance_quantity`, `unit_cost`). A count's header is
   immutable once posted; the variance is the difference and is never edited.
-- [ ] 4.4 **Migration `0014`** — creates the six tables in dependency order, seeds
+- [x] 4.4 **Migration `0014`** — creates the six tables in dependency order, seeds
   the `stock_count` sequence (`STC-`), and gives every one of the six the
   `bunotiq_append_only()` trigger, because **a posted document is never edited** —
   a mistake is a correcting movement, exactly as Phase 4 did for a sale.
-- [ ] 4.5 **Service — the movement writer** — the three services share one
+  **Shipped** as `0014_stock_write_documents`. The count sequence is seeded as
+  **`CNT-`**, not `STC-` — the contract fixes the format `CNT-{YYYY}-{NNNN}`.
+  The immutability is a **parent-aware pair of triggers** rather than a blanket
+  append-only: `bunotiq_stock_line_frozen()` rejects an `UPDATE`/`DELETE` on a
+  line whose parent has left `draft`, and `bunotiq_stock_document_immutable()`
+  fires on the state the header row is **leaving**, so a draft may be edited and
+  a posted document may not.
+- [x] 4.5 **Service — the movement writer** — the three services share one
   internal writer in `backend/app/services/stock_adjustment_service.py` (or a
   small `stock_write_service.py`) that, in **one transaction**, locks the
   `stock_levels` rows `FOR UPDATE` in a deterministic order, writes the new
@@ -541,24 +550,48 @@ This is the largest wave: three new document families, and all three write the
   `CHECK (quantity_after = quantity_before + quantity_delta)` then holds by
   construction. **Either all of it lands or none of it does** — a half-applied
   adjustment is a stock figure nobody can defend.
-- [ ] 4.6 **Service — adjustments** — create (posted), list, get, and the five
+  **Shipped** as `backend/app/services/stock_write_service.py`, shared by the
+  three services. The lock order is ascending `(batch_id, location_id)`, so two
+  documents touching the same batch cannot deadlock. On-hand is the figure that
+  moves; `quantity_reserved` belongs to sales in flight and is left alone. A
+  **zero delta writes no row**, because the ledger's
+  `CHECK (quantity_delta <> 0)` says a movement that changes nothing is not a
+  movement.
+- [x] 4.6 **Service — adjustments** — create (posted), list, get, and the five
   types' semantics: `addition` and `restock` **increase** the quantity,
   `subtraction`, `expiry` and `damage` **decrease** it. An adjustment that would
   take a batch's available below zero is **refused** unless
   `business_settings.allow_negative_stock` is on — and the refusal says which.
-- [ ] 4.7 **Service — transfers** — create (posted). A transfer moves the stock
+  **Shipped**. The refusal turns on **`quantity_on_hand`**, the physical figure
+  the `stock_levels` `CHECK` guards, and the message names the shortfall.
+  **The direction comes from the type, not from the sign of the number on the
+  wire** — the client always sends a positive quantity and the server computes
+  the signed delta (DEC-37). `quantity_before` and `quantity_after` are
+  recomputed server-side.
+- [x] 4.7 **Service — transfers** — create (posted). A transfer moves the stock
   between two locations and writes **two** movements: a `transfer_out` at the
   source and a `transfer_in` at the destination, with **equal and opposite**
   deltas. The total is conserved across the two locations, and the transfer is
   the single document that says so.
-- [ ] 4.8 **Service — counts** — create (draft), then **post**: for each counted
+  **Shipped**, with the transfer **two-phase**: `POST /stock-transfers` creates
+  the document in `draft` and checks the source can cover it without moving
+  anything; `/dispatch` writes the `transfer_out`; `/receive` writes the
+  `transfer_in`. Dispatch and receipt are **separately idempotent** — a retried
+  dispatch returns the transfer that was already dispatched rather than taking
+  the stock out twice.
+- [x] 4.8 **Service — counts** — create (draft), then **post**: for each counted
   item the difference between the counted quantity and the system quantity
   becomes a `stock_count` movement, and the count's status becomes `posted`. The
   **system quantity is snapshotted into the item row** at the moment of posting,
   so the variance is the difference between what was counted and what the shelf
   was believed to hold, and it cannot be recomputed later against a quantity that
   has since moved.
-- [ ] 4.9 **Routers** — `backend/app/api/routers/stock.py` gains
+  **Shipped**. The snapshot is read under the **same `FOR UPDATE` lock** as the
+  posting, so both halves of the question — what we believed and what was there
+  — come from the same moment. A line whose counted quantity is null was **not
+  counted** and posts no movement at all, which is not the same as counted as
+  zero.
+- [x] 4.9 **Routers** — `backend/app/api/routers/stock.py` gains
   `POST/GET /api/v1/stock-adjustments`, `GET /api/v1/stock-adjustments/{id}`,
   `POST/GET /api/v1/stock-transfers`, `GET /api/v1/stock-transfers/{id}`,
   `POST/GET /api/v1/stock-counts`, `GET /api/v1/stock-counts/{id}`,
@@ -566,13 +599,24 @@ This is the largest wave: three new document families, and all three write the
   `stock.transfer` and `stock.count` respectively (plus the `inventory.*`
   companions the catalogue already grants), and every write needs CSRF and an
   `Idempotency-Key`.
-- [ ] 4.10 **Tests** — the three document families end to end against real
+  **Shipped** as a new `backend/app/api/routers/stock_documents.py` — the
+  existing `stock.py` serves the read-side stock endpoints, and the three
+  document families are their own router. The transfers gain **two** further
+  paths, `/dispatch` and `/receive`, which the plan did not enumerate. Every
+  write carries the `Idempotency-Key` header, and the movement-level keys
+  carry the caller's key so a **retry** (same key → 200) is distinguishable
+  from a **mistake** (different key → 409).
+- [x] 4.10 **Tests** — the three document families end to end against real
   PostgreSQL: the movement ledger's before/after for every type, the negative-stock
   refusal, the transfer's equal-and-opposite pair and the conserved total, the
   count's snapshot and variance, the append-only trigger refusing an `UPDATE`,
   the idempotent replay returning the original document, and the rollback leaving
   **zero** rows when a transaction fails midway.
-- [ ] 4.11 **Frontend** — `inventory/adjustments/page.tsx`,
+  **Shipped** — `backend/tests/test_stock_documents.py` plus the page tests in
+  `frontend/tests/stock-documents-pages.test.tsx`, which run against a **faked
+  network** rather than a mocked module, so the real client, the real hooks and
+  the real pages all run.
+- [x] 4.11 **Frontend** — `inventory/adjustments/page.tsx`,
   `inventory/transfers/page.tsx` and a new `inventory/counts/page.tsx` are
   rewritten from `UnavailablePanel` to real forms posting to the API. The five
   adjustment types and the six reason codes stay **exactly** as they are today
@@ -580,10 +624,26 @@ This is the largest wave: three new document families, and all three write the
   `frontend/src/lib/api/stock.ts`) — the contract fixed them and the server now
   enforces them. `UNAVAILABLE_ENDPOINTS.stockAdjustments`, `.stockTransfers` and
   `.stockCounts` are deleted.
-- [ ] 4.12 **Docs** — `docs/api-contracts.md` §4.3–§4.7 gain the endpoints and the
+  **Shipped**. The three pages share one line editor,
+  `components/inventory/stock-document-lines.tsx`, which asks for a medicine
+  first and then offers **that medicine's batches** from the API — the old
+  dialogs carried hardcoded branch names and hand-written batch numbers. The
+  transfers page offers **Dispatch** and **Receive** as the two acts a transfer
+  has, and the counts page offers **Post**. The three
+  `UNAVAILABLE_ENDPOINTS` entries are gone; five remain.
+- [x] 4.12 **Docs** — `docs/api-contracts.md` §4.3–§4.7 gain the endpoints and the
   `stock_adjustment.*`, `stock_transfer.*` and `stock_count.*` error codes;
   `docs/data-dictionary.md` gains the six tables; `docs/decisions.md` gains the
   decision on the one-transaction write and the snapshot-at-posting rule.
+  **Shipped**. `docs/api-contracts.md` §4.3–§4.7 now carry the endpoints and the
+  error codes, and the endpoint count goes 167 → **179**. `docs/decisions.md`
+  gains **DEC-37** (one transaction, one writer, locks in a deterministic order;
+  the count is snapshotted at posting) with its summary-table row and a
+  change-log row. `docs/data-dictionary.md` gains the six tables and its built
+  figures become **67 tables · 923 columns · 164 foreign keys**.
+  `docs/database-planning.md` gains the immutability tiers and the `CNT-`
+  sequence row; `docs/product-specifications.md` gains §13.4; and
+  `docs/features-planning.md` F-35, F-36 and F-37 are marked done.
 
 ### Wave 5 — Quotations
 

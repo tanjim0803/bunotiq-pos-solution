@@ -75,6 +75,14 @@ ERROR_CODES: dict[str, int] = {
     "stock.version_conflict": 409,
     "stock.location_mismatch": 422,
     "stock.count_not_counted": 422,
+    # The three stock write documents (api-contracts 4.3-4.7)
+    "stock_adjustment.not_found": 404,
+    "stock_transfer.not_found": 404,
+    "stock_transfer.not_dispatchable": 409,
+    "stock_transfer.not_receivable": 409,
+    "stock_count.not_found": 404,
+    "stock_count.already_posted": 409,
+    "stock_count.not_postable": 409,
     # Sale, pricing and payment
     "sale.not_found": 404,
     "sale.already_posted": 409,

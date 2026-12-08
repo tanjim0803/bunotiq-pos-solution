@@ -26,6 +26,7 @@ from app.api.routers import (
     settings,
     staff,
     stock,
+    stock_documents,
     sync,
     tax_rules,
 )
@@ -40,6 +41,7 @@ master_router.include_router(devices.router)
 master_router.include_router(audit.router)
 master_router.include_router(catalogue.router)
 master_router.include_router(stock.router)
+master_router.include_router(stock_documents.router)
 master_router.include_router(sales.router)
 master_router.include_router(customers.router)
 master_router.include_router(purchasing.router)

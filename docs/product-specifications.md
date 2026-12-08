@@ -42,21 +42,24 @@ them is out of scope.
 
 | Layer | State |
 |---|---|
-| `frontend/` | **Wired against the API.** 61 pages, design system, every screen reading the server's answer. 180 tests. The catalogue holds **1251 keys** in two locales. |
-| `backend/` | **Built.** 167 live endpoints, FastAPI, async SQLAlchemy, Alembic at head `0013`, PostgreSQL 16. |
-| Database | 61 tables, 846 columns, 145 foreign keys, 69 permissions in 15 groups. Migrations run and round-trip against PostgreSQL. |
+| `frontend/` | **Wired against the API.** 62 pages, design system, every screen reading the server's answer. 188 tests. The catalogue holds **1309 keys** in two locales. |
+| `backend/` | **Built.** 179 live endpoints, FastAPI, async SQLAlchemy, Alembic at head `0014`, PostgreSQL 16. |
+| Database | 67 tables, 923 columns, 164 foreign keys, 69 permissions in 15 groups. Migrations run and round-trip against PostgreSQL. |
 | Auth | Opaque server-side sessions, Argon2id, server-enforced RBAC on every route, CSRF, device approval, 2FA. |
-| Tests | 952 backend tests, 180 frontend tests. |
+| Tests | 1000 backend tests, 188 frontend tests. |
 | i18n | `en` and `bn`, identical key sets and placeholders, enforced by `npm run check:messages`. |
 | Offline | Dexie with 17 stores, the outbox, the sync engine, the service worker, the PWA shell. |
 
-**What is not done.** Nine areas have **no endpoint**, and the screens
+**What is not done.** Five areas have **no endpoint**, and the screens
 for them say so on the screen rather than inventing data — see
 `docs/api-contracts.md` §19 and **DEC-33**. Two of the original eleven
 gaps were closed in Phase 9 alongside the tax rules: the **pharmacy
 profile** (`GET`/`PATCH /api/v1/settings/pharmacy`) and the **security
 policy** (`GET /api/v1/settings/security`, read-only — the policy is
 enforced in code, so a client toggle would not change it; see DEC-36).
+The **three stock writes** were closed in Phase 9 Wave 4 — the adjustments,
+the transfers and the counts now have their endpoints and their screens
+(DEC-37).
 The `stock_status=low` filter is **closed** as of Phase 9: it works, and
 an unrecognised value is a `422` rather than a filter that quietly returns
 everything.
@@ -174,10 +177,13 @@ bunotiq-pos-solution/
 > `docs/data-dictionary.md`; the relationships are drawn in
 > `docs/database-erd.html`.
 >
-> **60 of the 70 are built.** Phases 1–7 are migrated; the 10 remaining
-> tables are the Phase 8 Notification, quotation and stock-counting tables.
-> The live schema at head `0010` carries
-> **61 tables · 835 columns · 145 foreign keys**.
+> **66 of the 70 are built.** Phases 1–7 are migrated, and the three stock
+> documents came with the Phase 9 Wave 4 migration `0014`. The 4 remaining
+> tables are the Phase 8 Notification and quotation tables.
+> The live schema at head `0014` carries
+> **67 tables · 923 columns · 164 foreign keys** — the 67th is
+> `audit_chain_state`, an internal table from migration `0011` that is not
+> part of this contract.
 
 | Group | Tables |
 |---|---|
@@ -1155,10 +1161,14 @@ may not read" cannot be confused. The page tests for the **key's presence**.
 **Six defects are closed** — #1 through #6, #10, #11, #13, #15 and #16 for
 the customer surfaces. §16 lists each one with its evidence.
 
-**Deferred to Phase 8**, deliberately: quotations, stock adjustments,
-transfers and counts, and the notifications group. Settling a purchase balance
-*after* posting has not shipped: the Finance ledger it needed arrived in
-Phase 7, and the endpoint itself is Phase 8 work.
+**Deferred to Phase 8**, deliberately: quotations and the notifications
+group. Settling a purchase balance *after* posting has not shipped: the
+Finance ledger it needed arrived in Phase 7, and the endpoint itself is
+Phase 8 work.
+
+> **The three stock writes have since shipped** — in Phase 9 Wave 4, not
+> Phase 8. The stock adjustments, transfers and counts are built, migrated
+> and wired end-to-end; see §13.9.
 
 ### 13.2 What shipped in Phase 7
 
@@ -1343,6 +1353,65 @@ operation **on** requires an approved device; turning it **off** is always
 allowed, on any device, because stopping a terminal trading offline is never
 the wrong direction.
 
+### 13.4 What shipped in Phase 9 — Wave 4: the three stock writes
+
+Phase 9 closes the gaps between the contract and the server. Wave 4 is the
+**three stock writes** — the adjustments, the transfers and the counts — which
+were the last of the stock screens that had no endpoint behind them.
+
+**The schema.** Migration `0014_stock_write_documents` creates the six
+tables — `stock_adjustments`, `stock_adjustment_items`, `stock_transfers`,
+`stock_transfer_items`, `stock_counts` and `stock_count_items` — and seeds
+the `CNT-` count-number sequence. The live schema at head `0014` is
+**67 tables · 923 columns · 164 foreign keys · 69 permissions in 15 groups ·
+19 number sequences · 5 roles · 6 customer groups**.
+
+**One writer for the three writes (DEC-37).** The adjustments, the transfers
+and the counts all change a quantity on a shelf and append a row to the
+append-only `stock_movements` ledger saying so, so they share one writer.
+The level's new quantity and the ledger row are written in **one
+transaction**, and the `stock_levels` rows are locked `FOR UPDATE` in
+ascending `(batch_id, location_id)` order — so two documents touching the
+same batch cannot deadlock, and cannot both read the same "before" figure.
+
+**The direction of an adjustment comes from its type, not from the sign of
+the number on the wire.** A client asking for a subtraction of 2 sends
+`quantity: 2.000` and `adjustment_type: "subtraction"`; the signed delta
+the ledger carries is computed server-side. `addition` and `restock`
+increase, `subtraction`, `expiry` and `damage` decrease, and a subtraction
+that would drive the shelf negative is **refused** with a message naming the
+shortfall rather than being clamped to zero.
+
+**A transfer is two movements, equal and opposite.** `POST
+/stock-transfers` creates the document in `draft` and checks the source can
+cover it without moving anything; `/dispatch` writes the `transfer_out`
+movement at the source; `/receive` writes the `transfer_in` movement at the
+destination. The two phases are **separately idempotent** — a retried
+dispatch returns the transfer that was already dispatched rather than taking
+the stock out twice.
+
+**A count is measured at posting, not at opening.** When the count is posted
+the system's quantity is **snapshotted** into the line's `expected_quantity`
+under the same row lock, and the variance is the difference between that
+snapshot and what was counted. A shelf sold from between opening and posting
+must not silently rewrite what the count found. A line whose counted
+quantity is null was **not counted** — it posts no movement at all, which is
+not the same as counted as zero.
+
+**A posted document is never edited.** The database refuses it: migration
+`0014` adds `bunotiq_stock_document_immutable()` for the header and
+`bunotiq_stock_line_frozen()` for the lines, and the header trigger fires on
+the state the row is **leaving**, so a draft may be edited and a posted
+document may not. A mistake in a posted adjustment is a second, opposite
+adjustment; a mistake in a posted count is a correcting count.
+
+**The frontend now shows the server's answer.** The adjustments page offers
+all **five** types — the old page offered four and was missing `restock`.
+The transfers page offers **dispatch** and **receive** as the two acts a
+transfer actually has. The counts page offers **post**, which is what
+snapshots the quantity and writes the movements. The three
+`UNAVAILABLE_ENDPOINTS` entries are gone.
+
 ### Frontend integration sequence
 
 1. Typed API client and common error handler.
@@ -1472,7 +1541,7 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 11 | ~~No date formatter exists at all~~ — **fixed in Phase 6**: `formatDate` and `formatDateTime` format in `Asia/Dhaka` | `lib/format.ts` |
 | 12 | ~~Reference numbers use 20+ inconsistent schemes; `TXN-` used for two concepts~~ — **fixed**: one server-side allocator (`number_sequences`) mints every business number; `TXN-` is the financial ledger alone and the customer ledger uses `CTX-` | `app/models/number_sequences.py` |
 | 13 | ~~GRN table column `"PO #"` filled with `PUR-` values~~ — **fixed in Phase 6**: `grn_number`, `po_number` and `purchase_number` are three columns reading three fields | `purchases/goods-received` |
-| 14 | ~~Adjustments have 4 types; `restock` is missing; `Expiry` has no tile~~ — **fixed**: the adjustment screen carries all **five** types, and the expiry screen's tile is computed from the batch date and never stored | `inventory/adjustments`, `inventory/expiry` |
+| 14 | ~~Adjustments have 4 types; `restock` is missing; `Expiry` has no tile~~ — **fixed in Phase 9 Wave 4**: the adjustment screen carries all **five** types, and the server now has an endpoint behind it that accepts all five. The expiry screen's tile is computed from the batch date and never stored | `inventory/adjustments`, `inventory/expiry` |
 | 15 | ~~Sales-return statuses (`Approved`/`Pending`) differ from purchase returns~~ — **fixed in Phase 6**: both pages speak `pending`, `approved`, `rejected`, `completed`, from one set of message keys | `sales/returns`, `purchases/returns` |
 | 16 | `"Senior"` vs `"Senior Citizen"` spellings; five language options with no behaviour — **fixed in Phase 6 for the customer surfaces**: the group name comes from the API. **The `reports/customers` page is fixed in Phase 7**: it reads `GET /reports/customers` and shows the group's own revenue, not mock rows | `customers`, `customers/groups`, `reports/customers` |
 | 17 | ~~`RowMenu` renders a button with no menu; `ViewButton` has no handler~~ — **fixed**: `RowMenu` opens, dismisses and closes on a change of actions, and renders **no button** when a row has no action; the View button opens the record it names | `inventory/row-menu.tsx` |
@@ -1489,6 +1558,9 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 28 | ~~A posted sale's money columns were mutable at the database level~~ — **fixed in Phase 8**: `bunotiq_sales_money_immutable()` refuses any change to the money columns of a posted sale and permits only the documented lifecycle transitions (void, return, payment) | `alembic/versions/` |
 | 29 | ~~The audit trail could not prove it had not been edited~~ — **fixed in Phase 8**: every row carries a SHA-256 hash of its own contents chained to the previous row, and `GET /api/v1/audit-logs/verify` recomputes the chain | `app/services/audit_integrity_service.py` |
 | 30 | ~~Revoking a device only set its status, so a stolen terminal kept its staff sessions alive~~ — **fixed in Phase 8**: revocation now revokes the live sessions bound to the device, and the sync endpoints bind a session to the terminal it talks through so the sweep reaches it | `app/services/device_service.py` |
+| 31 | ~~The three stock writes had no endpoint, so the adjustments, transfers and counts pages were `UnavailablePanel``s~~ — **fixed in Phase 9 Wave 4**: the six tables, the services, the router and the three pages are built; the transfer page can move the stock (dispatch **and** receive) and the count page can post the count | `app/api/routers/stock_documents.py`, `inventory/adjustments`, `inventory/transfers`, `inventory/counts` |
+| 32 | ~~The transfers page had no way to move stock at all~~ — **fixed in Phase 9 Wave 4**: a transfer has two acts and the page now offers both — *dispatch* takes the quantity out of the source, *receive* puts it into the destination | `inventory/transfers` |
+| 33 | ~~The counts page could not post the count, and posting is what snapshots the system's quantity and writes the movements~~ — **fixed in Phase 9 Wave 4**: a draft count offers **post**, and the count's variance is signed — a shortfall is negative | `inventory/counts` |
 
 ---
 
@@ -1514,19 +1586,20 @@ green, and a backup has been restored from scratch on a clean machine.
 
 | Path | What it defines |
 |---|---|
-| `docs/decisions.md` | DEC-1…DEC-18 resolutions — rationale, status, what each blocks |
-| `docs/database-planning.md` | ERD and data dictionary for the 69-table schema |
+| `docs/decisions.md` | DEC-1…DEC-37 resolutions — rationale, status, what each blocks |
+| `docs/database-planning.md` | ERD and data dictionary for the 70-table schema |
 | `docs/features-planning.md` | Feature-by-feature work list (F-01…F-127) |
 | `backend/app/core/permissions.py` | RBAC catalogue, roles, default grants — the only source of truth |
-| `frontend/src/components/layout/nav-data.ts` | Navigation tree (needs a `permission` field) |
+| `frontend/src/components/layout/nav-data.ts` | Navigation tree; every item carries its permission key |
 | `frontend/src/app/(dashboard)/sales/pos/page.tsx` | POS layout, cart shape, tax constant |
-| `frontend/src/lib/format.ts` | Currency/number formatting (USD — wrong) |
+| `frontend/src/lib/format.ts` | Currency/number formatting (BDT) |
 | `frontend/src/app/globals.css` | Design tokens, fonts, radius |
 | `frontend/next.config.ts` | CSP and security headers |
 | `backend/app/main.py` | App factory, CORS, media mount |
-| `backend/app/config.py` | Settings, database URL, JWT (to be replaced) |
+| `backend/app/config.py` | Settings, database URL, opaque session settings |
 | `backend/app/database/session.py` | Async engine, `SessionDep` |
 | `backend/alembic/env.py` | Migration wiring to `Base.metadata` |
+| `backend/app/services/stock_write_service.py` | The one writer for the three stock writes (DEC-37) |
 | `.agents/skills/pos-checkout/SKILL.md` | Normative checkout behaviour |
 | `.agents/skills/offline-sync/SKILL.md` | Normative sync behaviour |
 | `.agents/skills/i18n-bangla/SKILL.md` | Normative i18n behaviour |

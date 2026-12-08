@@ -65,11 +65,25 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   const [online, setOnline] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const running = useRef(false);
+  // Whether the provider is still mounted. A sync that is in flight when
+  // the provider unmounts must not set state afterwards — the state
+  // update would land on a torn-down tree.
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
-      setCounts(await counts());
-      setLastSyncAt(await getLastSyncAt());
+      const next = await counts();
+      const last = await getLastSyncAt();
+      if (!mounted.current) return;
+      setCounts(next);
+      setLastSyncAt(last);
     } catch {
       // The local store is unavailable — the counts stay at zero.
     }
@@ -81,7 +95,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     if (running.current) return null;
 
     running.current = true;
-    setSyncing(true);
+    if (mounted.current) setSyncing(true);
 
     try {
       const report = await runSync();
@@ -101,7 +115,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       return null;
     } finally {
       running.current = false;
-      setSyncing(false);
+      if (mounted.current) setSyncing(false);
     }
   }, [refresh]);
 

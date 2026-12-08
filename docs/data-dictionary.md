@@ -6,9 +6,9 @@ Every column of every table: its type, whether it is nullable, the
 constraints it carries, the stable codes it accepts, and what it is for.
 
 **Status:** contract, with the implementation state recorded per group in
-§1.1. Phases 1–7 are built and migrated; the Notifications and the
-remaining Stock and Sales tables are Phase 8+ and are specified here
-but **do not exist in the database yet**.
+§1.1. Phases 1–7 and the Phase 9 Wave 4 stock documents are built and
+migrated; the Notifications and the remaining Sales tables are Phase 8+
+and are specified here but **do not exist in the database yet**.
 
 **Source of truth:** `docs/database-planning.md` §3. This file is
 **generated** from it by `docs/_build_dict.py`; edit the plan, not this
@@ -31,22 +31,22 @@ Not all of it is in the database yet. This table says which is.
 | Access | 9 | 9 | **9** | `0002`, `0004` |
 | Catalogue | 8 | 8 | **8** | `0003` |
 | Purchasing | 9 | 9 | **9** | `0008` — Phase 6 |
-| Stock | 9 | 9 | **3** | `0003`; the 6 adjustment/transfer/count tables are Phase 8 |
+| Stock | 9 | 9 | **9** | `0003`; the 6 adjustment/transfer/count tables are `0014` — Phase 9 Wave 4 |
 | Customers | 3 | 3 | **3** | `0004` |
 | Sales | 7 | 7 | **5** | `0005`; `quotations` and `quotation_items` are Phase 8 |
 | Prescriptions | 4 | 4 | **4** | `0008` — Phase 6 |
 | Finance | 6 | 6 | **6** | `0005`, `0009` — Phase 7 |
 | Notifications | 2 | 2 | **0** | Phase 8 |
 | Devices & audit | 7 | 7 | **7** | `0002`, `0007`, `0008` |
-| **Total** | **70** | **70** | **60** | head `0010` |
+| **Total** | **70** | **70** | **66** | head `0014` |
 
-**The 10 tables that are specified but not built** are all Phase 8 work:
-`stock_adjustments`, `stock_adjustment_items`, `stock_transfers`,
-`stock_transfer_items`, `stock_counts`, `stock_count_items`,
+**The 4 tables that are specified but not built** are all Phase 8 work:
 `quotations`, `quotation_items`, `notifications`, `notification_recipients`.
 
 The **built** figures, measured from a freshly migrated database at head
-`0010`, are **61 tables · 835 columns · 145 foreign keys**.
+`0014`, are **67 tables · 923 columns · 164 foreign keys**. The 67th
+table is `audit_chain_state` — migration `0011`'s hash-chain anchor, which
+is an internal table and is not part of the contract's 70.
 
 ### 1.2 Groups
 
@@ -1580,7 +1580,18 @@ Adjustment header. Batch-specific, with a mandatory reason.
 - → `approved_by` references `staff_members`(`id`)
 - ← `stock_adjustment_items`.`stock_adjustment_id` references this table
 
-**Notes:** The frontend supports only four types — restock is missing, and Expiry has records but no tile (F-35). The schema carries all five. The quantity_before/quantity_after on each line are recomputed server-side, never accepted from the client.
+**Notes:** All **five** types are carried and all five are offered by the
+frontend — `addition`, `subtraction`, `expiry`, `damage` and `restock`.
+The `quantity_before`/`quantity_after` on each line are recomputed
+server-side, never accepted from the client. The `reason_code` is
+`CHECK`-constrained to the six controlled reasons.
+
+**The status starts at `draft` and the figures freeze when it leaves.**
+The header is created in `draft` so the totals can be filled in once the
+lines are written, and the `posted` transition is the last thing that
+happens — the trigger freezes the figures the moment the row leaves
+`draft`. A posted adjustment is **never edited**: a mistake is a second,
+opposite adjustment.
 
 ---
 
@@ -1687,7 +1698,15 @@ Transfer lines. Batch-specific.
 - → `batch_id` references `medicine_batches`(`id`)
 - → `unit_id` references `units`(`id`)
 
-**Notes:** Adjustments and transfers currently reference batches by free text in the UI (F-30) — the schema forces a real batch_id FK.
+**Notes:** The batch is a real `batch_id` foreign key — the UI asks for a
+medicine and then offers that medicine's batches from the API, so a
+transfer can never name a batch that does not exist. The `unit_id` says
+which unit the quantity is counted in.
+
+**The lines stay writable through `dispatched` and `in_transit`.** The
+line guard freezes a line when its **parent** reaches a terminal state,
+and the transfer's parent is not terminal until it is received — which is
+what lets the receipt figure be written at the moment of receipt.
 
 ---
 
@@ -1725,7 +1744,13 @@ Physical stock count header.
 - → `posted_by` references `staff_members`(`id`)
 - ← `stock_count_items`.`stock_count_id` references this table
 
-**Notes:** A posted count produces adjustment movements — one stock_movements row of type stock_count per varying line.
+**Notes:** A posted count produces adjustment movements — one
+`stock_movements` row of type `stock_count` per varying line.
+
+**The system's quantity is snapshotted at posting, not at opening.** The
+`expected_quantity` on each line is what the shelf was believed to hold
+at the moment of posting, and the variance cannot be recomputed later
+against a quantity that has since moved.
 
 ---
 

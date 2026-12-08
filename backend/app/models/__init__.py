@@ -16,7 +16,9 @@ and `device_data_scopes`) — the server's record of the offline outbox.
 Phase 6 adds the Purchasing and Prescriptions groups. Phase 7 adds the
 Finance group's remaining three tables — `expenses`, `income_entries` and
 `financial_transactions` — the register sessions, movements and the
-financial ledger the reports read.
+financial ledger the reports read. Phase 9 adds the **three stock write
+documents** — `stock_adjustments`, `stock_transfers` and `stock_counts`,
+with their line tables.
 """
 
 from app.models.audit_chain_state import AuditChainState
@@ -80,8 +82,14 @@ from app.models.staff_members import StaffMember
 from app.models.staff_password_resets import StaffPasswordReset
 from app.models.staff_roles import StaffRole
 from app.models.staff_sessions import StaffSession
+from app.models.stock_adjustment_items import StockAdjustmentItem
+from app.models.stock_adjustments import StockAdjustment
+from app.models.stock_count_items import StockCountItem
+from app.models.stock_counts import StockCount
 from app.models.stock_levels import StockLevel
 from app.models.stock_movements import StockMovement
+from app.models.stock_transfer_items import StockTransferItem
+from app.models.stock_transfers import StockTransfer
 from app.models.suppliers import Supplier
 from app.models.sync_cursors import SyncCursor
 from app.models.sync_operations import SyncOperation
@@ -145,8 +153,14 @@ __all__ = [
     "StaffRole",
     "StaffSession",
     "StaffTwoFactor",
+    "StockAdjustment",
+    "StockAdjustmentItem",
+    "StockCount",
+    "StockCountItem",
     "StockLevel",
     "StockMovement",
+    "StockTransfer",
+    "StockTransferItem",
     "Supplier",
     "SyncCursor",
     "SyncOperation",

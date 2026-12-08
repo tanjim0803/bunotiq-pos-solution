@@ -69,10 +69,11 @@ to implement it — it is an open question with a named owner and a deadline.
 | DEC-30 | How a backup is encrypted, kept, and proved | **Decided** — a separate key, bounded retention, and a restore drill | Phase 8 — **shipped** |
 | DEC-31 | What revoking a device actually does | **Decided** — it revokes the sessions bound to the device | Phase 8 — **shipped** |
 | DEC-32 | How the permission catalogue is guarded | **Decided** — read and change are separate rights, and the check is automated | Phase 8 — **shipped** |
-| DEC-33 | What a screen does when the server does not serve it | **Decided** — it stays and names the missing endpoint; no invented data | — |
+| DEC-33 | What a screen does when the server does not serve it | **Decided** — it stays and names the missing endpoint; no invented data | Phase 9 — **shipped** |
 | DEC-34 | How the permission catalogue is kept in step with the seeded table | **Decided** — the catalogue is the only source of truth, and the table is checked against it | Phase 8 — **shipped** |
 | DEC-35 | How a tax rule is retired | **Decided** — deactivated, never deleted; the code is immutable | Phase 9 — **shipped** |
 | DEC-36 | How the security policy and the two identity rows are served | **Decided** — the policy is read-only and cannot drift; the two identity rows stay separate | Phase 9 — **shipped** |
+| DEC-37 | How a stock write touches the ledger, and when a count is measured | **Decided** — one transaction, one writer, locks in a deterministic order; the count is snapshotted at posting | Phase 9 — **shipped** |
 
 **Two decisions remain provisional.** DEC-2 and DEC-7's rate both require a fact
 only the pilot pharmacy can supply. Neither blocks Phase 1, Phase 2 or the
@@ -91,6 +92,12 @@ because it is a rule about the whole system, not about one page.
 **Two of those eleven are now closed** — the pharmacy profile and the
 security policy, both in Phase 9 — so nine remain. The rule still governs
 the nine.
+
+**Three more are now closed** — the three stock documents (adjustments,
+transfers and counts) and the tax rules — so **five remain**: quotations,
+notifications, the bank account, the notification preferences and the
+appearance settings. These are the five entries still listed in the
+frontend's `UNAVAILABLE_ENDPOINTS`.
 
 ---
 
@@ -1403,9 +1410,10 @@ that part and reports the gap for the rest.
 
 **Rationale.** The frontend was being wired against the API, and eleven
 areas turned out to have no endpoint. There were three ways to handle
-each, and the choice mattered more than it looked. Two of the eleven have
-since been closed — the pharmacy profile and the security policy — and
-the rule is what both of those screens now follow.
+each, and the choice mattered more than it looked. **Six** of the eleven
+have since been closed — the pharmacy profile, the security policy, the
+tax-rule CRUD and the three stock writes — and the rule is what all six
+of those screens now follow.
 
 **Hide the screen.** This breaks a link. The navigation has
 `/sales/quotations`, `/notifications` and the rest, because the contract
@@ -1454,6 +1462,16 @@ server enforces, read from the same constants the validator and the rate
 limiter use — and it still offers **no switch**, because the policy is
 read-only (DEC-36). The working password change on that screen stayed
 working throughout, exactly as this decision says a working part should.
+
+**The three stock documents were three more, and they were closed in Phase 9
+Wave 4.** The adjustments, transfers and counts pages were `UnavailablePanel`s
+— they said the endpoint was missing and named it. The endpoints now exist,
+and the three pages show **the server's own documents**: the adjustments page
+lists the server's adjustments with their signed quantities, the transfers
+page offers **dispatch** and **receive** — the two acts a transfer has — and
+the counts page offers **post**, which is what snapshots the quantity and
+writes the movements. The old pages' four adjustment types became five, and
+the missing one (`restock`) is the defect this wave closed.
 
 **The rule that decides the sub-cases.** The question is not "can I fake
 this?" but **"is there a server's answer for this?"**. If there is, the
@@ -1667,6 +1685,106 @@ apply. Nothing in the schema suggests that will change.
 
 ---
 
+### DEC-37 — A stock write is one transaction, and a count is snapshotted at posting
+
+**Decision.** The three stock writes — the adjustment, the transfer and the
+count — share **one** writer (`app/services/stock_write_service.py`), and it
+holds two rules:
+
+1. **One transaction.** The `stock_levels` figure and the `stock_movements`
+   ledger row are written together. Either both land or neither does.
+2. **The rows are locked `FOR UPDATE`, in ascending `(batch_id,
+   location_id)` order**, so two documents touching the same batch cannot
+   deadlock and cannot both read the same "before" quantity.
+
+And a count adds a third:
+
+3. **The system's quantity is snapshotted at posting time**, not when the
+   count was opened.
+
+**Status.** Decided.
+
+**Rationale.** The three writes do the same thing at the bottom: they change
+a quantity on a shelf and append a row to the append-only ledger saying so.
+If each did it its own way, the three would drift, and the drift would show
+up as a ledger that does not reconcile against the projection — a failure
+that is invisible until someone reconciles it, which is exactly the failure
+nobody looks for.
+
+**A half-applied stock write is a figure nobody can defend.** If the level
+moves and the ledger row does not, the shelf and the record disagree and
+there is no way to say which one is true. The database cannot express "these
+two writes are one thing" across two tables, so the transaction is the
+mechanism, and the discipline is that **there is one place that does it**.
+
+**The lock order is not a detail.** Two documents touching overlapping
+batches, taken in the same order, queue behind each other. Taken in
+different orders — one touching batch A then B, the other B then A — they
+deadlock, and a deadlock that the database resolves by killing one of the
+two transactions is a stock write that failed for a reason that has nothing
+to do with the stock. The writer sorts the pairs before it locks them, so
+the order is the same every time.
+
+**The quantity on the wire is positive; the direction comes from the type.**
+A client asking for a subtraction of 2 sends `quantity: 2.000` and
+`adjustment_type: "subtraction"`. The signed delta the ledger carries is
+computed server-side. A client that sent `-2` would be asking the server to
+work out whether a negative quantity means "remove two" or "add minus two",
+and the answer would depend on the type — two readings of one field, which
+is how a sign error becomes a stock error. The same rule governs the
+transfer, whose two movements are equal and opposite: the client sends one
+positive quantity and the service derives the two signed deltas.
+
+**`quantity_before` and `quantity_after` are recomputed server-side.** They
+are the figures the locked `stock_levels` row held, and a client that sent
+its own would be asking the server to believe a number it can check. The
+ledger's `CHECK (quantity_after = quantity_before + quantity_delta)` then
+cannot fire.
+
+**A zero delta writes no row.** The ledger refuses a movement that changes
+nothing, and rightly: a count line that was counted correctly produces no
+movement at all.
+
+**The count's snapshot is taken at posting, not at opening.** This is the
+one rule here that could plausibly have gone the other way, and the reason
+it did not is that the count answers a question with **two halves**: "what
+did we believe, and what was actually there?" If the expected quantity were
+read when the count was opened and the shelf was sold from in between, the
+count would report a variance against a belief that no longer existed —
+and the variance, which is what a manager acts on, would be a fiction. So
+the snapshot is read under the same `FOR UPDATE` lock as the posting
+itself, and both halves of the question come from the same moment.
+
+**"Not counted" is not "counted as zero".** A line whose `counted_quantity`
+is null was never reached; it leaves the shelf's stock alone and posts no
+movement. A line counted as zero takes the stock off the shelf. The
+distinction is the difference between a stocktake and a write-off, so the
+`NULL` is preserved all the way through.
+
+**A posted document is never edited.** A mistake in a posted adjustment is a
+second, opposite adjustment; a mistake in a posted count is a correcting
+count; a mistake in a dispatched transfer is a new transfer. The database
+refuses the edit — migration `0014` adds `bunotiq_stock_document_immutable()`
+for the header and `bunotiq_stock_line_frozen()` for the lines — and no
+service offers one.
+
+**The adjustment's draft is not the client's business.** The header is
+written in `draft` so the totals can be filled in once the lines exist, and
+the `posted` transition is the last thing that happens in the transaction.
+There is no draft an operator can return to, because an adjustment that has
+not moved anything yet is a piece of paper rather than a stock event.
+
+**Blocks.** Nothing. These are rules about how the three writes behave.
+
+**Revisit when.** The stock model grows a **negative-stock policy** — an
+allowance, a write-down-at-zero, or a "may go negative with approval" mode.
+The refusal currently turns on `quantity_on_hand >= 0`, the same figure the
+`stock_levels` `CHECK` guards, and that is a decision about *whether* to
+refuse rather than about how to write. If the policy changes, the check
+changes with it, and the check is the only place the rule lives.
+
+---
+
 ## What this file does not decide
 
 Some open items remain in `docs/database-planning.md` §7. They are **not**
@@ -1699,3 +1817,4 @@ that takes the approval permission.
 | 8 December 2026 | DEC-34 added, settled while the frontend was verified against the API: the permission catalogue is the **only** source of truth, the `permissions` table is seeded from it and **checked against it**. Phase 8's `devices.view` and `settings.view_roles` were guarded by live routers but never seeded — documented rights that were unenforced. Migration `0013` seeds them, and the test that compared the catalogue to a frontend mirror now compares it to the **seeded table**, which is what the guards actually read. |
 | 8 December 2026 | DEC-35 added, settled while Phase 9 closed the tax-rules gap: a tax rule that has been used on a sale is **deactivated**, never deleted, because `sale_items.tax_rule_id` points at it and the receipt must keep its reference. A rule's **code** is immutable for the same reason, and the partial unique index means a deactivated rule **releases** its code. The default rule cannot be retired until another rule has taken over. |
 | 8 December 2026 | DEC-36 added, settled while Phase 9 closed the pharmacy-profile and security-policy gaps: the security policy is served **read-only**, because a `PATCH` on a figure the enforcement does not read would accept a number and leave the rule in force exactly as it was — a setting that does not change the enforcement is a lie about the shop's rules. The report is held against the enforcement by two tests. The two identity rows, `business_settings` and `pharmacy_profile`, are served by two separate endpoints; neither reads the other, and the owner's national ID is not writable from a settings screen at all. |
+| 8 December 2026 | DEC-37 added, settled while Phase 9 built the three stock writes: the adjustment, the transfer and the count share **one** writer, so the ledger and the projection cannot drift apart; the level and the ledger row are written in **one transaction**, and the `stock_levels` rows are locked `FOR UPDATE` in ascending `(batch_id, location_id)` order so two documents touching the same batch cannot deadlock. The **direction of an adjustment comes from its type, not from the sign of the number on the wire** — the client always sends a positive quantity, because "remove two" and "add minus two" are two readings of one field and a sign error becomes a stock error. A count's expected quantity is **snapshotted at posting**, not when the count was opened, so the variance a manager acts on is measured against the belief that actually held at that moment; and a line whose counted quantity is null was **not counted**, which is not the same as counted as zero. |

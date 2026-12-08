@@ -1,22 +1,27 @@
 # BunotiQ Pharmacy POS — API Contracts
 
-**Version:** 1.1 · **Updated:** 6 December 2026
+**Version:** 1.2 · **Updated:** 8 December 2026
 
 The **finalised** REST contract for `/api/v1`. Every endpoint, its permission,
 its request and response shape, and the machine-readable error codes it can
 return.
 
-**Status:** implemented for Phases 1–8. **167 endpoints** are live under
+**Status:** implemented for Phases 1–8. **179 endpoints** are live under
 `/api/v1`, covering the Access, Catalogue, Stock, Sales, Customers,
 Purchasing, Prescriptions, Finance, Reports, Devices, Sync and Audit groups.
 
-**Four areas are specified but not built**, and every one of them is
+**Six areas are specified but not built**, and every one of them is
 recorded as an explicit gap in §19 below rather than left for someone to
-discover: **quotations** (§5.7), **notifications** (§11.2–§11.4), **stock
-adjustments, transfers and counts** (§4.3–§4.7), and **notification
-preferences** (§12). The frontend pages for these say so on the screen —
-they report that the endpoint is missing instead of inventing data or
-showing a control that does nothing.
+discover: **quotations** (§5.7), **notifications** (§11.2–§11.4),
+**notification preferences** (§12), the **bank account details** (§12),
+the **appearance palette** (§12) and **changing a tender** (§12). The
+frontend pages for these say so on the screen — they report that the
+endpoint is missing instead of inventing data or showing a control that
+does nothing.
+
+**The three stock documents** (§4.3–§4.7) were one of those gaps. They
+are now **built** — the six tables, the three services and the twelve
+routes — and §19 records what changed.
 
 **Tax-rule CRUD** (§12) was one of those gaps. It is now **built** —
 the schema, the service and the five routes — and §12.2 records the
@@ -930,19 +935,10 @@ The append-only ledger for a batch, newest first. Each movement carries
 
 ### 4.3 `POST /api/v1/stock-adjustments`
 
-> **Not built.** There is no `stock_adjustments` table, no model, no
-> service and no route. `backend/app/api/routers/stock.py` serves **four
-> `GET` endpoints and no writes at all**. The permission keys
-> `inventory.stock_adjustments` and `stock.adjust` exist in the
-> catalogue, and the movement-type vocabulary exists in
-> `backend/app/models/stock_movements.py`
-> (`adjustment_addition`, `adjustment_subtraction`, `adjustment_expiry`,
-> `adjustment_damage`, `adjustment_restock`, `transfer_out`,
-> `transfer_in`, `stock_count`, `opening_balance`, `expiry_writeoff`),
-> but **no writer** produces the adjustment types — the only writers of
-> `stock_movements` are the sale, the sale adjustment, the goods receipt
-> and the purchase return. The shape below is the contract; it is not
-> what the server answers. See §19.
+> **Built (Wave 4).** `backend/app/api/routers/stock_documents.py` serves
+> the **twelve** endpoints of this section; the three services under
+> `backend/app/services/` write them. The tables, the models, the schemas,
+> the services and the routes all exist, and the frontend pages call them.
 
 **Permission:** `stock.adjust` · **`Idempotency-Key` required**
 
@@ -960,14 +956,38 @@ The append-only ledger for a batch, newest first. Each movement carries
 ```
 
 `adjustment_type` ∈ `addition` \| `subtraction` \| `expiry` \| `damage` \|
-`restock` — **all five**, including `restock`, which the frontend omits
-(F-35).
+`restock` — **all five**, including `restock`.
+
+**The quantity on the wire is positive; the direction comes from the
+type.** A client asking for a subtraction of 2 sends `quantity: "2.000"`
+and `adjustment_type: "subtraction"`. A negative quantity would be asking
+the server to work out whether it means "remove two" or "add minus two",
+and the answer would depend on the type — two readings of one field is
+how a sign error becomes a stock error. The signed delta the ledger
+carries is computed server-side.
+
+`reason_code` is **mandatory** and is one of six: `damaged_in_transit` \|
+`expired_in_storage` \| `count_correction` \| `returned_to_supplier` \|
+`found_in_stock` \| `other`. An adjustment without a reason is a silent
+change to a stock figure.
 
 `quantity_before` and `quantity_after` are **recomputed server-side** and are
-never accepted from the client. Posting writes one `stock_movements` row per
-line and updates `stock_levels` in the same transaction.
+never accepted from the client — the request body is `extra="forbid"`, so a
+client that sent its own would be refused with a `422` rather than being
+silently dropped. Posting writes one `stock_movements` row per line and
+updates `stock_levels` in the same transaction.
 
-**Response `201`**
+**The adjustment is posted by the time the client sees it.** There is no
+draft an operator can come back to: an adjustment that has not moved
+anything yet is a piece of paper, and a piece of paper is not a stock event.
+Internally the header is written in `draft` so the totals can be filled in
+once the lines are written, and the `posted` transition is the **last** thing
+that happens in the transaction — the trigger freezes the figures the moment
+the row leaves `draft`. A **posted adjustment is never edited** — a mistake is
+a second, opposite adjustment, and the database refuses the edit.
+
+**Response `201`** (a repeat of the same `Idempotency-Key` answers `200`
+with the original adjustment)
 
 ```json
 {
@@ -976,10 +996,14 @@ line and updates `stock_levels` in the same transaction.
     "adjustment_number": "ADJ-2026-0001",
     "status": "posted",
     "adjustment_type": "damage",
+    "reason_code": "damaged_in_transit",
+    "location_id": "…",
+    "location_name": "Main Pharmacy",
+    "business_date": "2026-12-05",
     "total_quantity": "-2.000",
     "total_value": "16.40",
     "items": [
-      { "medicine_id": "…", "batch_id": "…", "quantity": "2.000",
+      { "medicine_id": "…", "batch_id": "…", "quantity": "-2.000",
         "quantity_before": "5.000", "quantity_after": "3.000",
         "unit_cost": "8.20", "total_value": "16.40" }
     ]
@@ -987,11 +1011,15 @@ line and updates `stock_levels` in the same transaction.
 }
 ```
 
-**Errors:** `stock.insufficient`, `stock.negative_blocked`, `batch.not_sellable`.
+**Errors:** `stock.insufficient`, `stock.negative_blocked`,
+`batch.not_found`, `validation.failed`.
 
 ### 4.4 `GET /api/v1/stock-adjustments` · `GET /api/v1/stock-adjustments/{id}`
 
 **Permission:** `stock.view`
+
+The list takes `location_id`, `adjustment_type`, `status`, `page` and
+`page_size`, and answers newest first. The detail carries the lines.
 
 ### 4.5 `POST /api/v1/stock-transfers`
 
@@ -1008,28 +1036,68 @@ line and updates `stock_levels` in the same transaction.
 }
 ```
 
-The **source must not go negative at creation** — the `stock_levels` check
-fires. In-transit is a distinct bucket: at dispatch the quantity leaves the
+**The transfer is created in `draft` and nothing moves yet.** The source is
+checked so that a transfer that could never be dispatched is refused while
+it is still cheap to refuse. The two locations must differ.
+
+In-transit is a distinct bucket: at dispatch the quantity leaves the
 source's on-hand and sits in transit; at receipt it moves into the
 destination.
 
+### 4.5a `GET /api/v1/stock-transfers` · `GET /api/v1/stock-transfers/{id}`
+
+**Permission:** `stock.view`
+
+The list takes `from_location_id`, `to_location_id`, `status`, `page` and
+`page_size`, and answers newest first. The detail carries the lines.
+
 ### 4.6 `POST /api/v1/stock-transfers/{id}/dispatch` · `POST /api/v1/stock-transfers/{id}/receive`
 
-**Permission:** `stock.transfer`
+**Permission:** `stock.transfer` · **`Idempotency-Key` required**
 
 Dispatch writes the outgoing `transfer_out` movements. Receipt writes the
-incoming `transfer_in` movements. Both are idempotent on the transfer's
-`idempotency_key`.
+incoming `transfer_in` movements. The two halves are equal and opposite, so
+the total across the two locations is conserved.
+
+**The idempotency distinguishes a retry from a mistake.** A repeat of the
+*same* key returns the transfer that was already dispatched (`200`) — the
+stock is not taken out twice. A *different* key against an
+already-dispatched transfer is a `409`
+(`stock_transfer.not_dispatchable`), because the operator meant something
+else by it.
+
+**Errors:** `stock_transfer.not_dispatchable`,
+`stock_transfer.not_receivable`, `stock.negative_blocked`.
 
 ### 4.7 `POST /api/v1/stock-counts` · `POST /api/v1/stock-counts/{id}/post`
 
 **Permission:** `stock.count` · **`Idempotency-Key` required on post**
 
 A count line with `counted_quantity: null` means **not counted**, which is
-distinct from counted as zero. Posting produces one `stock_movements` row of
-type `stock_count` per varying line.
+distinct from counted as zero. The null is preserved, and the posting is
+refused until every line has a number — a count that leaves a shelf's stock
+alone by accident is indistinguishable from one that leaves it alone on
+purpose.
 
-**Errors:** `stock.count_not_counted`.
+**The system's quantity is snapshotted at posting.** The variance is the
+difference between what was counted and what the shelf was believed to hold
+at that moment, and it cannot be recomputed later against a quantity that
+has since moved. Posting produces one `stock_movements` row of type
+`stock_count` per varying line.
+
+A repeat of the same `Idempotency-Key` returns the original count (`200`);
+a different key against an already-posted count is a `409`
+(`stock_count.already_posted`).
+
+**Errors:** `stock_count.already_posted`, `stock.count_not_counted`.
+
+### 4.7a `GET /api/v1/stock-counts` · `GET /api/v1/stock-counts/{id}`
+
+**Permission:** `stock.view`
+
+The list takes `location_id`, `status`, `page` and `page_size`, and answers
+newest first. The detail carries the lines with their expected quantities
+and their variances.
 
 ---
 
@@ -3011,7 +3079,7 @@ and a page that calls an endpoint the server does not serve has only two
 honest outcomes: **say the endpoint is missing**, or **lie**. This
 project does the first.
 
-**167 endpoints are live.** The areas below have **no** endpoint. Each one
+**179 endpoints are live.** The areas below have **no** endpoint. Each one
 is recorded here with what exists, what does not, and what the frontend
 does about it. A gap that has since been **closed** is not left in the
 table — it is written up underneath it, the way the `stock_status=low`
@@ -3021,13 +3089,48 @@ gap is.
 |---|---|---|---|
 | **Quotations** (§5.7) | The permission key `sales.manage_quotations`; a `QUO-` number-sequence prefix | Table, model, schema, service, route — **none** | `/sales/quotations` reports the endpoint is missing |
 | **Notifications** (§11.2–§11.4) | The permission key `notifications.manage`; a `notification_preferences` JSONB column on `staff_members` | Router, model, table, `notification_recipients` — **none** | `/notifications` reports the endpoint is missing **and points at the dashboard**, where the real expiry, low-stock and pending-work alerts are computed by `GET /api/v1/dashboard` |
-| **Stock adjustments** (§4.3–§4.4) | The permission keys `stock.adjust` and `inventory.stock_adjustments`; the movement types `adjustment_addition` … `adjustment_restock` | Table, model, schema, service, route — **none**. `routers/stock.py` serves **four `GET`s and no writes** | The stock screens report the endpoint is missing |
-| **Stock transfers** (§4.5–§4.6) | The permission keys `stock.transfer` and `inventory.stock_transfers`; the movement types `transfer_out` / `transfer_in` | Table, model, schema, service, route — **none** | The stock screens report the endpoint is missing |
-| **Stock counts** (§4.7) | The permission key `stock.count`; the movement type `stock_count` | Table, model, schema, service, route — **none** | The stock screens report the endpoint is missing |
 | **Notification preferences** (§12) | The `staff_members.notification_preferences` JSONB column, carried by the staff schemas | Route — **none** | `/settings/notifications` reports the gap and points at the dashboard |
 | **Bank account details** (§12) | Nothing | Table, column, schema, route — **none** | `/settings/payment` reports the gap |
 | **Appearance & theme** (§12) | The palette, compiled into `globals.css`; the theme, in `public/theme-init.js` and `localStorage` | Route — **none** | `/settings/appearance` reports the gap for the colours. The **theme selector works** — it writes the same `bunotiq-theme` key the top bar's toggle writes |
 | **Changing a tender** (§12) | `PATCH /payment-methods/{id}` in the contract | Route — **not served** | `/settings/payment` shows the shop's real tenders and offers **no switch**, because a switch that cannot be turned off is a lie |
+
+**The three stock documents were a missing endpoint, and it is now closed.**
+The tables, the models, the schemas, the services and the routes all
+existed only as a **specification** — §4.3–§4.7 above said "not built", and
+the stock screens said the endpoint was missing. Wave 4 built them.
+
+**What changed.** `backend/app/api/routers/stock_documents.py` now serves
+**twelve** endpoints: three lists, three details, three creates
+(`POST /stock-adjustments`, `POST /stock-transfers` and
+`POST /stock-counts`), the **two transfer phases** (`/dispatch` and
+`/receive`) and the **count posting** (`/post`). The six tables were created
+by migration `0014_stock_write_documents.py`, which also seeds the `CNT-`
+count-number sequence and installs the append-only triggers. The frontend's
+`/inventory/adjustments`, `/inventory/transfers` and `/inventory/counts`
+screens now list the **server's** documents and post real ones.
+
+**One transaction per document.** The header, the lines, the
+`stock_levels` updates and the `stock_movements` rows land together or not
+at all — a failure part-way through a document leaves **zero** rows behind
+rather than a header with no lines. The services flush; the router commits.
+
+**The quantity on the wire is positive; the direction comes from the
+type.** An adjustment sends `quantity: "2.000"` with
+`adjustment_type: "subtraction"`, never `-2`. A negative quantity would
+be asking the server to work out whether it means "remove two" or "add
+minus two", and the answer would depend on the type — two readings of one
+field is how a sign error becomes a stock error.
+
+**A count snapshots the system at posting, not at opening.** The variance
+is the difference between what was counted and what the shelf was believed
+to hold at the moment of posting, and it cannot be recomputed later against
+a quantity that has since moved.
+
+**The idempotency distinguishes a retry from a mistake.** A repeat of the
+*same* `Idempotency-Key` returns the original document with `200` — the
+stock is not moved twice. A *different* key against an already-moved
+document is a `409`, because the operator meant something else by it.
+
 
 **The tax-rule gap was a missing endpoint, and it is now closed.** The
 `tax_rules` table, model and migration have always existed — migration

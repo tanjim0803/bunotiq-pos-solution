@@ -61,6 +61,20 @@ Three tiers, enforced at the database level:
 | **Immutable after posting** | `sales`, `sale_items`, `sale_payments`, `customer_transactions`, `cash_movements`, `stock_adjustments`, `purchases`, `expenses`, `income_entries`, `financial_transactions` | Application rule; a `status` change to `voided`/`cancelled` is a new row in the reversal ledger, never an edit |
 | **Mutable** | `medicines`, `customers`, `staff_members`, `roles`, settings | Ordinary `UPDATE`, audited |
 
+The three stock documents each have a **second tier of their own**, because a
+stock document is written twice: once as a draft and once as a fact.
+
+| Tier | Tables | Enforcement |
+|---|---|---|
+| **Append-only** | `stock_adjustment_items`, `stock_transfer_items`, `stock_count_items` | The `bunotiq_stock_line_frozen()` trigger rejects any `UPDATE`/`DELETE` on a line whose parent has left the draft state |
+| **Frozen once it leaves draft** | `stock_adjustments`, `stock_transfers`, `stock_counts` | The `bunotiq_stock_document_immutable()` trigger fires on the state the row is **leaving**, so the draft may be edited and the posted document may not |
+
+A draft adjustment, transfer or count is editable — an operator must be able
+to fix a mistyped batch. The moment it is posted, dispatched or received, the
+header and every line are frozen by the database, not by the application. The
+stock facts themselves live only in `stock_movements`, which is append-only
+in every tier.
+
 > Corrections are **reversals or new transactions**, never edits. A mistake in a
 > posted sale is a `sale_return`, not an `UPDATE sales SET subtotal = ...`. A
 > mistake in a posted expense is a cancellation that writes a reversing cash
@@ -105,6 +119,7 @@ offline client never generates one.
 | Quotation | `QUO-{YYYY}-{NNNN}` | `QUO-2026-0001` |
 | Stock adjustment | `ADJ-{YYYY}-{NNNN}` | `ADJ-2026-0001` |
 | Stock transfer | `TRF-{YYYY}-{NNNN}` | `TRF-2026-0001` |
+| Stock count | `CNT-{YYYY}-{NNNN}` | `CNT-2026-0001` |
 | Prescription | `RX-{YYYY}-{NNNN}` | `RX-2026-0001` |
 | Customer | `CUS-{NNNN}` | `CUS-0001` |
 | Supplier | `SUP-{NNNN}` | `SUP-0001` |
@@ -132,12 +147,12 @@ second record.
 require. Every table is listed here; §3 details each one. The additions are
 marked ▲ and each is justified in its own section.
 
-**Built so far:** 60 of the 70. The 10 that are specified but not yet in
-the database are the Phase 8 tables — `stock_adjustments`,
-`stock_adjustment_items`, `stock_transfers`, `stock_transfer_items`,
-`stock_counts`, `stock_count_items`, `quotations`, `quotation_items`,
-`notifications` and `notification_recipients`. The live figures at head
-`0010` are **61 tables · 835 columns · 145 foreign keys**.
+**Built so far:** 66 of the 70. The 4 that are specified but not yet in
+the database are the remaining Phase 8 tables — `quotations`,
+`quotation_items`, `notifications` and `notification_recipients`. The live
+figures at head `0014` are **67 tables · 923 columns · 164 foreign keys** —
+the 67th table is `audit_chain_state`, an internal table from migration
+`0011` that is not part of this contract.
 
 | # | Group | Table | Purpose | Key relationships |
 |---|---|---|---|---|
@@ -1248,10 +1263,15 @@ Adjustment header. Batch-specific, with a mandatory reason.
 `CHECK (status IN ('draft','posted','cancelled'))`.
 **Indexes:** `UQ (adjustment_number)`; `UQ (idempotency_key) WHERE idempotency_key IS NOT NULL`;
 `IDX (adjustment_type)`; `IDX (location_id, created_at DESC)`.
-**Notes:** The frontend supports only four types — **`restock` is missing**, and
-`Expiry` has records but no tile (F-35). The schema carries all five. The
+**Notes:** All five types are offered — `addition` and `restock` increase the
+stock, `subtraction`, `expiry` and `damage` decrease it, and the **direction
+comes from the type, never from the sign of the number on the wire**: the
+quantity a client sends is always positive (F-35). The
 `quantity_before`/`quantity_after` on each line are **recomputed server-side**,
-never accepted from the client.
+never accepted from the client. The header is written in `draft` and posted
+within the same transaction, so the client never sees a draft — the
+`posted` transition is the last thing that happens, because the trigger
+freezes the figures the moment the row leaves `draft`.
 
 #### 3.5.5 `stock_adjustment_items`
 
@@ -1274,7 +1294,10 @@ Adjustment lines. Batch-specific.
 **Constraints:** `CHECK (quantity <> 0)`; `CHECK (quantity_after >= 0)`.
 **Indexes:** `IDX (stock_adjustment_id)`; `IDX (batch_id)`.
 **Notes:** `quantity_after` must satisfy the `stock_levels` `CHECK`, so an
-adjustment that would drive stock negative is rejected by the database.
+adjustment that would drive stock negative is rejected by the database — the
+service refuses it too, with a message naming the shortfall. The lines are
+**append-only**: once the adjustment is posted, the
+`bunotiq_stock_line_frozen()` trigger rejects any `UPDATE` or `DELETE` on them.
 
 #### 3.5.6 `stock_transfers`
 
@@ -1325,8 +1348,12 @@ Transfer lines. Batch-specific.
 
 **Constraints:** `CHECK (quantity > 0)`; `CHECK (quantity_received >= 0 AND quantity_received <= quantity)`.
 **Indexes:** `IDX (stock_transfer_id)`; `IDX (batch_id)`.
-**Notes:** Adjustments and transfers currently reference batches by **free
-text** in the UI (F-30) — the schema forces a real `batch_id` FK.
+**Notes:** The line names a **real `batch_id`**, not free text: the client
+picks the medicine first and then one of *that medicine's* batches, because
+stock moves on a batch at a location, never on a medicine in the abstract. The
+lines are writable only while the transfer is in a state that permits editing;
+the `bunotiq_stock_line_frozen()` trigger rejects an `UPDATE` or `DELETE` once
+the parent has left `draft`.
 
 #### 3.5.8 `stock_counts`
 
@@ -1352,7 +1379,12 @@ Physical stock count header.
 **Constraints:** `CHECK (status IN ('draft','counting','posted','cancelled'))`.
 **Indexes:** `UQ (count_number)`; `IDX (location_id, count_date DESC)`; `IDX (status)`.
 **Notes:** A posted count produces **adjustment movements** — one
-`stock_movements` row of type `stock_count` per varying line.
+`stock_movements` row of type `stock_count` per varying line. The
+`expected_quantity` is **snapshotted at posting time**, not when the count
+was opened: the system's quantity is read under a row lock at the moment the
+count becomes a fact, so a sale between opening and posting cannot make the
+variance a lie. A line with `counted_quantity IS NULL` was **not counted** and
+posts no movement at all.
 
 #### 3.5.9 `stock_count_items`
 
@@ -2405,6 +2437,8 @@ stock is impossible without an explicitly authorised policy.
 | 12 | **Audit completeness** | `audit_logs` written for every financial, stock, prescription and permission action; append-only at the database level |
 | 13 | **Reference numbers are server-minted** | `number_sequences` allocated under `FOR UPDATE`; the offline client never mints one |
 | 14 | **Two independent status axes** | `purchases.payment_status` and `purchases.goods_receipt_status` are separate columns, so "partial payment with goods received" is representable |
+| 15 | **One stock write, one transaction** | Every adjustment, transfer and count posting writes its ledger rows, its `stock_levels` rows and its document rows in **one** transaction, with `FOR UPDATE` locks taken in a deterministic order so two concurrent writes cannot interleave |
+| 16 | **The ledger is the truth** | `stock_movements` carries `quantity_before`, `quantity_delta` and `quantity_after`, and `CHECK (quantity_after = quantity_before + quantity_delta)` makes the three agree. The stock documents record the same figures on their lines; the ledger is what reconciles |
 
 ---
 
@@ -2431,7 +2465,7 @@ sales (spec §14).
 | Roles | 5 system roles | `administrator`, `pharmacist`, `cashier`, `inventory-clerk`, `manager` |
 | Permissions | The full catalogue from `app/core/permissions.py` | The seed validates every key against the module and fails the migration on a mismatch |
 | Role permissions | The Administrator gets **every** permission | Not the current 24 of 41 |
-| Number sequences | One row per document type | All formats in §1 |
+| Number sequences | One row per document type | All formats in §1, including `ADJ-`, `TRF-` and `CNT-` |
 | Owner account | Created through a **runtime bootstrap flow** | **No hardcoded password in source control** |
 
 **Two seed rules that are easy to get wrong and are enforced by the migration:**
@@ -2485,6 +2519,7 @@ that belong to the phase that builds them:
 | DEC-16 — receipt numbering | `number_sequences` seeded per document type; `TXN-` is the financial ledger only, `CTX-` the customer ledger (§1, §3.7.1, §3.6.3) |
 | DEC-17 — prescription validity | `prescriptions.validity_days` default `30`, stored per prescription (§3.8.1) |
 | DEC-18 — refund policy | `sale_returns.refund_method_id`; cash refunds require approval (§3.7.4) |
+| DEC-37 — one stock write | `stock_movements` carries the before/delta/after triple; the three documents' lines carry the same figures; the documents freeze once posted (§1, §3.5.4–§3.5.9, §5) |
 
 ---
 
@@ -2498,11 +2533,12 @@ migration that runs cleanly on an empty database and on the previous version.
 | **1 — Foundation** | `number_sequences`, `locations`, `business_settings`, `pharmacy_profile`, plus `audit_logs` | Migration runs; health and readiness endpoints pass |
 | **2 — Auth & access** | `staff_members`, `roles`, `permissions`, `staff_roles`, `role_permissions`, `staff_sessions`, `login_attempts`, `staff_2fa`, `security_events`, `devices` | Server-enforced RBAC; session tests green |
 | **3 — Catalogue & inventory** | `categories`, `brands`, `units`, `medicine_forms`, `manufacturers`, `medicines`, `medicine_barcodes`, `medicine_unit_conversions`, `medicine_batches`, `stock_levels`, `stock_movements`, `tax_rules`, `payment_methods` | Inventory pages backed by real data; the FEFO query is correct |
-| **4 — POS slice** | `customers`, `customer_groups`, `customer_transactions`, `sales`, `sale_items`, `sale_payments`, `cash_registers`, `cash_register_sessions`, `cash_movements`, `stock_adjustments`, `stock_adjustment_items` | **The gate** — scan to receipt; concurrency, idempotency and rollback tests green |
+| **4 — POS slice** | `customers`, `customer_groups`, `customer_transactions`, `sales`, `sale_items`, `sale_payments`, `cash_registers`, `cash_register_sessions`, `cash_movements` | **The gate** — scan to receipt; concurrency, idempotency and rollback tests green |
 | **5 — Offline** | `sync_operations`, `sync_cursors`, `device_data_scopes` | Offline checkout proven on a registered device |
-| **6 — Beyond POS** | `suppliers`, `purchase_orders`, `purchase_order_items`, `purchases`, `purchase_items`, `goods_receipts`, `goods_receipt_items`, `purchase_returns`, `purchase_return_items`, `prescriptions`, `prescription_items`, `dispensings`, `dispensing_items`, `prescription_attachments`, `stock_transfers`, `stock_transfer_items`, `stock_counts`, `stock_count_items`, `sale_returns`, `sale_return_items`, `quotations`, `quotation_items` | Purchases, prescriptions and customers working |
+| **6 — Beyond POS** | `suppliers`, `purchase_orders`, `purchase_order_items`, `purchases`, `purchase_items`, `goods_receipts`, `goods_receipt_items`, `purchase_returns`, `purchase_return_items`, `prescriptions`, `prescription_items`, `dispensings`, `dispensing_items`, `prescription_attachments`, `sale_returns`, `sale_return_items`, `quotations`, `quotation_items` | Purchases, prescriptions and customers working |
 | **7 — Finance** | `expenses`, `income_entries`, `financial_transactions` | Reports verified against manual examples |
 | **8 — Hardening** | `notifications`, `notification_recipients` | Backup restored, checklist green, pilot-ready |
+| **9 — Stock writes** | `stock_adjustments`, `stock_adjustment_items`, `stock_transfers`, `stock_transfer_items`, `stock_counts`, `stock_count_items` | The three stock writes are end-to-end against a real PostgreSQL |
 
 **Every model must be imported in `backend/alembic/env.py`**, or autogenerate
 silently misses it.
@@ -2511,22 +2547,24 @@ silently misses it.
 
 ## 9. Index and constraint summary
 
-Measured from a freshly migrated database at head `0010` — the 60 built tables
-carry **244 indexes, 145 foreign keys, 739 check constraints and 17 unique
-constraints**. The remaining 10 tables will add roughly 40 more indexes and
-25 more check constraints when Phase 8 builds them.
+Measured from a freshly migrated database at head `0014` — the 66 contract
+tables carry **271 indexes, 164 foreign keys, 827 check constraints and 17
+unique constraints**. The remaining 4 tables will add roughly 20 more indexes
+and 20 more check constraints when they are built. (A 68th table,
+`audit_chain_state`, comes from migration `0011` and is not part of this
+contract; `alembic_version` is Alembic's own.)
 
 The categories are:
 
 | Kind | Count | Purpose |
 |---|---|---|
-| Primary keys | 61 | `id UUID` on every table, plus `alembic_version` |
-| Foreign keys | 145 | Every FK is indexed; unindexed FKs slow joins and cascade checks |
+| Primary keys | 67 | `id UUID` on every table, plus `alembic_version` |
+| Foreign keys | 164 | Every FK is indexed; unindexed FKs slow joins and cascade checks |
 | Unique constraints | 17 | Business codes, idempotency keys, natural keys |
 | Reporting indexes | ~30 | `created_at DESC`, `business_date DESC`, category+date composites |
 | Search indexes | ~8 | GIN trigram on `medicines`, GIN on `search_text`, barcode exact lookup |
 | Partial indexes | ~12 | Active/undeleted rows, open sessions, active batches by expiry |
-| Check constraints | 739 | Enumerations, non-negative amounts, positive quantities, date ordering, `include_phi` |
+| Check constraints | 827 | Enumerations, non-negative amounts, positive quantities, date ordering, `include_phi` |
 
 **Every check constraint that encodes a domain rule is listed in its table's
 notes.** The ones that matter most:
@@ -2646,17 +2684,20 @@ it is the reason `stock_levels`, `stock_movements`, `sale_items` and
 
 ### The companion documents
 
-This plan is the **source of truth** for the schema. Two documents are
-generated from it and must never be edited by hand:
+This plan is the **source of truth** for the schema. Two companion documents
+describe it:
 
-| Document | What it is | Regenerate with |
+| Document | What it is | How it is kept in step |
 |---|---|---|
-| `docs/database-erd.html` | The interactive entity relationship diagram — 70 tables, 964 columns, 179 foreign keys | `python docs/_extract_erd.py` then `python docs/_build_erd.py` |
-| `docs/data-dictionary.md` | Every column, typed, constrained and described | `python docs/_extract_erd.py` then `python docs/_build_dict.py` |
+| `docs/database-erd.html` | The interactive entity relationship diagram — 70 tables, 964 columns, 179 foreign keys | Hand-maintained; the figures are the contract's |
+| `docs/data-dictionary.md` | Every column, typed, constrained and described | Hand-maintained |
 
-`docs/_extract_erd.py` parses §3 of this file into `docs/_erd_data.json`. The
-two builders inject that JSON into their output. **Edit this plan, then
-re-run the pipeline** — never edit the generated files directly.
+> **There is no generator.** An earlier revision of this plan described a
+> `docs/_extract_erd.py` → `docs/_build_erd.py` → `docs/_build_dict.py`
+> pipeline. Those scripts are not in the repository, so the "never edit the
+> generated files directly" rule no longer applies — **all three documents are
+> edited by hand**, and the figures in them must be re-measured against a
+> migrated database whenever the schema changes.
 
 The API contract lives in `docs/api-contracts.md`, which is written by hand
 and points back here for what a response contains.

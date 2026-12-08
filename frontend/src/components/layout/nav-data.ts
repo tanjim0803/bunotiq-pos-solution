@@ -8,6 +8,7 @@ import {
   ChartColumnBig,
   CircleDollarSign,
   CircleHelp,
+  ClipboardCheck,
   ClipboardList,
   Clock,
   CreditCard,
@@ -116,6 +117,12 @@ export const navItems: NavItem[] = [
         href: "/inventory/transfers",
         permission: "stock.transfer",
         icon: ArrowLeftRight,
+      },
+      {
+        label: "Stock Counts",
+        href: "/inventory/counts",
+        permission: "stock.count",
+        icon: ClipboardCheck,
       },
       {
         label: "Barcode Management",

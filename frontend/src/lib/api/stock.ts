@@ -1,6 +1,6 @@
 /**
- * Stock: the levels projection, the movement ledger, the locations and
- * the expiry report.
+ * Stock: the levels projection, the movement ledger, the locations, the
+ * expiry report — and the **three stock writes**.
  *
  * **Three distinct figures.** On-hand, reserved and available are
  * separate columns, and available is on-hand minus reserved. The
@@ -12,13 +12,25 @@
  * reference to the projection and cannot contradict it. A mistake is a
  * correcting movement, not an edit.
  *
- * **Adjustments, transfers and counts are not here.** The contract
- * specifies them (api-contracts §4.3–§4.7) and the tables are marked
- * "Phase 8+, specified but not built", so the server has no endpoint to
- * call. The frontend says so plainly rather than pretending.
+ * **Adjustments, transfers and counts are the three stock writes**, and
+ * they are here now (Wave 4). They all end in the same ledger, so a
+ * shelf's history reads as one story rather than three.
+ *
+ * **The quantity on the wire is positive; the direction comes from the
+ * type.** An adjustment sends `quantity: 2.000` and
+ * `adjustment_type: "subtraction"`, never `-2`. The server computes
+ * the signed delta, because "remove two" and "add minus two" are two
+ * readings of one field and a sign error becomes a stock error.
+ *
+ * **`quantity_before` and `quantity_after` are not in the request.** The
+ * server recomputes them from the locked level row, so a client that
+ * sent its own would be asking the server to believe a number it can
+ * check.
  */
 
-import { get } from "@/lib/offline/api";
+import { get, post } from "@/lib/offline/api";
+import type { DataResponse } from "@/lib/api/types";
+import { newIdempotencyKey } from "@/lib/api/purchasing";
 
 /** The batch a stock row belongs to. */
 export type BatchRef = {
@@ -173,39 +185,330 @@ export const ADJUSTMENT_REASON_CODES = [
 
 export type AdjustmentReasonCode = (typeof ADJUSTMENT_REASON_CODES)[number];
 
-/** The response shape a posted adjustment would have, if it were built. */
-export type StockAdjustment = {
-  id: string;
-  adjustment_number: string;
-  status: string;
-  adjustment_type: AdjustmentType;
-  total_quantity: string;
-  total_value: string;
-  items: {
-    medicine_id: string;
-    batch_id: string;
-    quantity: string;
-    quantity_before: string;
-    quantity_after: string;
-    unit_cost: string;
-    total_value: string;
-  }[];
-};
-
 /**
  * The endpoints this build does not serve.
  *
  * Kept as one list so the pages that depend on them can say what is
  * missing in one sentence, and so the list is a single place to delete
  * from when the endpoints arrive.
+ *
+ * The three stock documents are **not** in this list — they were built
+ * in Wave 4, and their pages call the real endpoints.
  */
 export const UNAVAILABLE_ENDPOINTS = {
-  stockAdjustments: "/stock-adjustments",
-  stockTransfers: "/stock-transfers",
-  stockCounts: "/stock-counts",
   quotations: "/quotations",
   notifications: "/notifications",
   bankAccount: "/settings/payment/bank-account",
   notificationPreferences: "/settings/notifications",
   appearance: "/settings/appearance",
 } as const;
+
+// --- the three stock writes ------------------------------------------------
+//
+// Adjustments, transfers and counts all write to the same append-only
+// ledger, so they share one shape: a header, a set of lines, and a
+// status that moves the document through its life.
+
+/** One line of an adjustment, as the server reports it. */
+export type StockAdjustmentItem = {
+  medicine_id: string;
+  medicine_name: string | null;
+  batch_id: string;
+  /** The signed change. Negative for a subtraction, an expiry, a damage. */
+  quantity: string;
+  quantity_before: string;
+  quantity_after: string;
+  unit_cost: string;
+  total_value: string;
+  reason_note: string | null;
+};
+
+/** One adjustment, without its lines. */
+export type StockAdjustmentSummary = {
+  id: string;
+  adjustment_number: string;
+  status: string;
+  adjustment_type: string;
+  reason_code: string;
+  reason_note: string | null;
+  location_id: string;
+  location_name: string | null;
+  business_date: string;
+  total_quantity: string;
+  total_value: string;
+  created_by: string;
+  approved_by: string | null;
+  created_at: string;
+};
+
+/** One adjustment, with its lines. */
+export type StockAdjustment = StockAdjustmentSummary & {
+  items: StockAdjustmentItem[];
+};
+
+/** The body for posting an adjustment. */
+export type StockAdjustmentCreate = {
+  location_id: string;
+  adjustment_type: AdjustmentType;
+  reason_code: AdjustmentReasonCode;
+  reason_note?: string | null;
+  business_date?: string;
+  items: {
+    medicine_id: string;
+    batch_id: string;
+    /** The magnitude. **Positive** — the type decides the direction. */
+    quantity: string;
+    reason_note?: string | null;
+  }[];
+};
+
+/** One line of a transfer, as the server reports it. */
+export type StockTransferItem = {
+  medicine_id: string;
+  medicine_name: string | null;
+  batch_id: string;
+  quantity: string;
+  /** What was actually received. Empty until the transfer is received. */
+  quantity_received: string;
+  unit_id: string;
+  unit_cost: string;
+  line_total: string;
+};
+
+/** One transfer, without its lines. */
+export type StockTransferSummary = {
+  id: string;
+  transfer_number: string;
+  status: string;
+  from_location_id: string;
+  from_location_name: string | null;
+  to_location_id: string;
+  to_location_name: string | null;
+  transfer_date: string;
+  dispatched_at: string | null;
+  received_at: string | null;
+  total_quantity: string;
+  total_value: string;
+  notes: string | null;
+  created_by: string;
+  created_at: string;
+};
+
+/** One transfer, with its lines. */
+export type StockTransfer = StockTransferSummary & {
+  items: StockTransferItem[];
+};
+
+/** The body for creating a transfer. */
+export type StockTransferCreate = {
+  from_location_id: string;
+  to_location_id: string;
+  transfer_date?: string;
+  items: {
+    medicine_id: string;
+    batch_id: string;
+    quantity: string;
+    unit_id: string;
+  }[];
+  notes?: string | null;
+};
+
+/** One line of a count, as the server reports it. */
+export type StockCountItem = {
+  medicine_id: string;
+  medicine_name: string | null;
+  batch_id: string;
+  /** The system's quantity, snapshotted when the count was posted. */
+  expected_quantity: string;
+  /** What was physically counted. **Null means not counted.** */
+  counted_quantity: string | null;
+  variance_quantity: string;
+  unit_cost: string;
+  variance_value: string;
+  note: string | null;
+};
+
+/** One count, without its lines. */
+export type StockCountSummary = {
+  id: string;
+  count_number: string;
+  status: string;
+  location_id: string;
+  location_name: string | null;
+  count_date: string;
+  counted_by: string | null;
+  posted_by: string | null;
+  posted_at: string | null;
+  total_variance_quantity: string;
+  total_variance_value: string;
+  notes: string | null;
+  created_at: string;
+};
+
+/** One count, with its lines. */
+export type StockCount = StockCountSummary & {
+  items: StockCountItem[];
+};
+
+/** The body for opening a count. */
+export type StockCountCreate = {
+  location_id: string;
+  count_date?: string;
+  items: {
+    medicine_id: string;
+    batch_id: string;
+    /**
+     * What was physically counted.
+     *
+     * `null` means the line was **not counted**, which is not the same
+     * as counted as zero. The null is preserved and posting refuses the
+     * count until every line has a number.
+     */
+    counted_quantity?: string | null;
+    note?: string | null;
+  }[];
+  notes?: string | null;
+};
+
+/** The query the adjustment list takes. */
+export type StockAdjustmentQuery = {
+  location_id?: string;
+  adjustment_type?: string;
+  status?: string;
+  page?: number;
+  page_size?: number;
+};
+
+/** The query the transfer list takes. */
+export type StockTransferQuery = {
+  from_location_id?: string;
+  to_location_id?: string;
+  status?: string;
+  page?: number;
+  page_size?: number;
+};
+
+/** The query the count list takes. */
+export type StockCountQuery = {
+  location_id?: string;
+  status?: string;
+  page?: number;
+  page_size?: number;
+};
+
+/** The adjustments, newest first. */
+export function listStockAdjustments(
+  query?: StockAdjustmentQuery,
+): Promise<StockAdjustmentSummary[]> {
+  return get<StockAdjustmentSummary[]>("/stock-adjustments", query);
+}
+
+/** One adjustment, with its lines. */
+export function getStockAdjustment(
+  id: string,
+): Promise<DataResponse<StockAdjustment>> {
+  return get<DataResponse<StockAdjustment>>(`/stock-adjustments/${id}`);
+}
+
+/**
+ * Post an adjustment.
+ *
+ * The key is minted **per attempt** and reused on every retry of that
+ * attempt, so a double-tap on the save button cannot post twice. A
+ * repeat of the same key returns the **original** adjustment with
+ * `200` rather than a second one with `201`.
+ */
+export function createStockAdjustment(
+  body: StockAdjustmentCreate,
+  idempotencyKey?: string,
+): Promise<DataResponse<StockAdjustment>> {
+  return post<DataResponse<StockAdjustment>>("/stock-adjustments", body, {
+    "Idempotency-Key": idempotencyKey ?? newIdempotencyKey(),
+  });
+}
+
+/** The transfers, newest first. */
+export function listStockTransfers(
+  query?: StockTransferQuery,
+): Promise<StockTransferSummary[]> {
+  return get<StockTransferSummary[]>("/stock-transfers", query);
+}
+
+/** One transfer, with its lines. */
+export function getStockTransfer(
+  id: string,
+): Promise<DataResponse<StockTransfer>> {
+  return get<DataResponse<StockTransfer>>(`/stock-transfers/${id}`);
+}
+
+/** Create a transfer in `draft`. Nothing moves until it is dispatched. */
+export function createStockTransfer(
+  body: StockTransferCreate,
+  idempotencyKey?: string,
+): Promise<DataResponse<StockTransfer>> {
+  return post<DataResponse<StockTransfer>>("/stock-transfers", body, {
+    "Idempotency-Key": idempotencyKey ?? newIdempotencyKey(),
+  });
+}
+
+/** Dispatch a transfer: the quantity leaves the source. */
+export function dispatchStockTransfer(
+  id: string,
+  idempotencyKey?: string,
+): Promise<DataResponse<StockTransfer>> {
+  return post<DataResponse<StockTransfer>>(
+    `/stock-transfers/${id}/dispatch`,
+    undefined,
+    { "Idempotency-Key": idempotencyKey ?? newIdempotencyKey() },
+  );
+}
+
+/** Receive a transfer: the quantity arrives at the destination. */
+export function receiveStockTransfer(
+  id: string,
+  idempotencyKey?: string,
+): Promise<DataResponse<StockTransfer>> {
+  return post<DataResponse<StockTransfer>>(
+    `/stock-transfers/${id}/receive`,
+    undefined,
+    { "Idempotency-Key": idempotencyKey ?? newIdempotencyKey() },
+  );
+}
+
+/** The counts, newest first. */
+export function listStockCounts(
+  query?: StockCountQuery,
+): Promise<StockCountSummary[]> {
+  return get<StockCountSummary[]>("/stock-counts", query);
+}
+
+/** One count, with its lines. */
+export function getStockCount(
+  id: string,
+): Promise<DataResponse<StockCount>> {
+  return get<DataResponse<StockCount>>(`/stock-counts/${id}`);
+}
+
+/** Open a count in `draft`. Nothing moves until it is posted. */
+export function createStockCount(
+  body: StockCountCreate,
+): Promise<DataResponse<StockCount>> {
+  return post<DataResponse<StockCount>>("/stock-counts", body);
+}
+
+/**
+ * Post a count: the snapshot is taken and the movements are written.
+ *
+ * The system's quantity is snapshotted **at posting**, so the variance
+ * is against what the shelf was believed to hold at that moment.
+ */
+export function postStockCount(
+  id: string,
+  idempotencyKey?: string,
+): Promise<DataResponse<StockCount>> {
+  return post<DataResponse<StockCount>>(
+    `/stock-counts/${id}/post`,
+    undefined,
+    { "Idempotency-Key": idempotencyKey ?? newIdempotencyKey() },
+  );
+}
