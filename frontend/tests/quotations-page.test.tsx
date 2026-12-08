@@ -2,9 +2,9 @@
  * The quotations page tests.
  *
  * The quotations page used to be a **placeholder** — it said the
- * endpoint did not exist, and the `UNAVAILABLE_ENDPOINTS` list named
- * `/quotations` as missing. The endpoint was built in Wave 5, so the
- * placeholder is gone and the page calls the real thing.
+ * endpoint did not exist, and the frontend's list of unbuilt endpoints
+ * named `/quotations` as missing. The endpoint was built in Wave 5, so
+ * the placeholder is gone and the page calls the real thing.
  *
  * What is worth proving:
  *

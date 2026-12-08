@@ -13,8 +13,9 @@
  * **The fields the server does not have are not offered.** The old page
  * asked for a pharmacy address, a city, a state, a ZIP code and a
  * language. The business settings row has none of them: the address
- * lives on the `pharmacy_profile` table, which has **no endpoint yet**,
- * and the language lives on the staff member, not on the shop.
+ * lives on the `pharmacy_profile` table, which has its own screen at
+ * `/settings/pharmacy`, and the language lives on the staff member, not
+ * on the shop.
  *
  * **The currency and the timezone are the shop's.** They are read-only
  * here, because changing the currency under a ledger of prices and

@@ -22,8 +22,9 @@
  * of, and offered a primary colour of `#0f3d32` beside a preset of
  * `#173b2a`: the screen disagreed with itself, and neither value was
  * the colour that was actually in effect. There was also no endpoint
- * to change them, and its colour pickers could not be read back at all,
- * because `ColorField` had no `onChange`.
+ * to change them — `PUT /api/v1/settings/appearance` is that endpoint
+ * now — and its colour pickers could not be read back at all, because
+ * `ColorField` had no `onChange`.
  */
 
 import { useState } from "react";

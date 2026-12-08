@@ -27,7 +27,8 @@ database whenever the schema changes. The visual companion is
 ### 1.1 What is built
 
 The figures above are the **contract**: every table the product needs.
-Not all of it is in the database yet. This table says which is.
+Every contracted table is now built. This table says which migration
+built each group.
 
 | Group | Tables | Contracted | Built | Migration |
 |---|---:|---:|---:|---|
@@ -3199,7 +3200,7 @@ a guarantee, so the two are never conflated.
 append-only — a movement is evidence — but `0003` built the table
 without the guard that `0002` gives the audit tables, so the rows were
 only protected by the application rule "never update a movement", which
-is a convention and not a guarantee. **Migration `0009` attached
+is a convention and not a guarantee. **Migration `0011` attached
 `trg_stock_movements_append_only`**, and the guarantee is now a
 database-level fact. The earlier version of this section described the
 gap; that paragraph is obsolete and the gap is closed.
@@ -3268,9 +3269,10 @@ re-hash it.
 ## 15. Next
 
 1. **Every contracted table is built.** The last of them — the two
-   notification tables — arrived with migration `0016_notifications.py` in
-   Phase 9 Wave 6, and migration `0017_seed_notifications_view` seeded
-   the permission key the new router's guard reads. Nothing is left
+   `bank_accounts` and `appearance_settings` tables — arrived with
+   migration `0018_bank_and_appearance.py` in Phase 9 Wave 7, and
+   migration `0017_seed_notifications_view` seeded the permission key
+   the notifications router's guard reads. Nothing is left
    "contracted but not built" in §1.1.
 2. Keep `docs/database-planning.md` §3 as the source of truth. When a
    column changes there, re-run `python docs/_extract_erd.py` and

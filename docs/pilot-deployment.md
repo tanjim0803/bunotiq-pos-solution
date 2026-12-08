@@ -115,7 +115,40 @@ not in the source.
 > account number is guessed for you, and an empty table is a correct
 > answer until the owner types the real one.
 
-### 3.3 The catalogue is loaded
+### 3.3 The shop's own details and preferences are set
+
+The settings above are the shop's **commercial** choices. These are the
+ones that put the shop's **own name and face** on the screen and on the
+paper. None of them are guessed for you, and each one has an empty or
+default state that is a correct answer — but the pilot is better with
+them set.
+
+| Setting | Where | What to do |
+|---|---|---|
+| **The pharmacy profile** | Settings → Pharmacy | The shop's legal name, trade name, address, phone and licence number. These are the details a regulator asks for and the ones the shop's own paperwork carries |
+| **A tax rule** | Settings → Tax | Create **one** rule for the shop's rate and make it the default for `sales`. Until one exists, **the shop charges no tax at all** — the table is empty by design |
+| **A bank account** | Settings → Payment | Add the account customers pay into and mark it the **default**. The default is the one the invoice prints |
+| **The notification preferences** | Settings → Notifications | Decide, per person or system-wide, who is told about low stock, expiring batches, sales and pending work. The defaults are sensible; the shop's own rota may not be |
+| **The appearance palette** | Settings → Appearance | **Only if the shop wants to change the colours.** The default is the application's own palette and it is the state every shop starts in |
+
+> **The tax rule is the one with a deadline.** `tax_rules` is created
+> **empty** and stays empty until the shop sets one — so until that
+> happens every sale is charged **zero tax**. That is a correct and
+> tested configuration, but it is not what a licensed pharmacy charges.
+> Set it before the first day, not in the first week.
+
+> **A tax rule is never deleted.** A rule that has been used on a sale is
+> **deactivated** instead, because the receipt still points at it, and
+> its `code` cannot be edited — a rule with the wrong code is retired
+> and a new one is raised, so the history under that code stays readable.
+
+> **The appearance palette is an override, not a replacement.** Each
+> colour it sets overwrites one token of the compiled-in design system,
+> so every screen moves at once. Leave it alone and the shop gets the
+> application's own colours, which are the ones every screen was built
+> and tested against.
+
+### 3.4 The catalogue is loaded
 
 The catalogue is the shop's own medicines, with:
 
@@ -131,7 +164,7 @@ The catalogue is the shop's own medicines, with:
 > wrong for another will sell the wrong thing, and that is the kind of
 > mistake a customer notices.
 
-### 3.4 The staff are set up
+### 3.5 The staff are set up
 
 - [ ] The owner's password has been changed from the one typed at the
       prompt.
@@ -146,7 +179,7 @@ The catalogue is the shop's own medicines, with:
 > **One account per person, always.** The till records who rang up each
 > sale. A shared login makes that record worthless.
 
-### 3.5 The terminal is registered
+### 3.6 The terminal is registered
 
 The terminal is registered, approved, and **allowed offline** — see
 `docs/installation-guide.md` §6. The device key is written down and
@@ -157,7 +190,7 @@ kept somewhere safe.
 > the shop cannot use. The offline path is the reason the terminal is
 > registered at all.
 
-### 3.6 The rehearsal
+### 3.7 The rehearsal
 
 On the shop's own hardware, with the shop's own printer:
 
@@ -171,13 +204,16 @@ On the shop's own hardware, with the shop's own printer:
       **"Pending sync — provisional receipt"**. The network is restored
       and the pending count falls to zero.
 
-### 3.7 The people are told
+### 3.8 The people are told
 
 The staff guide is read, not handed over. Fifteen minutes with the
 staff, on the shop's own till, covering:
 
 - opening and closing the register (§2.1, §6.1),
 - what a **provisional receipt** is (§2.6),
+- raising and sending a **quotation** (§2.7),
+- counting a shelf and **posting the count** (§4.4),
+- **dispatching** and **receiving** a transfer (§4.5),
 - what to do when the network is down (§5),
 - and who to ask (§12).
 

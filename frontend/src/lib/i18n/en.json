@@ -714,8 +714,6 @@
   "finance.income.searchPlaceholder": "Search income...",
   "finance.payments.searchPlaceholder": "Search payments...",
   "finance.transactions.searchPlaceholder": "Search transactions...",
-  "common.notAvailableInThisBuild": "This feature is not available in this build.",
-  "common.notAvailableInThisBuild.detail": "The server does not serve this yet, so the screen cannot show real data.",
   "inventory.categories.title": "Categories",
   "inventory.categories.subtitle": "Organize the medicines on the shelf into categories.",
   "inventory.categories.add": "Add category",

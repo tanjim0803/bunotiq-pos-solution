@@ -166,8 +166,8 @@ contract's 72 are `audit_chain_state`, an internal table from migration
 | 5 | Config | `number_sequences` | Server-side business number allocator | — |
 | 6 | Config | `locations` | Stock locations (single-location in v1) | — |
 | 7 | Config | `bank_accounts` ▲ | The shop's own banking details, as printed on an invoice | — |
-| 10 | Config | `appearance_settings` ▲ | Single-row colour palette override on the compiled design system | — |
-| 11 | Access | `staff_members` | Staff accounts, profile, status | → `staff_roles` |
+| 8 | Config | `appearance_settings` ▲ | Single-row colour palette override on the compiled design system | — |
+| 9 | Access | `staff_members` | Staff accounts, profile, status | → `staff_roles` |
 | 10 | Access | `roles` | Role definitions | → `role_permissions` |
 | 11 | Access | `permissions` | The canonical permission catalogue | → `role_permissions` |
 | 12 | Access | `staff_roles` | Staff-to-role assignment | `staff_members` ↔ `roles` |
@@ -239,18 +239,18 @@ its reason, so a reviewer can reject any of them.
 
 | # | Table | Why the spec's 58 are not enough |
 |---|---|---|
-| ▲22 | `medicine_unit_conversions` | F-27 requires unit conversions **per medicine, never global**. With no table for them a conversion would have to live on `medicines` as a single column, which cannot express "this medicine sells in strips but is bought in boxes, by a factor of 10" |
-| ▲36 | `stock_adjustment_items` | F-35 requires **batch-specific** adjustments with per-line `quantity_before`/`quantity_after`. Without a line table, one adjustment could only ever touch one batch |
-| ▲38 | `stock_transfer_items` | F-36 requires batch-specific transfers with an in-transit bucket. The header alone cannot hold which batches moved |
-| ▲40 | `stock_count_items` | F-37 requires per-batch counted vs expected quantities. The header alone cannot hold a count |
-| ▲48 | `sale_return_items` | F-70 and ACC-7 require the refund to be computed **from the original lines**, and restock to be approved per item. Without a line table a return could only be whole-sale |
-| ▲50 | `quotation_items` | DEC-14 makes a quotation a priced draft — a header with no lines cannot be priced |
-| ▲54 | `dispensing_items` | F-51 and ACC-12 require per-line dispensed quantity, batch and price. The header alone cannot record what was dispensed |
-| ▲57 | `cash_movements` | F-64 requires every cash sale to post a movement **inside the checkout transaction**. Without a movement table there is no drawer to reconcile |
-| ▲59 | `income_entries` | F-67 requires other income as a source (`sales`, `services`, `refunds`, `other`), distinct from sales and expenses |
-| ▲66 | `device_data_scopes` | F-105 and F-110 require pull to be **scoped by permissions** and clinical data never cached offline. That enforcement point needs a table |
-| ▲69 | `prescription_attachments` | F-53 requires prescription files stored **outside the public web root** and served through an authorising endpoint with access logged. The file bytes are on disk; only the metadata is relational |
-| ▲70 | `staff_password_resets` | The password reset is a **token**, not a flag on the staff row. A one-time token has to be stored with its hash, its expiry and its use, and it must be consumed — a boolean column on `staff_members` cannot say which reset a staff member used, or when |
+| ▲24 | `medicine_unit_conversions` | F-27 requires unit conversions **per medicine, never global**. With no table for them a conversion would have to live on `medicines` as a single column, which cannot express "this medicine sells in strips but is bought in boxes, by a factor of 10" |
+| ▲38 | `stock_adjustment_items` | F-35 requires **batch-specific** adjustments with per-line `quantity_before`/`quantity_after`. Without a line table, one adjustment could only ever touch one batch |
+| ▲40 | `stock_transfer_items` | F-36 requires batch-specific transfers with an in-transit bucket. The header alone cannot hold which batches moved |
+| ▲42 | `stock_count_items` | F-37 requires per-batch counted vs expected quantities. The header alone cannot hold a count |
+| ▲50 | `sale_return_items` | F-70 and ACC-7 require the refund to be computed **from the original lines**, and restock to be approved per item. Without a line table a return could only be whole-sale |
+| ▲52 | `quotation_items` | DEC-14 makes a quotation a priced draft — a header with no lines cannot be priced |
+| ▲56 | `dispensing_items` | F-51 and ACC-12 require per-line dispensed quantity, batch and price. The header alone cannot record what was dispensed |
+| ▲59 | `cash_movements` | F-64 requires every cash sale to post a movement **inside the checkout transaction**. Without a movement table there is no drawer to reconcile |
+| ▲61 | `income_entries` | F-67 requires other income as a source (`sales`, `services`, `refunds`, `other`), distinct from sales and expenses |
+| ▲68 | `device_data_scopes` | F-105 and F-110 require pull to be **scoped by permissions** and clinical data never cached offline. That enforcement point needs a table |
+| ▲71 | `prescription_attachments` | F-53 requires prescription files stored **outside the public web root** and served through an authorising endpoint with access logged. The file bytes are on disk; only the metadata is relational |
+| ▲72 | `staff_password_resets` | The password reset is a **token**, not a flag on the staff row. A one-time token has to be stored with its hash, its expiry and its use, and it must be consumed — a boolean column on `staff_members` cannot say which reset a staff member used, or when |
 | ▲7 | `bank_accounts` | The shop's banking details are printed on an **invoice**, and an invoice is paper that has already been handed to a customer. They cannot live as columns on `business_settings`, because a shop may hold **several** accounts — a current account and a savings account — and exactly one of them is the one an invoice prints. A delete must be a **soft** one, so the table needs `deleted_at` and the row must outlive the account. See DEC-39 |
 | ▲8 | `appearance_settings` | The palette is an **override** on the design system's compiled-in colours, not a replacement for them, and it is a **map** of CSS custom properties to hex values rather than a column per colour — the token list is the design system's, and a field per colour would mean a contract change for every new colour it grows. It is a single row, seeded by the migration with an empty map |
 
@@ -601,7 +601,7 @@ purchases 5, customers 5, finance 5, reports 7, settings 6, prescriptions 6,
 sync 4, dashboard 1, stock 4, devices 3, audit_logs 2, notifications 2 and
 help 1 — 70 in all. The authoritative count is whatever the catalogue
 file contains at seed time; **the Administrator role must be seeded with every
-permission in this table**, not the current 24 of 41. A typo in
+permission in this table** — it is, all 70 of them. A typo in
 `permission_key` creates a silently unreachable permission, so the seed
 validates every key against the catalogue file and fails the migration on a
 mismatch.
@@ -2550,7 +2550,7 @@ sales (spec §14).
 | Walk-in customer | One row | `customer_type = 'walk_in'`, `is_default` walk-in for the POS |
 | Roles | 5 system roles | `administrator`, `pharmacist`, `cashier`, `inventory-clerk`, `manager` |
 | Permissions | The full catalogue from `app/core/permissions.py` | The seed validates every key against the module and fails the migration on a mismatch |
-| Role permissions | The Administrator gets **every** permission | Not the current 24 of 41 |
+| Role permissions | The Administrator gets **every** permission | All 70, as the seed does |
 | Number sequences | One row per document type | All formats in §1, including `ADJ-`, `TRF-` and `CNT-` |
 | Appearance settings | One row, **empty palette** | The shop uses the application's own colours — the state every shop starts in. The row is **seeded** because a missing row is a corrupted installation, and the service fails loudly rather than painting a pharmacy's screens with a palette nobody chose |
 | Bank accounts | **None** | The shop's banking details are the owner's to type in. A seeded account number would put a stranger's bank details on a pharmacy's invoice. An empty table is a valid answer |
@@ -2559,8 +2559,8 @@ sales (spec §14).
 **Two seed rules that are easy to get wrong and are enforced by the migration:**
 
 1. The Administrator role is seeded with **all** permissions in the
-   `permissions` table. The current frontend default set has 24 of 41 and
-   omits every `settings.*` permission.
+   `permissions` table — all 70 of them, including every `settings.*`
+   permission.
 2. The permission catalogue includes the 6 Prescriptions permissions and the 14
    missing ones. `prescriptions.clinical_notes.view` is a separate grant —
    the Cashier role must not receive it.
@@ -2640,19 +2640,39 @@ Measured from a freshly migrated database at head `0018_bank_and_appearance` —
 the 72 contract tables carry **291 indexes, 174 foreign keys, 893 check
 constraints and 17 unique constraints**. (Two tables beyond this contract's
 72 exist in the database: `audit_chain_state`, an internal table from
-migration `0011`, and `alembic_version`, which is Alembic's own.)
+migration `0011`, and `alembic_version`, which is Alembic's own. The live
+database therefore holds **293 indexes** and **893 check constraints**.)
 
 The categories are:
 
 | Kind | Count | Purpose |
 |---|---|---|
-| Primary keys | 70 | `id UUID` on every table, plus `alembic_version` |
+| Primary keys | 72 | `id UUID` on every contract table |
 | Foreign keys | 174 | Every FK is indexed; unindexed FKs slow joins and cascade checks |
 | Unique constraints | 17 | Business codes, idempotency keys, natural keys |
-| Reporting indexes | ~30 | `created_at DESC`, `business_date DESC`, category+date composites |
-| Search indexes | ~8 | GIN trigram on `medicines`, GIN on `search_text`, barcode exact lookup |
-| Partial indexes | ~13 | Active/undeleted rows, open sessions, active batches by expiry, the one default bank account |
+| Named indexes (`ix_*`) | 152 | Reporting (`created_at DESC`, `business_date DESC`, category+date composites), search (GIN on `medicines.search_text`, the barcode exact lookup), partial (active/undeleted rows, open sessions, active batches by expiry, the one default bank account), and the append-only tables' partial uniqueness |
+| Unique-constraint indexes (`uq_*`) | 67 | The backing index of a `UNIQUE` constraint, including the partial unique ones |
 | Check constraints | 893 | Enumerations, non-negative amounts, positive quantities, date ordering, `include_phi` |
+
+The index rows add up exactly: 152 named + 67 unique-constraint + 72
+primary-key = **291** indexes on the 72 contract tables. Of the 152 named
+indexes, **33 are partial** — the ones that scope to active, undeleted
+or open rows — and **one is a GIN** index, on `medicines.search_text`.
+
+**The check-constraint count is high because the rules are stated in the
+schema.** A `NUMERIC(14,2)` money column carries several checks — not
+null, not negative — and a status column carries an enumeration. The
+count is a measure of how much of the domain the database itself
+enforces, not a defect: the rule lives in the schema rather than in the
+application, which is where the project wants it.
+
+**The figures are measured, not declared.** They come from
+`information_schema` and `pg_indexes` against a scratch database
+migrated to head, never from the long-lived test database — which
+carries residue from committed test writes and would answer with
+something else. SQLAlchemy's *metadata* is a different number again
+(it counts what the models declare, not what the migrations created),
+and the two must not be confused.
 
 **Every check constraint that encodes a domain rule is listed in its table's
 notes.** The ones that matter most:

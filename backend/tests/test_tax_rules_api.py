@@ -211,6 +211,50 @@ async def test_an_omitted_field_is_left_alone(owner_client):
     assert data["tax_type"] == "sales"
 
 
+@pytest.mark.asyncio
+async def test_a_patch_that_sends_a_code_is_refused(owner_client):
+    """The code is immutable, so a `PATCH` that sends one is a `422`.
+
+    `TaxRuleUpdate` has **no `code` field at all**, so a request that
+    carries one is refused at the edge rather than dropped. It was
+    dropped before: the schema did not forbid unknown fields, the
+    `PATCH` returned `200` as a no-op, and the client believed the code
+    had changed when it had not — the "accepted and silently ignored"
+    bug class, on the one field whose whole purpose is immutability.
+    """
+    client, headers = owner_client
+
+    created = await _create_rule(client, headers, code="VAT-IMM")
+
+    response = await client.patch(
+        f"/api/v1/tax-rules/{created['id']}",
+        json={"code": "VAT-CHANGED"},
+        headers=headers,
+    )
+    assert response.status_code == 422, response.text
+
+    again = await client.get(f"/api/v1/tax-rules/{created['id']}")
+    assert again.json()["data"]["code"] == "VAT-IMM"
+
+
+@pytest.mark.asyncio
+async def test_a_create_that_sends_an_unknown_field_is_refused(owner_client):
+    """The same rule on the way in: an unknown field is a `422`."""
+    client, headers = owner_client
+
+    response = await client.post(
+        "/api/v1/tax-rules",
+        json={
+            "code": "VAT-EXTRA",
+            "name": "VAT 15%",
+            "rate": "0.1500",
+            "not_a_field": "surprise",
+        },
+        headers=headers,
+    )
+    assert response.status_code == 422, response.text
+
+
 # --- the rate ----------------------------------------------------------------
 
 

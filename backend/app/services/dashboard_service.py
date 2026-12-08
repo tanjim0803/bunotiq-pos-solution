@@ -533,7 +533,18 @@ async def _low_stock(
     # filter on the medicine and stock lists read **one** definition.
     # A dashboard that says "3" and a filter that returns 4 are the same
     # defect wearing two costumes.
+    #
+    # The join is an **outer** one, so a medicine with no stock rows at
+    # all is counted: it has nothing on hand, which is the definition of
+    # low. An inner join hid it from the count while the pharmacy ran
+    # out of it.
+    #
+    # The figures come from the **coalesced** totals, so a medicine with
+    # no stock reads as zero on hand rather than as `NULL`. The figures
+    # are money, and `NULL` is not a quantity.
     stock = stock_status_service.medicine_stock_totals()
+    on_hand = stock_status_service.zero_filled_on_hand(stock)
+    available = stock_status_service.zero_filled_available(stock)
 
     query = (
         select(
@@ -541,16 +552,16 @@ async def _low_stock(
             Medicine.name,
             Medicine.generic_name,
             Medicine.reorder_level,
-            stock.c.on_hand,
-            stock.c.available,
+            on_hand.label("on_hand"),
+            available.label("available"),
         )
         .select_from(Medicine)
-        .join(stock, stock.c.medicine_id == Medicine.id)
+        .outerjoin(stock, stock.c.medicine_id == Medicine.id)
         .where(
             Medicine.is_active.is_(True),
             stock_status_service.low_stock_condition(stock),
         )
-        .order_by(stock.c.available.asc(), Medicine.name.asc())
+        .order_by(available.asc(), Medicine.name.asc())
     )
 
     rows = list((await session.execute(query)).all())

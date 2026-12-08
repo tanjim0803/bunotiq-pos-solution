@@ -6,7 +6,7 @@ The **finalised** REST contract for `/api/v1`. Every endpoint, its permission,
 its request and response shape, and the machine-readable error codes it can
 return.
 
-**Status:** implemented for Phases 1–8. **201 endpoints** are live under
+**Status:** implemented for Phases 1–9. **201 endpoints** are live under
 `/api/v1`, covering the Access, Catalogue, Stock, Sales, Customers,
 Purchasing, Prescriptions, Finance, Reports, Devices, Sync and Audit groups.
 
@@ -14,7 +14,7 @@ Purchasing, Prescriptions, Finance, Reports, Devices, Sync and Audit groups.
 three — the **bank account details** (§12.4), the **appearance palette**
 (§12.5) and **changing a tender** (§12.6) — were closed in Phase 9 Wave
 7, and §19 records what changed. No screen is left reporting a missing
-endpoint.
+endpoint, and the panel that used to report one is gone.
 
 **The notifications** (§11.2–§11.4) were one of those gaps. They are now
 **built** — the two tables, the service, the scheduled generator and the
@@ -3505,21 +3505,49 @@ offline path produces something that looks like a final invoice.**
 
 ---
 
-## 19. What is specified but not built
+## 19. The gap register — and its closures
 
-This section exists because the frontend is being wired against the API,
-and a page that calls an endpoint the server does not serve has only two
-honest outcomes: **say the endpoint is missing**, or **lie**. This
-project does the first.
+This section exists because the frontend is wired against the API, and a
+page that calls an endpoint the server does not serve has only two honest
+outcomes: **say the endpoint is missing**, or **lie**. This project does
+the first, and it closed the gaps rather than describing them.
 
-**201 endpoints are live.** **Every area that was specified but not built
-is now built** — the table below is empty, and each closure is written up
-underneath it, the way the `stock_status=low` gap is. The section
-survives: a future gap needs somewhere to be recorded.
+**201 endpoints are live. Every area that was specified but not built is
+now built.** The table below records **what each area serves now** and
+**which wave closed it**; the write-ups that follow it explain how each
+one behaves. The section survives: a future gap needs somewhere to be
+recorded, and this table is where a new row goes.
 
-| Area | What exists | What does not | The frontend |
+| Area | Now served by | Endpoints | Closed in |
 |---|---|---|---|
-| — | — | — | — |
+| `stock_status=low` filter | `stock_status_service` — one definition, read by the filter and by the dashboard | `GET /medicines`, `GET /stock` | Wave 1 |
+| Tax rules | `/api/v1/tax-rules` | 5 | Wave 2 |
+| Pharmacy profile | `/api/v1/settings/pharmacy` | 2 | Wave 3 |
+| Security policy (read) | `/api/v1/settings/security` | 1 | Wave 3 |
+| Stock adjustments | `/api/v1/stock-adjustments` | 3 | Wave 4 |
+| Stock transfers | `/api/v1/stock-transfers` | 5 | Wave 4 |
+| Stock counts | `/api/v1/stock-counts` | 4 | Wave 4 |
+| Quotations | `/api/v1/quotations` | 8 | Wave 5 |
+| Notifications | `/api/v1/notifications` | 4 | Wave 6 |
+| Notification preferences | `/api/v1/notifications/preferences` | 2 | Wave 6 |
+| Bank account details | `/api/v1/settings/bank-accounts` | 5 | Wave 7 |
+| Appearance palette | `/api/v1/settings/appearance` | 2 | Wave 7 |
+| Tender switch | `/api/v1/payment-methods/{method_id}` | 1 | Wave 7 |
+
+> **The endpoint counts are measured, not estimated.** Each figure is
+> the number of **operations** the OpenAPI document declares under that
+> path — the routes and methods, not the paths. `stock-adjustments` is
+> three (`GET` and `POST` on the collection, `GET` on the member), and
+> `bank-accounts` is five because the member route carries `GET`, `PATCH`
+> and `DELETE` beside the collection's `GET` and `POST`.
+
+**Nothing is left in the "not built" column**, and the frontend's own
+list of unbuilt endpoints is gone with it: the `UnavailablePanel` and its
+`common.notAvailableInThisBuild` message were removed in Wave 8, when
+the last row above was closed. A screen that says "not available in this
+build" on a screen that **is** available is a lie in the opposite
+direction, and the rule DEC-33 set out — *never mock a missing
+endpoint* — now has nothing left to govern.
 
 **The bank-account, appearance and tender-switch gaps were missing
 endpoints, and they are now closed.** All three were specified in §12 and
@@ -3701,8 +3729,9 @@ test proves both halves.
 
 **The three stock documents were a missing endpoint, and it is now closed.**
 The tables, the models, the schemas, the services and the routes all
-existed only as a **specification** — §4.3–§4.7 above said "not built", and
-the stock screens said the endpoint was missing. Wave 4 built them.
+existed only as a **specification** — §4.3–§4.7 above used to say "not
+built", and the stock screens said the endpoint was missing. Wave 4 built
+them.
 
 **What changed.** `backend/app/api/routers/stock_documents.py` now serves
 **twelve** endpoints: three lists, three details, three creates
@@ -3906,15 +3935,18 @@ Administrator. Migration `0017_seed_notifications_view` seeds the key and
 the grants that follow from `ROLE_SEEDS`, exactly as `0013` did for
 Phase 8.
 
-**Why the frontend keeps the pages.** A page that reports a missing
-endpoint is a **specification** the backend team can read, and a page
-that is deleted is a page someone has to remember to rebuild. The
-screens stay, they say what is missing, and they name the endpoint, so
-the gap is legible from the screen itself. The wording lives in the
-message catalogue in both locales — `common.notAvailableInThisBuild`
-and `common.notAvailableInThisBuild.detail` for the panel itself, and a
-`settings.*` namespace for each screen's own explanation — and
-`npm run check:messages` keeps the two bundles in step.
+**Why the frontend kept the pages, and what happened to them.** A page
+that reports a missing endpoint is a **specification** the backend team
+can read, and a page that is deleted is a page someone has to remember
+to rebuild. So the screens stayed, they said what was missing, and they
+named the endpoint — and then, one by one, the endpoint was built and the
+screen was rewritten to read the server's own answer. The panel that
+carried that message is **gone**: with the last gap closed in Wave 7,
+there is nothing left for it to say. `common.notAvailableInThisBuild`
+and `common.notAvailableInThisBuild.detail` were removed from **both**
+locales in Wave 8, so the two bundles stayed in step — a message that
+claims a screen does not exist on a screen that does is a lie, and
+`npm run check:messages` is what keeps that from happening quietly.
 
 **What is deliberately not done.** No endpoint was faked, no response was
 mocked in the client, and no control was left on a page that does

@@ -1,13 +1,15 @@
 # BunotiQ Pharmacy POS — Decision Record
 
-**Version:** 1.2 · **Updated:** 7 December 2026
+**Version:** 1.3 · **Updated:** 9 December 2026
 
 Phase 0 of the roadmap (`docs/product-specifications.md` §13). This file records
 the resolutions of **DEC-1 … DEC-18**, the decisions that were open in spec §12,
 **DEC-19 … DEC-24**, the decisions Phase 6 had to make while it built the
-Purchasing and Prescriptions groups, and **DEC-25 … DEC-32**, the decisions
+Purchasing and Prescriptions groups, **DEC-25 … DEC-32**, the decisions
 Phases 7 and 8 had to make while they built the Cash Register, the audit
-trail, the backups and the security review.
+trail, the backups and the security review, and **DEC-33 … DEC-39**, the
+decisions Phase 9 had to make while it closed the eleven gaps the contract
+specified but the backend had not built.
 
 The spec is the reference for *what must be true*. This file records *why it is
 that way* — the reasoning behind each choice, so a later change can challenge a
@@ -76,6 +78,7 @@ to implement it — it is an open question with a named owner and a deadline.
 | DEC-37 | How a stock write touches the ledger, and when a count is measured | **Decided** — one transaction, one writer, locks in a deterministic order; the count is snapshotted at posting | Phase 9 — **shipped** |
 | DEC-38 | How the notification inbox is addressed, and who may read it | **Decided** — the inbox is per person, and reading your own is not an administrative act | Phase 9 — **shipped** |
 | DEC-39 | How the bank accounts, the palette and the tenders are retired | **Decided** — a bank account is retired, not deleted; the palette is an override on the compiled one; a tender is switched off, never deleted | Phase 9 — **shipped** |
+| DEC-40 | What the low-stock filter counts, and what a request that cannot be honoured says | **Decided** — the stock totals are joined with an outer join and coalesced to zero, so a never-stocked medicine is judged; a field that cannot be honoured is refused, not dropped | Phase 9 — **shipped** |
 
 **Two decisions remain provisional.** DEC-2 and DEC-7's rate both require a fact
 only the pilot pharmacy can supply. Neither blocks Phase 1, Phase 2 or the
@@ -91,31 +94,37 @@ eleven areas turned out to have no endpoint and the question of what a screen
 shows in that case could not be answered screen by screen. It is recorded here
 because it is a rule about the whole system, not about one page.
 
-**Two of those eleven are now closed** — the pharmacy profile and the
-security policy, both in Phase 9 — so nine remain. The rule still governs
-the nine.
+**All eleven are now closed.** They were closed one wave at a time: the
+pharmacy profile and the security policy in Wave 3, the three stock
+documents and the tax rules in Wave 4, the **quotations** in Wave 5, the
+**notifications** and the **notification preferences** in Wave 6, and the
+**bank account**, the **appearance settings** and the **tender switch**
+in Wave 7.
 
-**Three more are now closed** — the three stock documents (adjustments,
-transfers and counts) and the tax rules — so **five remain**: quotations,
-notifications, the bank account, the notification preferences and the
-appearance settings. These are the five entries still listed in the
-frontend's `UNAVAILABLE_ENDPOINTS`.
+**The frontend's list of unbuilt endpoints is gone with them.** The
+`UNAVAILABLE_ENDPOINTS` map was emptied in Wave 7 and deleted in Wave 8,
+and with it the `UnavailablePanel` component and its
+`common.notAvailableInThisBuild` message in both locales. No screen is
+left reporting a missing endpoint. DEC-33 is **obeyed**, not revisited:
+every gap panel was replaced by a real screen that reads the server's
+answer.
 
-**A fourth is now closed** — the **quotations**, in Phase 9 Wave 5 — so
-**four remain**: notifications, the bank account, the notification
-preferences and the appearance settings. The rule still governs the four.
-
-**All eleven are now closed.** The **notifications** were closed in Wave 6,
-and the **bank account**, the **appearance settings** and the **tender
-switch** in Wave 7. The frontend's `UNAVAILABLE_ENDPOINTS` map is empty,
-and no screen is left reporting a missing endpoint. DEC-33 is **obeyed**,
-not revisited: the gap panels were replaced by real screens that read the
-server's answer.
+**The rule still stands for whatever comes next.** It was never a rule
+about these eleven areas; it is a rule about the next eleven, and the
+section it lives in — `docs/api-contracts.md` §19 — is where a new gap
+gets recorded.
 
 **What Wave 7 settled** is recorded in **DEC-39** — a bank account is
 retired rather than deleted, the palette is an override on the compiled
 one rather than a replacement for it, and a tender is switched off rather
 than deleted.
+
+**What Wave 8 settled** is recorded in **DEC-40** — the live probe found
+that the low-stock filter and the dashboard's low-stock count both
+**omitted** any medicine that had never been stocked, and that a `PATCH`
+sending an immutable tax rule's `code` was **silently dropped** rather
+than refused. The first is now an outer join with the figures coalesced to
+zero; the second is now a `422`.
 
 ---
 
@@ -360,7 +369,7 @@ configures the rate once, correctly, and until then the system charges what
 the pharmacy actually charges.
 
 **Implementation notes.**
-- The POS's `TAX_RATE = 0.1` constant is **removed** in Phase 4, not earlier.
+- The POS's `TAX_RATE = 0.1` constant was **removed** in Phase 6, not earlier.
   Leaving it in place while "the rate is configuration" is decided would be
   a decision that exists only on paper.
 - Tax is resolved by the pricing service, not by the frontend. The frontend
@@ -369,11 +378,17 @@ the pharmacy actually charges.
   configuration, not an error state.
 - Tax is a **line-level snapshot** (`tax_rate_snapshot`, `tax_amount`); a
   later change to the rule never alters a historical invoice (ACC-9).
+- The table is **read and written** through `/api/v1/tax-rules` (Phase 9
+  Wave 2, DEC-35): a rule is deactivated rather than deleted, and its
+  `code` is immutable.
 
-**Blocks.** Phase 3 for the *rate* (the `tax_rules` seed only). The
-treatment blocks nothing — it is part of the Phase 4 pricing service.
+**Blocks.** Nothing. The *treatment* shipped with the Phase 4 pricing
+service, the constant went in Phase 6, and the **rate itself** was
+settled by not seeding: migration `0003` created `tax_rules` **empty**,
+and it is still empty until the pilot sets one on the Tax Settings page.
 
-**Owner.** Pilot pharmacy. **Confirm before** the Phase 3 seed.
+**Owner.** Pilot pharmacy. **Confirm before** the pilot opens — the
+tax rate is the one figure the shop must supply.
 
 **Revisit when.** The pilot confirms its VAT registration status and rate.
 
@@ -1432,10 +1447,12 @@ that part and reports the gap for the rest.
 
 **Rationale.** The frontend was being wired against the API, and eleven
 areas turned out to have no endpoint. There were three ways to handle
-each, and the choice mattered more than it looked. **Six** of the eleven
-have since been closed — the pharmacy profile, the security policy, the
-tax-rule CRUD and the three stock writes — and the rule is what all six
-of those screens now follow.
+each, and the choice mattered more than it looked. **All eleven have
+since been closed** — the pharmacy profile, the security policy, the
+tax-rule CRUD, the three stock writes, the quotations, the notifications
+and their preferences, the bank account, the appearance settings and the
+tender switch — and the rule is what all eleven of those screens now
+follow.
 
 **Hide the screen.** This breaks a link. The navigation has
 `/sales/quotations`, `/notifications` and the rest, because the contract
@@ -1452,7 +1469,8 @@ an expiry of `2025-12-31`, which was in the past; the payment screen
 typed in a routing number of **`021000021`**, which is a real **United
 States** routing number, for a bank that is not this shop's. The
 notification screen held five preferences whose toggles persisted
-nowhere.
+nowhere. **Every one of those numbers has been replaced by the server's
+own**, and the screens that carried them now read the real thing.
 
 Every one of those was plausible. That is what makes them dangerous: a
 pharmacist reading "Password length 8, session timeout 30 minutes" has
@@ -1500,8 +1518,8 @@ this?" but **"is there a server's answer for this?"**. If there is, the
 screen shows it. If there is not, the screen says the endpoint is
 missing. A **number the server chose** is shown; a number the server
 does not choose is not. That single question settles the awkward cases:
-the theme is shown (the server's bootstrap script and the top bar's
-toggle both write `bunotiq-theme`, so there *is* an answer), the palette
+the theme was shown (the server's bootstrap script and the top bar's
+toggle both write `bunotiq-theme`, so there *is* an answer); the palette
 was not (the colours were compiled into `globals.css` and there was no
 endpoint that read them); the tenders were shown
 (`GET /payment-methods` serves them), a switch on them was not
@@ -1513,12 +1531,12 @@ endpoint that read them); the tenders were shown
 both recorded in DEC-39. The screens now show the server's answer and
 offer a switch that changes it.
 
-**The awkward case: a filter that does nothing.** `stock_status=low` is
+**The awkward case: a filter that does nothing.** `stock_status=low` was
 accepted by both `GET /medicines` and `GET /stock` and **ignored** — the
-service declares the constant and then branches only on `in_stock` and
-`out_of_stock`, so `low` falls through and returns every row. This is
-worse than a missing endpoint, because the endpoint *works*. The caller
-is not refused; the caller is **answered wrongly**.
+service declared the constant and then branched only on `in_stock` and
+`out_of_stock`, so `low` fell through and returned every row. This was
+worse than a missing endpoint, because the endpoint *worked*. The caller
+was not refused; the caller was **answered wrongly**.
 
 **Settled in Phase 9.** The filter now works, and the parameter is a
 **closed set** — `in_stock`, `low`, `out_of_stock` — so an unrecognised
@@ -1539,12 +1557,14 @@ keep, and this server cannot. The moment a real endpoint arrives, the
 mock and the endpoint disagree, and the mock is the one the frontend
 trusts.
 
-**Blocks.** Nothing. This is the rule the frontend's remaining screens
-follow.
+**Blocks.** Nothing. This is the rule the frontend follows, and every
+screen that was built under it now reads the server's answer.
 
 **Revisit when.** The backend serves one of these endpoints — then the
 gap panel is replaced by the real screen, and the decision has been
-obeyed rather than revisited.
+obeyed rather than revisited. **That has happened for all eleven.** The
+trigger is spent, and the decision stands on its own terms for the next
+gap.
 
 ---
 
@@ -1987,6 +2007,78 @@ schema suggests this will be needed soon.
 
 ---
 
+### DEC-40 — A filter says what the server can answer; a request that cannot be honoured is refused, not absorbed
+
+**Decision.** Two rules, both settled by the Wave 8 live probe rather than by
+the contract.
+
+1. **"Low stock" is defined once, and the definition judges a medicine that
+   has never been stocked.** The stock totals are joined with an **outer**
+   join and the figures are coalesced to zero, so a medicine with no batch
+   and no stock row is still judged — and a medicine with no stock at all is
+   the lowest there is. The filter and the dashboard's count read that one
+   definition.
+2. **A request field that cannot be honoured is refused, not dropped.** A
+   `PATCH` that sends a tax rule's `code` gets `422`, not `200`. The request
+   schemas forbid unknown fields.
+
+**Status.** Decided.
+
+**Rationale — the outer join.** The inner join that was there first was
+correct SQL and wrong arithmetic. It joined the medicines to the stock
+totals, and a medicine that has never been stocked has **no totals row** to
+join to — so the join dropped it, and it vanished from the low-stock list and
+from the dashboard's count. The medicine was not low; it was **absent**, and
+absence is not a stock level. The shop's most urgent alert — the item it has
+none of — was the one item the alert never named.
+
+The tempting fix is to coalesce **inside** the totals subquery, so a
+medicine with no stock reads as zero. That does not work either: a subquery
+that coalesces its own figures still produces **no row** for that medicine,
+and an outer join to a missing row is a missing row. The zero has to be
+applied **after** the join, which is what `zero_filled_on_hand` and
+`zero_filled_available` exist for.
+
+**One definition, read by two callers.** The filter and the dashboard count
+are two questions — "which medicines are low?" and "how many are low?" — and
+they were two answers to one question. They now read the same
+`low_stock_condition`, so the list and the count cannot disagree. A count
+that does not match the list beside it is a number the operator cannot act
+on.
+
+**Rationale — the refused field.** DEC-35 made a tax rule's code
+**immutable**: the code names the rule on a printed receipt, and changing it
+would leave paper referring to a rule that no longer exists under that name.
+The schema enforced that by simply **not having a `code` field** on the
+update schema. But Pydantic's default is to **ignore** fields it does not
+know, so a `PATCH` sending `{"code": "VAT-CHANGED"}` came back `200 OK`,
+reported the unchanged rule, and the client — which had sent a new code —
+believed the code had changed. The server had refused to do the thing and
+said nothing.
+
+The request schemas now set `extra="forbid"`, so the unknown field is a
+`422` and the client learns the truth. This is the same rule DEC-33 rests
+on, seen from the other side: **the server's answer must be the answer.** A
+`200` that quietly declines to do what was asked is an answer that lies, and
+the client that reads it is misled by the one screen it trusted.
+
+The rule generalises: a field that cannot be honoured is **refused at the
+edge**, where the caller can see it, rather than absorbed into a success.
+Every request schema in the application forbids unknown fields, so the
+refusal is uniform and a client never has to guess whether a field took
+effect.
+
+**Blocks.** Nothing. These are rules about what a filter counts and what a
+refusal says.
+
+**Revisit when.** The low-stock definition needs a third state — "not
+counted" as distinct from "zero" — for instance when a shop wants medicines
+it has never stocked excluded from the alert for a reason other than having
+some. That would need a third condition and a place to record it; nothing
+in the schema suggests it will be needed soon.
+
+---
+
 ## What this file does not decide
 
 Some open items remain in `docs/database-planning.md` §7. They are **not**
@@ -2022,3 +2114,5 @@ that takes the approval permission.
 | 8 December 2026 | DEC-37 added, settled while Phase 9 built the three stock writes: the adjustment, the transfer and the count share **one** writer, so the ledger and the projection cannot drift apart; the level and the ledger row are written in **one transaction**, and the `stock_levels` rows are locked `FOR UPDATE` in ascending `(batch_id, location_id)` order so two documents touching the same batch cannot deadlock. The **direction of an adjustment comes from its type, not from the sign of the number on the wire** — the client always sends a positive quantity, because "remove two" and "add minus two" are two readings of one field and a sign error becomes a stock error. A count's expected quantity is **snapshotted at posting**, not when the count was opened, so the variance a manager acts on is measured against the belief that actually held at that moment; and a line whose counted quantity is null was **not counted**, which is not the same as counted as zero. |
 | 8 December 2026 | DEC-38 added, settled while Phase 9 built the notifications: the inbox is **per person** — the fact is one row in `notifications`, and each person who has to see it gets one row in `notification_recipients` with their own `read_at` and `dismissed_at`. Reading your own alerts is **not an administrative act**, so `notifications.view` is a right every role holds and `notifications.manage` stays with the Administrator alone; the contract had named `notifications.view` all along, and the catalogue had not caught up — the same seam DEC-34 recorded for Phase 8, closed by migration `0017`. The content is a **catalogue key**, never a sentence, so a notification can be shown in the member's own language; the generator's `dedupe_key` stops the same alert being raised every night; and the bell and the page read **one** endpoint, so they cannot disagree (F-86). The preferences are the `staff_members.notification_preferences` column, the endpoint takes **no member id**, and an absent key means **on**. |
 | 8 December 2026 | DEC-39 added, settled while Phase 9 closed the last three gaps — the bank account, the appearance palette and the tender switch. A **bank account is soft-deleted**, because the bank details appear on an invoice and an invoice is paper that has already been handed to a customer; the row survives so the shop can still answer "which account did we print on that invoice?", and the **account number is a string**, because a leading zero dropped by an integer round-trip is an account that no longer exists. The number is in the response — the owner needs to read it back against the bank's paper — but **out of the audit row** and redacted from the logs. The **palette is an override**, not the palette: the design system's colours stay compiled into `globals.css`, because the build must not depend on a database to be legible, and what the server holds is the shop's difference from them; the token set is **closed** and a value must be a hex colour, so a broken screen cannot be stored. A **tender is switched off, never deleted**, because `sale_payments.payment_method_id` points at it and the receipt names it — the same hazard as DEC-35's tax rule — and the **last active tender cannot be switched off**, so the shop cannot lock itself out of its own till. The **read and the write are different rights**: the till reads the tenders on `sales.access`, the owner changes them on `settings.payment_settings`. |
+| 9 December 2026 | **Wave 8 closed the loop, and DEC-33's own remedy was retired with it.** With all eleven gaps closed, the `UnavailablePanel` and its `common.notAvailableInThisBuild` message were **deleted** from the frontend and from both locales — a panel that says "not available in this build" on a screen that **is** available is a lie in the opposite direction, and a message that outlives its condition is a message that is always wrong. DEC-33 was not revisited; it was **obeyed**: every gap panel was replaced by a real screen that reads the server's answer, and what remained was a rule for the *next* gap rather than a description of the last one. The section the rule lives in — `docs/api-contracts.md` §19 — survives as the **gap register**, now a table of what each area serves and which wave closed it, so a future gap has somewhere to be recorded and a reader of the past can see how each one was answered. |
+| 9 December 2026 | **DEC-40 added, settled by the Wave 8 live probe.** The probe found two real defects that the contract could not have: the `stock_status=low` filter and the dashboard's low-stock count both **omitted** any medicine that had never been stocked, because the join to the stock totals was inner and a medicine with no stock row had no row to join to — the shop's most urgent alert named the fewest medicines. The join is now an **outer** join with the figures coalesced to zero, and the filter and the count read **one** definition, so the list and the number beside it cannot disagree. And `PATCH /api/v1/tax-rules/{id}` **silently dropped** a `code` the client had sent, answering `200 OK` while the immutable code stayed as it was — a success that quietly declines to do what was asked. The request schemas now **forbid unknown fields**, so the same request is refused with `422` and the client learns the truth. Both fixes carry regression tests, and the rule behind the second is DEC-33 seen from the other side: **the server's answer must be the answer.** |

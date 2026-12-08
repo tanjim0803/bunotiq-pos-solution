@@ -219,9 +219,13 @@ This is the plan for the work recorded in `docs/api-contracts.md` §19. Twelve i
 the eleven areas with no backend endpoint, plus the one filter that is accepted and
 silently ignored.
 
-**Progress.** Waves 1, 2, 3 and 4 are done. The `stock_status=low` filter works, the
-tax rules are served, and the pharmacy profile and the security policy are served.
-**Five** of the eleven endpoint gaps remain open.
+**Progress.** All eight waves are done. The `stock_status=low` filter works; the
+tax rules, the pharmacy profile and the security policy are served; the three
+stock writes (adjustments, transfers and counts), the quotations, the
+notifications and their preferences, the bank accounts, the appearance palette
+and the tender switch are all served. **Every one of the eleven endpoint gaps
+is closed**, and the frontend's list of unbuilt endpoints is gone with the last
+of them.
 
 **The rule this plan keeps.** A gap is closed by **building the endpoint**, never by
 mocking the response. Every screen that currently reports a missing endpoint must,
@@ -298,7 +302,7 @@ like a filter that works.
   medicine with stock above its reorder level; the same for the stock list; an
   unknown value is `422`; the filter's result **agrees with the dashboard's**
   `low_stock_count` for the same catalogue (the two must not drift).
-  **Done**: `backend/tests/test_stock_status_filter.py`, 9 tests
+  **Done**: `backend/tests/test_stock_status_filter.py`, 13 tests
 - [x] 1.6 **Frontend** — `frontend/src/app/(dashboard)/inventory/medicines/page.tsx`
   and `inventory/stock/page.tsx` add `low` as a real filter option (the API
   client types in `frontend/src/lib/api/catalogue.ts:203` and `stock.ts:110`
@@ -378,7 +382,7 @@ zero tax, which is a valid, tested configuration.
   `tax_type`, the rate as a string at `NUMERIC(7,4)`, the permission and CSRF
   guards, and that `pricing_service` picks up a newly created default on the next
   sale.
-  **Done**: `backend/tests/test_tax_rules_api.py`, 27 tests. The guard test is
+  **Done**: `backend/tests/test_tax_rules_api.py`, 29 tests. The guard test is
   the one that found the missing permission on the list route
 - [x] 2.7 **Frontend** — `frontend/src/lib/api/tax-rules.ts` (new module) and
   `frontend/src/app/(dashboard)/settings/tax/page.tsx` rewritten from
@@ -1015,45 +1019,45 @@ route for an existing contract**.
 
 ### Wave 8 — Closing the loop
 
-- [ ] 8.1 **`docs/api-contracts.md` §19 is rewritten** — the eleven rows become a
+- [x] 8.1 **`docs/api-contracts.md` §19 is rewritten** — the eleven rows become a
   table of the **closures**: what each area serves now, the endpoints, and the
   wave that closed it. The section survives (a future gap needs somewhere to be
   recorded) but it no longer lists these areas as missing.
-- [ ] 8.2 **`UNAVAILABLE_ENDPOINTS` is emptied or removed** — the map in
+- [x] 8.2 **`UNAVAILABLE_ENDPOINTS` is emptied or removed** — the map in
   `frontend/src/lib/api/stock.ts` holds one list of what this build does not
   serve. When the last entry goes, the map goes, and every `UnavailablePanel` and
   every `common.notAvailableInThisBuild` message goes with it — a message that
   says "not available in this build" on a screen that **is** available is a lie
   in the opposite direction.
-- [ ] 8.3 **The i18n bundles are re-checked** — `npm run check:messages` must pass
+- [x] 8.3 **The i18n bundles are re-checked** — `npm run check:messages` must pass
   with the new keys in **both** locales. Any key that becomes orphaned by a
   closed wave is removed from **both** bundles in the same change, so the two
   never drift.
-- [ ] 8.4 **The counts are updated** — `docs/api-contracts.md`'s header says how
+- [x] 8.4 **The counts are updated** — `docs/api-contracts.md`'s header says how
   many endpoints are live; it is now the previous number plus this wave's
   endpoints. `docs/data-dictionary.md`, `docs/database-planning.md` and
   `docs/database-erd.html` gain the new tables, so the four documents agree.
-- [ ] 8.5 **`docs/decisions.md` gains the new decisions** — one per wave that
+- [x] 8.5 **`docs/decisions.md` gains the new decisions** — one per wave that
   made a choice worth recording (deactivation over deletion, the snapshot at
   posting, the equal-and-opposite transfer pair, the read-only security policy).
-- [ ] 8.6 **`backend/scripts/security_check.py` still passes** — every new route
+- [x] 8.6 **`backend/scripts/security_check.py` still passes** — every new route
   declares a permission, is CSRF-protected on its writes, and uses a real
   permission key. The script is the project's own rule that *every route has a
   permission check*, and a new route that skips it is a **Critical** finding.
-- [ ] 8.7 **The full verification** — `ruff check`, `ruff format --check`,
+- [x] 8.7 **The full verification** — `ruff check`, `ruff format --check`,
   `mypy app` (strict), `pytest -q` (all passing, against real PostgreSQL),
   `alembic check` clean, and the migration round-trip (upgrade → downgrade to
   base → upgrade again) against PostgreSQL; on the frontend `npm run check:messages`,
   `npm run lint` (0 errors), `npx tsc --noEmit`, `npm run test` and
   `npm run build` all clean.
-- [ ] 8.8 **A live probe** — the endpoints are probed against a running uvicorn
+- [x] 8.8 **A live probe** — the endpoints are probed against a running uvicorn
   server, not only through the test suite: a stock adjustment writes a movement
   whose before/after balance, a transfer's two movements conserve the total, a
   count's variance, a tax rule created then read back, a quotation converted to a
   real sale, a notification generated and read, a tender deactivated and gone from
   the list, and `stock_status=low` returning only the low-stock rows. The probe
   data is removed afterwards and the database is returned to its seeded state.
-- [ ] 8.9 **The pilot-facing documents are updated** — `docs/staff-guide.md` gains
+- [x] 8.9 **The pilot-facing documents are updated** — `docs/staff-guide.md` gains
   the new till procedures (a count, a transfer, a quotation), and
   `docs/pilot-deployment.md` §3's "what must be true before the day" checklist
   gains the new settings that must be set before the pilot opens.

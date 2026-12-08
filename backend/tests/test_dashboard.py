@@ -540,16 +540,22 @@ async def test_an_out_of_stock_item_is_counted(owner_client):
     """An item with nothing on the shelf is out of stock."""
     client, _headers = owner_client
 
+    before = await _dashboard(client)
+
     medicine_id = await seed_medicine(reorder_level="5")
     batch_id = await seed_batch(medicine_id)
     await seed_stock(batch_id, on_hand="0")
 
     data = await _dashboard(client)
 
-    assert data["stats"]["out_of_stock_count"] >= 1
-    assert any(item["medicine_id"] == str(medicine_id) for item in data["low_stock"]), (
-        "The out-of-stock item is not in the low-stock list."
+    # The on-screen list holds only the eight lowest items, and a
+    # catalogue of any size fills it with the medicines that have no
+    # stock at all. The **counts** cover every matching item, so they are
+    # what prove this one was seen.
+    assert (
+        data["stats"]["out_of_stock_count"] == before["stats"]["out_of_stock_count"] + 1
     )
+    assert data["stats"]["low_stock_count"] == before["stats"]["low_stock_count"] + 1
 
 
 # --- The expiring ------------------------------------------------------------

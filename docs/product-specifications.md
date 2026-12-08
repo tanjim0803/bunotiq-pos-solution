@@ -42,37 +42,45 @@ them is out of scope.
 
 | Layer | State |
 |---|---|
-| `frontend/` | **Wired against the API.** 62 pages, design system, every screen reading the server's answer. 209 tests. The catalogue holds **1426 keys** in two locales. |
+| `frontend/` | **Wired against the API.** 62 pages, design system, every screen reading the server's answer. 209 tests. The catalogue holds **1424 keys** in two locales. |
 | `backend/` | **Built.** 201 live endpoints, FastAPI, async SQLAlchemy, Alembic at head `0018`, PostgreSQL 16. |
-| Database | 72 tables, 993 columns, 174 foreign keys, 70 permissions in 15 groups. Migrations run and round-trip against PostgreSQL. |
+| Database | **Contract figures:** 72 tables, 993 columns, 174 foreign keys, 70 permissions in 15 groups. (The live database holds 74 tables · 998 columns — see §4.) Migrations run and round-trip against PostgreSQL. |
 | Auth | Opaque server-side sessions, Argon2id, server-enforced RBAC on every route, CSRF, device approval, 2FA. |
-| Tests | 1103 backend tests, 209 frontend tests. |
+| Tests | 1108 backend tests, 209 frontend tests. |
 | i18n | `en` and `bn`, identical key sets and placeholders, enforced by `npm run check:messages`. |
 | Offline | Dexie with 17 stores, the outbox, the sync engine, the service worker, the PWA shell. |
 
-**What is not done.** Nothing in the specified scope is missing an
-endpoint. The eleven areas the features asked for and the backend had not
-built were closed across Phase 9 — see `docs/api-contracts.md` §19 and
-**DEC-33**. Two of the original eleven gaps were closed in Phase 9
-alongside the tax rules: the **pharmacy profile**
+**What was left to build, and what closed it.** Nothing in the
+specified scope is missing an endpoint now. Eleven areas were specified
+by the features but not built by the backend; all eleven were closed
+across Phase 9, and the register of what each one serves now is in
+`docs/api-contracts.md` §19, under **DEC-33**. The **`stock_status=low`
+filter** was closed in Wave 1 — it works on `GET /medicines` and
+`GET /stock`, and an unrecognised value is a `422` rather than a filter
+that quietly returns everything (F-129). The **tax rules** were closed in
+Wave 2, and in the same wave the **pharmacy profile**
 (`GET`/`PATCH /api/v1/settings/pharmacy`) and the **security policy**
 (`GET /api/v1/settings/security`, read-only — the policy is enforced in
-code, so a client toggle would not change it; see DEC-36).
-The **three stock writes** were closed in Phase 9 Wave 4 — the adjustments,
-the transfers and the counts now have their endpoints and their screens
-(DEC-37). The **quotations** were closed in Phase 9 Wave 5 — the priced
-draft now has its eight routes, its two tables and its screen (DEC-14).
-The **notifications** were closed in Phase 9 Wave 6 — the per-person
-inbox, its generator and the five routes are live, and the top bar's bell
-and the Notifications page now read the same endpoint (F-86).
-The **last three** were closed in Phase 9 Wave 7 — the **bank account
-details** (`GET`/`POST /api/v1/settings/bank-accounts`,
+code, so a client toggle would not change it; see DEC-36). The **three
+stock writes** were closed in Wave 4 — the adjustments, the transfers and
+the counts now have their endpoints and their screens (DEC-37). The
+**quotations** were closed in Wave 5 — the priced draft now has its eight
+routes, its two tables and its screen (DEC-14). The **notifications** and
+their **preferences** were closed in Wave 6 — the per-person inbox, its
+generator and its six routes are live, and the top bar's bell and the
+Notifications page now read the same endpoint (F-86). The **last three**
+were closed in Wave 7 — the **bank account details**
+(`GET`/`POST /api/v1/settings/bank-accounts`,
 `PATCH`/`DELETE /api/v1/settings/bank-accounts/{id}`), the **appearance
 palette** (`GET`/`PUT /api/v1/settings/appearance`) and the **tender
 switch** (`PATCH /api/v1/payment-methods/{id}`) (DEC-39).
-The `stock_status=low` filter is **closed** as of Phase 9: it works, and
-an unrecognised value is a `422` rather than a filter that quietly returns
-everything.
+
+**No screen is left reporting a missing endpoint.** The frontend's own
+`UNAVAILABLE_ENDPOINTS` map was emptied in Wave 7 and deleted in Wave 8,
+along with the `UnavailablePanel` component and its
+`common.notAvailableInThisBuild` message in both locales. DEC-33 is
+**obeyed**, not revisited: every gap panel was replaced by a real screen
+that reads the server's answer.
 
 ---
 
@@ -192,10 +200,11 @@ bunotiq-pos-solution/
 > quotation tables came with the Phase 9 Wave 5 migration `0015`, the
 > two notification tables came with the Phase 9 Wave 6 migration `0016`,
 > and `bank_accounts` and `appearance_settings` came with the Phase 9
-> Wave 7 migration `0018`. The live schema at head `0018` carries
-> **74 tables · 998 columns · 174 foreign keys** — the two beyond this
-> contract's 72 are `audit_chain_state`, an internal table from migration
-> `0011`, and `alembic_version`, which is Alembic's own.
+> Wave 7 migration `0018`. The **live** schema at head `0018` carries
+> **74 tables · 998 columns · 174 foreign keys** — the two beyond the
+> **contract's** 72 tables · 993 columns · 174 foreign keys are
+> `audit_chain_state`, an internal table from migration `0011`, and
+> `alembic_version`, which is Alembic's own.
 
 | Group | Tables |
 |---|---|
@@ -833,7 +842,7 @@ staff** — it never just disappears.
   the service worker's caches, because its cache holds data the server no
   longer trusts it with.
 - **The message catalogue is checked, not trusted.** `en.json` and `bn.json`
-  carry 103 identical keys, and `npm run check:messages` fails the build when
+  carry 1424 identical keys, and `npm run check:messages` fails the build when
   the key sets or the placeholders diverge. The active locale lives in
   `app_meta`, so an offline device renders in the staff member's language
   with no network and no server round-trip.
@@ -1755,10 +1764,10 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 33 | ~~The counts page could not post the count, and posting is what snapshots the system's quantity and writes the movements~~ — **fixed in Phase 9 Wave 4**: a draft count offers **post**, and the count's variance is signed — a shortfall is negative | `inventory/counts` |
 | 34 | ~~The quotations had no endpoint, so `/sales/quotations` was an `UnavailablePanel`~~ — **fixed in Phase 9 Wave 5**: the two tables, the service, the eight routes and the page are built; the screen lists the server's quotations and the row menu offers only the moves the status allows | `app/api/routers/quotations.py`, `sales/quotations` |
 | 35 | ~~The quotations page had no way to raise a quote, and a quote the customer took had no way to become a sale~~ — **fixed in Phase 9 Wave 5**: the form raises a **draft** with no price field (the server prices it, ACC-16), and an **accepted** quotation converts to a sale in **one transaction** | `components/quotations`, `app/services/quotation_service.py` |
-| 36 | ~~The notifications had no endpoint, so `/notifications` was an `UnavailablePanel` and the top bar's bell showed three invented rows~~ — **fixed in Phase 9 Wave 6**: the two tables, the service, the scheduled generator and the five routes are built, and both the page and the bell now read `GET /api/v1/notifications` (F-86) | `app/api/routers/notifications.py`, `notifications/page.tsx`, `components/layout/notifications-menu.tsx` |
+| 36 | ~~The notifications had no endpoint, so `/notifications` was an `UnavailablePanel` and the top bar's bell showed three invented rows~~ — **fixed in Phase 9 Wave 6**: the two tables, the service, the scheduled generator and the six routes are built, and both the page and the bell now read `GET /api/v1/notifications` (F-86) | `app/api/routers/notifications.py`, `notifications/page.tsx`, `components/layout/notifications-menu.tsx` |
 | 37 | ~~The inbox was guarded by `notifications.manage`, which only the Administrator held, so no other role could read its own alerts~~ — **fixed in Phase 9 Wave 6**: `notifications.view` joined the catalogue, every role holds it, and migration `0017` seeded it | `app/core/permissions.py`, `alembic/versions/0017_seed_notifications_view.py` |
 | 38 | ~~The notification settings screen held five invented preferences in local state with no save button~~ — **fixed in Phase 9 Wave 6**: it reads and writes `GET`/`PATCH /api/v1/notifications/preferences`, and the toggles show the server's answer | `settings/notifications/page.tsx`, `lib/api/notifications.ts` |
-| 39 | ~~The bank details had no endpoint, so the payment settings screen could not show the shop's own banking details~~ — **fixed in Phase 9 Wave 7**: the `bank_accounts` table, the service and the four routes are built, and the screen lists the server's accounts, marks the default, and lets the owner add, edit and retire one | `app/api/routers/settings.py`, `app/services/bank_account_service.py`, `components/settings/bank-accounts.tsx` |
+| 39 | ~~The bank details had no endpoint, so the payment settings screen could not show the shop's own banking details~~ — **fixed in Phase 9 Wave 7**: the `bank_accounts` table, the service and the five routes are built, and the screen lists the server's accounts, marks the default, and lets the owner add, edit and retire one | `app/api/routers/settings.py`, `app/services/bank_account_service.py`, `components/settings/bank-accounts.tsx` |
 | 40 | ~~The appearance screen held five invented hex colours and could not save them~~ — **fixed in Phase 9 Wave 7**: the palette is read from and written to `GET`/`PUT /api/v1/settings/appearance`; the screen shows the server's overrides, applies them to the document, and the editor sends only the tokens the operator actually changed | `app/api/routers/settings.py`, `app/services/appearance_service.py`, `components/settings/appearance-palette.tsx` |
 | 41 | ~~A tender used on a posted sale could not be taken out of service without deleting it~~ — **fixed in Phase 9 Wave 7**: `PATCH /api/v1/payment-methods/{id}` switches a tender off, the endpoint refuses to deactivate the last active tender, and a tender in use is never deleted | `app/api/routers/sales.py`, `app/services/payment_method_service.py`, `components/settings/payment-methods.tsx` |
 

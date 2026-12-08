@@ -122,6 +122,55 @@ policy — your manager can raise it.
 > system writes it. If the customer comes back with the provisional
 > receipt, that reference is what finds the sale.
 
+### 2.7 Quotations
+
+A **quotation** is a priced offer — what the medicine would cost, and
+on what terms. It is not a sale. Nothing is reserved, nothing is taken
+off the shelf, and no money changes hands when you raise one.
+
+**Cashier**, **Pharmacist**, **Manager** or **Administrator**.
+
+**To raise one:**
+
+1. Open **Sales → Quotations**.
+2. Click **New quotation**.
+3. Choose the customer — or leave it as the walk-in customer if the
+   quote is for somebody who will not come back.
+4. Add each medicine, its unit and the quantity.
+5. Set the **valid until** date, and add any terms or notes the customer
+   should see.
+6. **Save.**
+
+> **You do not type the price.** The quotation is priced by the server
+> from the same rules the till uses, so a quote and the sale that follows
+> it cannot disagree about the price. You set the quantity and the
+> discount; the system does the arithmetic.
+
+**To send it:** open the quotation and choose **Send to customer**. The
+status changes from **Draft** to **Sent**. Sending is what records that
+the customer has been told.
+
+**When the customer accepts:**
+
+1. Open the quotation and choose **Mark as accepted**.
+2. Choose **Convert to sale**.
+
+The sale is created from the quotation in **one transaction** — the
+stock moves, the money is recorded, and the quotation is marked
+**Converted**. Either all of that happened or none of it did.
+
+If the customer says no, choose **Mark as rejected**.
+
+> **A quotation does not hold the stock.** Between the quote and the
+> conversion, another customer may have bought the medicine. The
+> quotation tells the customer what it would cost, not what is waiting
+> for them. Check the stock before you promise a delivery date.
+
+> **The menu only offers what the quotation can do next.** A draft can
+> be sent, a sent quote can be accepted or rejected, and an accepted
+> quote can be turned into a sale. A quote that has already been
+> converted, rejected or has expired has nothing left to do.
+
 ---
 
 ## 3. Prescriptions
@@ -231,12 +280,67 @@ reason is not.
 > a mistake at the till — it is a way to record what actually happened to
 > the goods.
 
-### 4.4 Transfers between locations
+### 4.4 Stock counts
+
+A **count** is when somebody walks the shelves and writes down what is
+actually there. It is not an adjustment: a count is the *evidence*, and
+the correction follows from it.
+
+**Inventory Clerk**, **Manager** or **Administrator**.
+
+1. Open **Inventory → Counts**.
+2. Click **New count** and choose the location.
+3. Add each line — the medicine, the batch, and the quantity you counted.
+4. **Post** the count.
+
+> **A count moves nothing until it is posted.** Opening a count and
+> typing the numbers changes no stock at all. Posting is what compares
+> what you found with what the system believed, and writes the
+> differences into the stock ledger.
+
+Three things to know about the posting:
+
+- **The system's quantity is taken at the moment you post**, not when you
+  opened the count. If the shelf was sold from while you were counting,
+  the variance is against the quantity as it was when you pressed Post.
+- **A line you left empty was not counted.** It posts nothing at all —
+  which is not the same as a line you counted as zero. If you did not
+  count it, leave it blank; do not type a zero to mean "I did not look".
+- **The variance is signed.** A count that came up short is not the same
+  as one that came up rich, and the page shows which.
+
+> **Post the count on the same day you did it.** A count posted a week
+> later is compared against a shelf that has moved on, and the variance
+> will be somebody else's.
+
+### 4.5 Transfers between locations
 
 Moving stock from one place to another is a **transfer**, not an
 adjustment: the quantity leaves one place and arrives at the other, and
 the total across the shop does not change. A transfer out and a transfer
 in of the same item in the same quantity is **not** a mistake.
+
+A transfer has **two acts**, and the screen shows both:
+
+- **Dispatch** — the quantity leaves the source and is on its way.
+- **Receive** — the quantity has arrived at the destination.
+
+1. Open **Inventory → Transfers**.
+2. Click **New transfer**. Choose the **from** and the **to** location,
+   then add the items and the quantities.
+3. **Save.** The transfer is a draft and has moved nothing yet.
+4. When the stock is physically picked up, **Dispatch** it.
+5. When it arrives, **Receive** it.
+
+> **Dispatch and Receive are separate acts, and a transfer is not
+> finished until both have happened.** A dispatched transfer that is
+> never received is stock on a trolley — the system says so, and the
+> stock is still out of the source.
+
+> **The quantity leaves on dispatch and arrives on receive.** The two
+> halves are the same number, and the system writes both. If the goods
+> arrive damaged or short, that is a **new** adjustment at the
+> destination — not a change to the transfer.
 
 ---
 
@@ -533,6 +637,12 @@ is a recorded, attributed action.
 | **Reversal** | Undo a posted expense or income entry. The original stays. |
 | **Batch** | A quantity of one medicine with one expiry date. |
 | **FEFO** | First to expire, first out. The system picks the batch for you. |
+| **Stock count** | Counting the shelves and recording what is actually there. It moves nothing until it is posted. |
+| **Variance** | The signed difference between what was counted and what the system believed. Short and over are not the same. |
+| **Transfer** | Moving stock from one place to another. It leaves on dispatch and arrives on receive. |
+| **Dispatch / Receive** | The two acts of a transfer. The first takes the stock out of the source; the second puts it into the destination. |
+| **Quotation** | A priced offer. Not a sale — it reserves no stock and posts nothing to the ledger. |
+| **Convert to sale** | Turning an accepted quotation into a real sale, in one transaction. |
 | **Batch override** | Selling a different batch than the one the system picked. Pharmacist or Manager, and it is recorded. |
 | **Quarantine** | A batch that must not be sold — recalled, or under investigation. |
 | **Register** | The cash drawer for a shift, and the record of what went through it. |
@@ -552,6 +662,9 @@ is a recorded, attributed action.
 | "May I open offline selling on this terminal?" | The manager |
 | "This terminal is lost." | The manager, **immediately** |
 | "The stock does not match." | The manager or the inventory clerk |
+| "Do I post the count or leave it as a draft?" | The manager or the inventory clerk |
+| "The transfer was dispatched but never received." | The manager or the inventory clerk |
+| "May I give this discount on a quotation?" | The manager |
 | "I cannot sign in." | The manager |
 | "The network is down." | The manager — but the till still works, so keep selling |
 

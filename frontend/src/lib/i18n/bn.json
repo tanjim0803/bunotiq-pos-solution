@@ -714,8 +714,6 @@
   "finance.income.searchPlaceholder": "আয় খুঁজুন...",
   "finance.payments.searchPlaceholder": "পরিশোধ খুঁজুন...",
   "finance.transactions.searchPlaceholder": "লেনদেন খুঁজুন...",
-  "common.notAvailableInThisBuild": "এই সুবিধাটি এই বিল্ডে উপলব্ধ নয়।",
-  "common.notAvailableInThisBuild.detail": "সার্ভার এখনো এটি পরিবেশন করে না, তাই পর্দায় আসল তথ্য দেখানো যায় না।",
   "inventory.categories.title": "ক্যাটাগরি",
   "inventory.categories.subtitle": "শেলফের ওষুধগুলোকে ক্যাটাগরিতে সাজান।",
   "inventory.categories.add": "ক্যাটাগরি যোগ করুন",

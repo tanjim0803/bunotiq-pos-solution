@@ -125,6 +125,41 @@ async def _seed_empty_medicine() -> str:
     return medicine_id
 
 
+async def _seed_unstocked_medicine() -> str:
+    """A medicine that has **never** been stocked.
+
+    No batch, no stock row, no figure at all. It is the most low-stock
+    item there is, and it is the one the join used to drop: an **inner**
+    join to the totals found no row to join to, so the medicine vanished
+    from the low list and from the dashboard's count — while the shop
+    was about to be asked for it and could not supply it.
+    """
+    return await _seed_medicine(reorder_level="10")
+
+
+async def _all_low_medicine_ids(client) -> set[str]:
+    """Every medicine the `low` filter returns, across all its pages.
+
+    The list is paginated, `page_size` is capped at 100, and the test
+    database accumulates committed writes — so a single page cannot be
+    held against the dashboard's global count. Walking every page is
+    what makes the comparison exact whatever else is in the catalogue.
+    """
+    ids: set[str] = set()
+    page = 1
+    while True:
+        response = await client.get(
+            "/api/v1/medicines",
+            params={"stock_status": "low", "page_size": 100, "page": page},
+        )
+        assert response.status_code == 200, response.text
+        batch = response.json()
+        ids.update(row["id"] for row in batch)
+        if len(batch) < 100:
+            return ids
+        page += 1
+
+
 # --- the medicine list --------------------------------------------------------
 
 
@@ -137,12 +172,8 @@ async def test_the_medicine_list_low_filter_returns_only_the_low_medicines(
     low = await _seed_low_medicine()
     healthy = await _seed_healthy_medicine()
 
-    response = await client.get(
-        "/api/v1/medicines", params={"stock_status": "low", "page_size": 100}
-    )
+    ids = await _all_low_medicine_ids(client)
 
-    assert response.status_code == 200, response.text
-    ids = {row["id"] for row in response.json()}
     assert low in ids
     assert healthy not in ids
 
@@ -183,6 +214,81 @@ async def test_the_medicine_list_low_filter_excludes_the_healthy_medicines(
 
     assert response.status_code == 200, response.text
     assert healthy not in {row["id"] for row in response.json()}
+
+
+# --- a medicine with no stock at all -------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_the_low_filter_includes_a_medicine_that_was_never_stocked(
+    owner_client,
+) -> None:
+    """A medicine with no stock rows is the lowest there is, so it is low.
+
+    The `on_hand <= 0` clause exists for exactly this case. An inner
+    join to the stock totals made the clause unreachable for the one
+    situation it was written for: there is no totals row to join to, so
+    the medicine was dropped before the condition was ever applied.
+    """
+    client, _headers = owner_client
+    unstocked = await _seed_unstocked_medicine()
+
+    ids = await _all_low_medicine_ids(client)
+
+    assert unstocked in ids
+
+
+@pytest.mark.asyncio
+async def test_the_dashboard_counts_a_medicine_that_was_never_stocked(
+    owner_client,
+) -> None:
+    """The dashboard counted the same set the filter returns.
+
+    The two read one definition, so an unstocked medicine is in the
+    filter's answer and in the count. When they were read through an
+    inner join they agreed with each other — and both were wrong.
+    """
+    client, _headers = owner_client
+    unstocked = await _seed_unstocked_medicine()
+
+    dashboard = await client.get("/api/v1/dashboard")
+    assert dashboard.status_code == 200, dashboard.text
+    stats = dashboard.json()["data"]["stats"]
+
+    ids = await _all_low_medicine_ids(client)
+
+    assert unstocked in ids
+    assert len(ids) == stats["low_stock_count"]
+
+
+@pytest.mark.asyncio
+async def test_the_dashboard_reports_an_unstocked_medicine_as_out_of_stock(
+    owner_client,
+) -> None:
+    """It has nothing on hand, so the out-of-stock count includes it.
+
+    The figures read `NULL` rather than zero through the outer join, and
+    `NULL` is not a quantity — `NULL <= 0` is `NULL`, so the medicine
+    would be judged by no clause at all and would fall out of both the
+    count and the filter. That the count moves at all is the proof the
+    coalescing works; the on-screen panel holds only the eight lowest
+    items, so it is the count and the filter that are asserted here.
+    """
+    client, _headers = owner_client
+
+    before = await client.get("/api/v1/dashboard")
+    assert before.status_code == 200, before.text
+    before_stats = before.json()["data"]["stats"]
+
+    unstocked = await _seed_unstocked_medicine()
+
+    response = await client.get("/api/v1/dashboard")
+    assert response.status_code == 200, response.text
+    stats = response.json()["data"]["stats"]
+
+    assert stats["low_stock_count"] == before_stats["low_stock_count"] + 1
+    assert stats["out_of_stock_count"] == before_stats["out_of_stock_count"] + 1
+    assert unstocked in await _all_low_medicine_ids(client)
 
 
 # --- the stock list -----------------------------------------------------------
@@ -261,12 +367,7 @@ async def test_the_low_filter_agrees_with_the_dashboards_low_stock_count(
     assert dashboard.status_code == 200, dashboard.text
     low_stock_count = dashboard.json()["data"]["stats"]["low_stock_count"]
 
-    filtered = await client.get(
-        "/api/v1/medicines", params={"stock_status": "low", "page_size": 100}
-    )
-    assert filtered.status_code == 200, filtered.text
-
-    assert len(filtered.json()) == low_stock_count
+    assert len(await _all_low_medicine_ids(client)) == low_stock_count
 
 
 # --- an unknown value is refused ----------------------------------------------

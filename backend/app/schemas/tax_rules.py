@@ -16,13 +16,22 @@ Three things this module is careful about:
 - **The rate stays provisional.** DEC-7 leaves the rate pending the
   pilot pharmacy, so nothing here invents one. An empty table resolves
   to zero tax, which is a valid, tested configuration.
+
+- **Unknown fields are refused, not dropped.** Both request schemas are
+  `extra="forbid"`, the way every other schema in this project is. It
+  matters most for `TaxRuleUpdate`, which has **no `code` field at
+  all**: the code is immutable (DEC-35), so a `PATCH` that sends one
+  must be *refused*. Without `extra="forbid"` Pydantic drops the
+  unknown field, the `PATCH` returns `200` as a no-op, and the client
+  believes the code changed when it did not — the "accepted and
+  silently ignored" bug class DEC-33 exists to prevent.
 """
 
 import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 #: The tax types the table's `CHECK` constraint allows.
 TaxType = Literal["sales", "exempt", "purchase"]
@@ -72,6 +81,8 @@ class TaxRuleCreate(BaseModel):
     **active** rules — a deactivated rule releases its code.
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     code: str = Field(min_length=1, max_length=30)
     name: str = Field(min_length=1, max_length=120)
     #: The rate, as a **ratio**: `"0.1500"` is 15%.
@@ -103,6 +114,8 @@ class TaxRuleUpdate(BaseModel):
     `PATCH` that cleared everything would retire the shop's tax
     configuration because somebody corrected a rule's name.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     name: str | None = Field(default=None, min_length=1, max_length=120)
     rate: str | None = Field(default=None, min_length=1, max_length=8)

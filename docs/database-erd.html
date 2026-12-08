@@ -561,9 +561,11 @@
         </p>
         <p class="lede">
           <strong>All 72 are built.</strong> This diagram is the full
-          contract, and every table in it is in the database. The live schema
-          at head <code>0018</code> carries 74 tables, 998 columns and 174
-          foreign keys &#8212; the two beyond this contract are
+          contract, and every table in it is in the database. It covers the
+          contract's <b>72 tables, 993 columns and 174 foreign keys</b> —
+          the figures the tiles below report. The <b>live</b> schema at head
+          <code>0018</code> carries two tables more, 74 and 998 columns: the
+          two beyond this contract are
           <code>audit_chain_state</code>, an internal table from migration
           <code>0011</code>, and <code>alembic_version</code>, which is
           Alembic's own.
@@ -1273,7 +1275,7 @@
      "enum": []
     }
    ],
-   "notes": "The POS hardcodes TAX_RATE = 0.1 today and ignores this table entirely. The default rate must be confirmed with the pilot pharmacy (DEC-7) — the seed must not assume 10%.",
+   "notes": "The hardcoded TAX_RATE = 0.1 was removed in Phase 6: the POS reads this table, and the table is written through /api/v1/tax-rules. The table is created empty and stays empty until the pilot sets a rule — an empty table resolves every sale to zero tax, which is a valid tested configuration. The default rate must be confirmed with the pilot pharmacy (DEC-7), so the seed must not assume 10%. A rule is deactivated, never deleted, and its code is immutable (DEC-35).",
    "indexes": "IDX (is_active, tax_type); partial UQ (code) WHERE is_active.",
    "constraints": "CHECK (rate >= 0 AND rate <= 1); CHECK (tax_type IN ('sales','exempt','purchase')); CHECK (effective_to IS NULL OR effective_to >= effective_from).",
    "relationships": "",
@@ -2261,7 +2263,7 @@
      "enum": []
     }
    ],
-   "notes": "The catalogue is 70 permissions in 15 groups after the corrections in spec §6, the Phase 5 sync permissions, the Phase 8 audit-integrity, device-revocation and session-binding permissions and Wave 6's notifications.view: inventory 9, sales 10, purchases 5, customers 5, finance 5, reports 7, settings 6, prescriptions 6, sync 4, dashboard 1, stock 4, devices 3, audit_logs 2, notifications 2 and help 1 — 70 in all. The authoritative count is whatever the catalogue file contains at seed time; the Administrator role must be seeded with every permission in this table, not the current 24 of 41. A typo in permission_key creates a silently unreachable permission, so the seed validates every key against the catalogue file and fails the migration on a mismatch. The four sync permissions are sync.push, sync.pull, sync.view_conflicts and sync.resolve_conflicts — reading a conflict and resolving one are separate rights, because resolving may discard an operation the server has already seen.",
+   "notes": "The catalogue is 70 permissions in 15 groups after the corrections in spec §6, the Phase 5 sync permissions, the Phase 8 audit-integrity, device-revocation and session-binding permissions and Wave 6's notifications.view: inventory 9, sales 10, purchases 5, customers 5, finance 5, reports 7, settings 6, prescriptions 6, sync 4, dashboard 1, stock 4, devices 3, audit_logs 2, notifications 2 and help 1 — 70 in all. The authoritative count is whatever the catalogue file contains at seed time; the Administrator role must be seeded with every permission in this table, and it is - all 70 of them. A typo in permission_key creates a silently unreachable permission, so the seed validates every key against the catalogue file and fails the migration on a mismatch. The four sync permissions are sync.push, sync.pull, sync.view_conflicts and sync.resolve_conflicts — reading a conflict and resolving one are separate rights, because resolving may discard an operation the server has already seen.",
    "indexes": "UQ (permission_key); IDX (group_key).",
    "constraints": "",
    "relationships": "",
@@ -6899,7 +6901,7 @@
      "enum": []
     }
    ],
-   "notes": "The frontend supports only four types — restock is missing, and Expiry has records but no tile (F-35). The schema carries all five. The quantity_before/quantity_after on each line are recomputed server-side, never accepted from the client.",
+   "notes": "The frontend supports all five types — restock was the one it was missing, and it now serves it (F-35, Phase 9 Wave 4). The schema carries all five. The quantity_before/quantity_after on each line are recomputed server-side, never accepted from the client.",
    "indexes": "UQ (adjustment_number); UQ (idempotency_key) WHERE idempotency_key IS NOT NULL; IDX (adjustment_type); IDX (location_id, created_at DESC).",
    "constraints": "CHECK (adjustment_type IN ('addition','subtraction','expiry','damage','restock')); CHECK (status IN ('draft','posted','cancelled')).",
    "relationships": "",

@@ -30,6 +30,16 @@ is applied differently:
   stock page is a shelf, not a summary. The rows with nothing on them are
   not returned: a row of zero stock is an **out-of-stock** row, and the
   `in_stock` / `out_of_stock` filters already answer for those.
+
+**A medicine with no stock at all is the lowest there is.** The join to
+the totals is an **outer** join, so a medicine that has never been
+stocked — no batch, no row, no figure — is still judged, against
+coalesced zeros. An inner join dropped it: there is no totals row to
+join to, so the medicine vanished from the low list and from the
+dashboard's count. That is the worst possible item to hide — it is the
+medicine the shop is about to be asked for and cannot supply — and the
+`on_hand <= 0` clause was written precisely to catch it. The clause was
+unreachable for exactly the case that needs it most.
 """
 
 import uuid
@@ -91,6 +101,31 @@ def medicine_stock_totals() -> FromClause:
     )
 
 
+def zero_filled_on_hand(totals: FromClause) -> ColumnElement[Decimal]:
+    """`on_hand` from the totals, as zero when there is no totals row.
+
+    An **outer** join leaves `on_hand` as `NULL` for a medicine that has
+    no stock rows at all. `NULL` is not a quantity, and `NULL <= 0` is
+    `NULL` rather than true — so the medicine would be judged by no
+    clause at all and would appear in neither the low list nor the
+    out-of-stock list. It would disappear.
+
+    The coalescing is applied **after** the join, here, rather than
+    inside the totals subquery: a subquery that coalesced its own
+    figures would still have **no row** for a medicine with no stock, and
+    an outer join to a missing row is a missing row.
+    """
+    return func.coalesce(totals.c.on_hand, Decimal("0"))
+
+
+def zero_filled_available(totals: FromClause) -> ColumnElement[Decimal]:
+    """`available` from the totals, as zero when there is no totals row.
+
+    The companion to `zero_filled_on_hand`, and for the same reason.
+    """
+    return func.coalesce(totals.c.available, Decimal("0"))
+
+
 def low_stock_condition(totals: FromClause) -> ColumnElement[bool]:
     """The condition that says a medicine is low on stock.
 
@@ -112,10 +147,18 @@ def low_stock_condition(totals: FromClause) -> ColumnElement[bool]:
     The comparison is `<=`, not `<`: a medicine sitting **exactly** at its
     reorder level is due to be reordered, and treating it as "fine" is how
     a shop runs out of something it still says it has.
+
+    The figures are coalesced to zero first, so a medicine joined with an
+    **outer** join — one with no stock rows at all — reads as zero on
+    hand, and the `on_hand <= 0` clause reaches it. Without the
+    coalescing, `NULL <= 0` is `NULL`, and the medicine is judged by the
+    first clause alone, where `NULL <= reorder_level` is also `NULL`; the
+    medicine is then in neither the low list nor the out-of-stock list.
+    It disappears.
     """
     return or_(
-        totals.c.available <= Medicine.reorder_level,
-        totals.c.on_hand <= 0,
+        zero_filled_available(totals) <= Medicine.reorder_level,
+        zero_filled_on_hand(totals) <= 0,
     )
 
 
@@ -126,12 +169,16 @@ def low_stock_medicine_ids() -> Select[uuid.UUID]:
     remember to join the totals to the medicine before the condition can
     be applied. The condition needs `medicines.reorder_level`, so the
     join is part of the query, not the caller's job.
+
+    The join is an **outer** join, and the totals are coalesced to zero,
+    so a medicine with no stock rows at all is judged rather than
+    dropped. See the module docstring.
     """
     totals = medicine_stock_totals()
     return (
         select(Medicine.id)
         .select_from(Medicine)
-        .join(totals, totals.c.medicine_id == Medicine.id)
+        .outerjoin(totals, totals.c.medicine_id == Medicine.id)
         .where(low_stock_condition(totals))
     )
 
@@ -148,7 +195,7 @@ def low_stock_medicine_ids_for(
     return (
         select(Medicine.id)
         .select_from(Medicine)
-        .join(totals, totals.c.medicine_id == Medicine.id)
+        .outerjoin(totals, totals.c.medicine_id == Medicine.id)
         .where(Medicine.id.in_(medicine_ids))
         .where(low_stock_condition(totals))
     )

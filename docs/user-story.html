@@ -773,7 +773,10 @@
       <strong>Today, this epic is the prototype's weakest point.</strong> The cart
       line is <code>{id, qty}</code> against an aggregate stock — no batch, no
       expiry, no FEFO. Both footer buttons clear the cart; there is no payment
-      step. Tax is <code>TAX_RATE = 0.1</code>, hardcoded. The search does not
+      step. Tax resolves from <code>tax_rules</code>, honouring
+      <code>tax_included_in_price</code> and the
+      <code>Sales</code>/<code>Exempt</code>/<code>Purchase</code> type — the
+      hardcoded <code>TAX_RATE = 0.1</code> is gone. The search does not
       match barcode despite the scanner hint. The customer-group discount is
       defined on the Groups page and never applied at the till. None of the
       twelve prototype gaps in the POS are cosmetic.
@@ -1127,7 +1130,7 @@
       <div class="so-that"><b>so that</b> the reason for every difference is on record.</div>
 
       <ul class="ac">
-        <li>Types are <code>addition</code> · <code>subtraction</code> · <code>expiry</code> · <code>damage</code> · <b>restock</b> — the prototype has four types and is missing <code>restock</code>.</li>
+        <li>Types are <code>addition</code> · <code>subtraction</code> · <code>expiry</code> · <code>damage</code> · <b>restock</b> — all <b>five</b> types are supported; <code>restock</code> was the one the prototype was missing, and the adjustment screen now serves it.</li>
         <li>The <b>summary tiles include every type</b> — <code>Expiry</code> has records in the prototype but no tile of its own.</li>
         <li><code>quantity_before</code> and <code>quantity_after</code> are recomputed server-side.</li>
         <li>Adjustments are batch-specific, with per-line before/after — the header alone cannot hold which batches moved.</li>
@@ -1617,8 +1620,8 @@
       <p>
         The owner hires a new cashier and gives them too much. Later, a
         prescription is read by someone who should not have read it. The
-        permission matrix exists to stop both — and today the Administrator
-        does not even have all 41 permissions it should have.
+        permission matrix exists to stop both — and the Administrator is
+        seeded with all 70 permissions it should have.
       </p>
     </div>
 
@@ -1626,11 +1629,11 @@
 
     <div class="story">
       <div class="as-a"><b>As an</b> owner,</div>
-      <div class="i-want"><b>I want</b> the Administrator role seeded with all 41 permissions,</div>
+      <div class="i-want"><b>I want</b> the Administrator role seeded with all 70 permissions,</div>
       <div class="so-that"><b>so that</b> I am never locked out of my own system by a default set.</div>
 
       <ul class="ac">
-        <li>The Administrator currently has <b>24 of 41</b>. It omits all five <code>settings.*</code> permissions, plus <code>inventory.deleteMedicine</code>, <code>inventory.stockTransfers</code>, <code>sales.editSales</code>, <code>sales.manageQuotations</code>, <code>purchases.createPurchaseOrders</code>, <code>purchases.approveOrders</code>, <code>purchases.processReturns</code>, <code>customers.manageGroups</code>, <code>finance.manageExpenses</code>, <code>finance.cashRegister</code> and <code>reports.taxReports</code>.</li>
+        <li>The Administrator has <b>all 70</b> permissions in the catalogue — it omits none. The catalogue is 70 keys in 15 groups, and 184 grants are seeded across the five roles (administrator 70, pharmacist 41, cashier 14, inventory-clerk 21, manager 38).</li>
         <li>The Roles page's hardcoded <b>"All Access" tag is a false statement</b> — it is replaced by a computed indicator.</li>
         <li>The seed validates every permission key against the catalogue and <b>fails the migration on a mismatch</b>.</li>
       </ul>

@@ -344,9 +344,10 @@ Both are short enough to read in one go, and every entry carries a
 
 - `PUBLIC_ROUTE_ALLOWLIST` — eight routes that are open to the world: the
   health and readiness probes, the login route, the owner bootstrap, the
-  two password-reset routes, and the root pointer.
-- `SELF_SERVICE_ROUTES` — nine routes that act on the caller's own
-  session, password, profile or two-factor enrolment.
+  two password-reset routes, the auth config read, and the root pointer.
+- `SELF_SERVICE_ROUTES` — eleven routes that act on the caller's own
+  session, password, profile, two-factor enrolment or notification
+  preferences.
 
 `DYNAMICALLY_GUARDED_ROUTES` holds one route — the reports route, whose
 permission is resolved from the report's `kind` at request time, which a
@@ -361,12 +362,12 @@ cd backend
 ruff check .                  # All checks passed!
 ruff format --check .         # 277 files already formatted
 mypy app                      # Success: no issues found in 199 source files
-pytest -q                     # 1103 passed
+pytest -q                     # 1108 passed
 python -m scripts.security_check   # PASSED: no critical or high findings
 ```
 
 **Re-verified after Phase 9 Wave 7** (the bank accounts, the appearance and
-the tender switch). Wave 7 added six routes and the gate was run again: it
+the tender switch). Wave 7 added eight routes and the gate was run again: it
 found **no findings**, so every new route declares a permission, every new
 write is CSRF-protected, and every permission key is real. Two **High**
 findings that Wave 6 had left open were closed at the same time —
@@ -376,6 +377,30 @@ preferences, and the endpoint takes no member id, so the row written is the
 caller's own), and they now sit in `SELF_SERVICE_ROUTES` with their reasons.
 The migration round-trip was run too: upgrade to head → downgrade to base →
 upgrade to head again, all **OK**.
+
+**Re-verified after Phase 9 Wave 8** (closing the loop). Wave 8 added **no
+routes** — it closed the eleven that earlier waves had built, and rewrote the
+contract document to match what is actually there. The gate was run again
+anyway, and it found **no findings**: no route was left unguarded, no
+permission key was invented, and no write was left without CSRF. Two
+**Medium** findings were closed by the same sweep:
+
+- `PATCH /api/v1/tax-rules/{id}` accepted a `code` field and **silently
+  dropped it**. The tax rule's code is immutable (DEC-35), so a client that
+  sent a new code got `200 OK` back and believed the code had changed. The
+  schema now refuses unknown fields (`extra="forbid"`), so the same request
+  gets `422` and the code is untouched.
+- `GET /api/v1/stock/medicines?stock_status=low` — and the dashboard's
+  low-stock count, which reads the same definition — **omitted** any
+  medicine that had never been stocked. The join to the stock totals was an
+  inner join, so a medicine with no batch and no stock row had no totals row
+  to join to and simply vanished. The join is now an **outer** join with the
+  figures coalesced to zero, so a medicine that has never been stocked is
+  judged against zero and is correctly reported as out of stock. A medicine
+  with no stock at all is the lowest there is.
+
+The migration round-trip was run again: upgrade to head → downgrade to base →
+upgrade to head again, all **OK**, back at `0018_bank_and_appearance`.
 
 The permission catalogue is checked against the **seeded table**, not
 against a frontend mirror:
