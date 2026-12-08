@@ -318,42 +318,95 @@ internally. DEC-7's **rate** stays provisional pending the pilot pharmacy, so th
 wave **builds the CRUD and does not invent a rate**. An empty table resolves to
 zero tax, which is a valid, tested configuration.
 
-- [ ] 2.1 **Schema** — `backend/app/schemas/tax_rules.py`: `TaxRuleResponse`,
+- [x] 2.1 **Schema** — `backend/app/schemas/tax_rules.py`: `TaxRuleResponse`,
   `TaxRuleCreate`, `TaxRuleUpdate` (all-optional), `TaxRuleListResponse`. The
   `rate` is a **ratio** (`0.1500` is 15%) and travels as a **string** at the
   column's own scale (`NUMERIC(7,4)`), like every other money and rate figure.
   `tax_type` is a closed `Literal` matching the table's `CHECK`.
-- [ ] 2.2 **Service** — `backend/app/services/tax_rule_service.py`: list (with
+  **Done**: `TaxRuleResponse`, `TaxRuleCreate` and `TaxRuleUpdate` were created
+  in `backend/app/schemas/tax_rules.py`. `TaxRuleListResponse` was **not** —
+  the list route returns a bare `list[TaxRuleResponse]`, so the envelope would
+  have been a shape nothing used. `rate` is a `str` on every one of the three,
+  and `tax_type` is a `Literal["sales", "exempt", "purchase"]`
+- [x] 2.2 **Service** — `backend/app/services/tax_rule_service.py`: list (with
   `is_active`/`tax_type` filters and pagination), get, create, update, deactivate.
   The **code is unique among active rules** (the table's partial unique index) and
   a deactivated rule releases its code.
-- [ ] 2.3 **Router** — `backend/app/api/routers/tax_rules.py`:
+  **Done**: `backend/app/services/tax_rule_service.py` — the only writer to
+  `tax_rules`. `_code_is_taken` counts **active** rules only, so it mirrors the
+  partial unique index rather than the column's nominal uniqueness; a
+  deactivated rule therefore releases its code, and reactivating one whose code
+  another active rule has since taken is refused
+- [x] 2.3 **Router** — `backend/app/api/routers/tax_rules.py`:
   `GET /api/v1/tax-rules`, `POST /api/v1/tax-rules`, `GET /api/v1/tax-rules/{id}`,
   `PATCH /api/v1/tax-rules/{id}`. Read needs `settings.general_settings`; write
   needs `settings.general_settings` **and** CSRF. Registered in
   `backend/app/api/routes.py`.
-- [ ] 2.4 **The default rule** — `is_default` is **exactly one** rule at a time.
+  **Done**: five routes, not four — the plan's list has no `DELETE`, but
+  2.5 requires a rule to be deletable when it has **never** been used, so
+  `DELETE /tax-rules/{id}` was added and refuses a referenced rule with
+  `409 tax_rule.in_use`. The **list route was missing its permission guard**
+  when first written and a test caught it: `GET /tax-rules` returned `200` to a
+  user with no permissions. Every route now declares
+  `Depends(RequirePermission("settings.general_settings"))`
+- [x] 2.4 **The default rule** — `is_default` is **exactly one** rule at a time.
   Setting a new default demotes the old one in the same transaction, so
   `pricing_service`'s resolution can never find two defaults or none.
-- [ ] 2.5 **Deactivation, not deletion** — a rule that has been used on a sale is
+  **Done**: `_demote_default` clears the old default in the **same** transaction
+  as the new one, so there is never a moment with two or with none. The
+  uniqueness is **per `tax_type`** — a shop may have one default sales rule and
+  one default purchase rule — which is what
+  `pricing_service.resolve_tax` looks up (`is_default and tax_type == …`)
+- [x] 2.5 **Deactivation, not deletion** — a rule that has been used on a sale is
   **deactivated** (`is_active = false`), never deleted: `sale_items.tax_rule_id`
   points at it and the receipt's tax snapshot must keep its reference. Deleting a
   referenced rule is refused.
-- [ ] 2.6 **Tests** — the CRUD, the code's partial uniqueness and release, the
+  **Done**: `update_tax_rule` handles `is_active`, and `delete_tax_rule` refuses
+  a rule that `rule_is_referenced` finds on a sale line (`409 tax_rule.in_use`)
+  or that is the current default (`409 tax_rule.is_default`). The **default
+  cannot be retired** — that would leave the shop with no default without
+  anybody having decided it — so the operator moves the default first. The
+  **code is immutable**: a rule with the wrong code is retired and replaced,
+  never edited
+- [x] 2.6 **Tests** — the CRUD, the code's partial uniqueness and release, the
   one-default rule, the deactivation of a referenced rule, the `422` on an unknown
   `tax_type`, the rate as a string at `NUMERIC(7,4)`, the permission and CSRF
   guards, and that `pricing_service` picks up a newly created default on the next
   sale.
-- [ ] 2.7 **Frontend** — `frontend/src/lib/api/tax-rules.ts` (new module) and
+  **Done**: `backend/tests/test_tax_rules_api.py`, 27 tests. The guard test is
+  the one that found the missing permission on the list route
+- [x] 2.7 **Frontend** — `frontend/src/lib/api/tax-rules.ts` (new module) and
   `frontend/src/app/(dashboard)/settings/tax/page.tsx` rewritten from
   `UnavailablePanel` to a real list, a create form and a deactivate action, with
   the **rate shown as a percentage** and the server's ratio sent back unchanged.
   `UNAVAILABLE_ENDPOINTS.taxRules` is deleted. The i18n namespace
   `settings.tax.*` gains the new keys in **both** locales, written from one table
   of `[key, english, bangla]` triples as Phase 7 did.
-- [ ] 2.8 **Docs** — `docs/api-contracts.md` §12 gains the four endpoints and the
+  **Done**: `frontend/src/lib/api/tax-rules.ts` (new module) and
+  `frontend/src/components/settings/tax-rules.tsx` (new component), and the page
+  rewritten off `UnavailablePanel`. The **old screen's four invented rules** at
+  10%, 5%, 0% and 10% and its "Default Tax Rate (%)" field holding `10` are
+  gone — that field only appears once somebody opens the create form, and it
+  starts empty. `UNAVAILABLE_ENDPOINTS.taxRules` is deleted. 26 new keys in each
+  locale (1212 in each)
+- [x] 2.8 **Docs** — `docs/api-contracts.md` §12 gains the four endpoints and the
   `tax_rule.*` error codes; §19's tax row is rewritten to record that it is
   closed. `docs/decisions.md` gains the decision on deactivation-over-deletion.
+  **Done**: `docs/api-contracts.md` gains a new **§12.2** documenting all five
+  endpoints, the rate-as-a-ratio-and-a-string rule, the four rules (code
+  uniqueness among active rules, one default per `tax_type`, deactivate-never-
+  delete, code immutable) and the four `tax_rule.*` error codes; §12's two
+  "no" rows flip to "yes"; §19's tax row moves **out** of the "specified but
+  not built" table into a closed-gap paragraph beneath it, following the
+  `stock_status=low` precedent; the endpoint count goes 159 → **164**.
+  `docs/decisions.md` gains **DEC-35** (a tax rule is deactivated, never
+  deleted; the code is immutable) with its summary-table row and a change-log
+  row. The stale "the POS hardcodes `TAX_RATE = 0.1` and ignores this table
+  entirely" claim was in **six** files, not the two the plan named, and all six
+  were corrected: `docs/data-dictionary.md`, `docs/database-planning.md`,
+  `docs/product-specifications.md` §5.5, `docs/features-planning.md` (F-19, F-92),
+  `docs/decisions.md` (DEC-33's worked example) and
+  `backend/app/models/tax_rules.py`'s docstring
 
 ### Wave 3 — Pharmacy profile and the remaining settings reads
 

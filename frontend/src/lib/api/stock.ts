@@ -205,7 +205,6 @@ export const UNAVAILABLE_ENDPOINTS = {
   stockCounts: "/stock-counts",
   quotations: "/quotations",
   notifications: "/notifications",
-  taxRules: "/tax-rules",
   pharmacyProfile: "/settings/pharmacy",
   bankAccount: "/settings/payment/bank-account",
   securityPolicy: "/settings/security",

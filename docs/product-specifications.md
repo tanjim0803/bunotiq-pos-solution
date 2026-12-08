@@ -354,8 +354,10 @@ Client-sent values are **ignored and recomputed**, never compared.
   defined on the Groups page and promised on the Customers page, and never
   applied at the till.
 - **Tax** resolves from `tax_rules`, honouring `tax_included_in_price` and the
-  per-rule `Sales` / `Exempt` / `Purchase` type. The POS currently hardcodes
-  `TAX_RATE = 0.1` and ignores the Tax Settings page entirely.
+  per-rule `Sales` / `Exempt` / `Purchase` type. The POS's old hardcoded
+  `TAX_RATE = 0.1` is gone, and the Tax Settings page now **reads and writes
+  the server's own rules** through `/api/v1/tax-rules` — it does not invent
+  them.
 - Calculation order is fixed and **identical on the server, in the receipt and
   in reports**:
 

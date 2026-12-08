@@ -112,6 +112,11 @@ ERROR_CODES: dict[str, int] = {
     "customer.inactive": 422,
     "customer.group_not_found": 404,
     "customer.group_default_exists": 409,
+    # Tax
+    "tax_rule.not_found": 404,
+    "tax_rule.code_taken": 409,
+    "tax_rule.in_use": 409,
+    "tax_rule.is_default": 409,
     # Finance
     "register.not_found": 404,
     "register.session_already_open": 409,

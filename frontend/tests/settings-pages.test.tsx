@@ -5,6 +5,10 @@
  * values were literals in the markup or rows in a local `useState`
  * array, and **none** of them came from the server:
  *
+ * - **Tax** held four invented rules at 10%, 5%, 0% and 10%, and a
+ *   "Default Tax Rate (%)" field holding `10` — a rate the server never
+ *   chose and DEC-7 explicitly leaves provisional. Its "Add rule" button
+ *   pushed a row onto local state and its pencil button did nothing.
  * - **Security** typed in a minimum password length of 8, a session
  *   timeout of 30 minutes and 5 login attempts, and asserted three
  *   policy toggles. The policy is the **server's** — it lives in
@@ -25,6 +29,9 @@
  *
  * - Each screen says **which endpoint is missing**, by name.
  * - None of the invented values is on screen any more.
+ * - The **tax** screen reads the shop's real rules from
+ *   `GET /tax-rules`, shows the rate as a **percentage**, and sends the
+ *   server's own ratio back unchanged.
  * - The **payment** screen reads the shop's real tenders from
  *   `GET /payment-methods`.
  * - The **security** screen's password change **posts** to the server,
@@ -43,6 +50,7 @@ import {
 } from "@testing-library/react";
 import { MessageProvider } from "@/components/offline/message-provider";
 import type { PaymentMethod } from "@/lib/api/sales";
+import type { TaxRule, TaxRuleCreate, TaxRuleUpdate } from "@/lib/api/tax-rules";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -138,28 +146,81 @@ function renderPage(Page: React.ComponentType) {
   );
 }
 
+/** The tax rules the server holds. */
+let rules: TaxRule[] = [];
+
+/** The tax rules the screen created, recorded. */
+let createdRules: TaxRuleCreate[] = [];
+
+beforeEach(() => {
+  rules = [
+    {
+      id: "t1",
+      code: "VAT-15",
+      name: "VAT 15%",
+      rate: "0.1500",
+      tax_type: "sales",
+      tax_included_in_price: false,
+      applies_to_medicine_category_id: null,
+      is_default: true,
+      is_active: true,
+      effective_from: null,
+      effective_to: null,
+      created_by: null,
+      created_at: "2026-12-08T00:00:00Z",
+      updated_at: "2026-12-08T00:00:00Z",
+    },
+  ];
+
+  createdRules = [];
+});
+
+async function stubTaxApi(stubbed: TaxRule[] | null = null) {
+  if (stubbed) rules = stubbed;
+
+  vi.doMock("@/lib/api/tax-rules", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/api/tax-rules")>(
+      "@/lib/api/tax-rules"
+    );
+    return {
+      ...actual,
+      listTaxRules: vi.fn(async () => rules),
+      createTaxRule: vi.fn(async (body: TaxRuleCreate) => {
+        createdRules.push(body);
+        return { ...rules[0], ...body, id: "t2" };
+      }),
+      updateTaxRule: vi.fn(async (id: string, changes: TaxRuleUpdate) => ({
+        ...rules.find((r) => r.id === id)!,
+        ...changes,
+      })),
+    };
+  });
+}
+
 describe("the tax settings screen", () => {
-  it("says which endpoint is missing", async () => {
+  it("shows the rules the server holds", async () => {
+    await stubTaxApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/tax/page"
     );
     renderPage(Page);
 
     await waitFor(() => {
-      expect(screen.getByText(/not available in this build/i)).toBeTruthy();
+      expect(screen.getByText("VAT 15%")).toBeTruthy();
     });
 
-    expect(screen.getByText("/tax-rules")).toBeTruthy();
+    expect(screen.getByText("VAT-15")).toBeTruthy();
   });
 
   it("does not show the four invented tax rules", async () => {
+    await stubTaxApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/tax/page"
     );
     renderPage(Page);
 
     await waitFor(() => {
-      expect(screen.getByText(/not available in this build/i)).toBeTruthy();
+      expect(screen.getByText("VAT 15%")).toBeTruthy();
     });
 
     expect(screen.queryByText("Standard Sales Tax")).toBeNull();
@@ -168,19 +229,85 @@ describe("the tax settings screen", () => {
     expect(screen.queryByText("Purchase Tax")).toBeNull();
   });
 
-  it("does not offer a tax rate the server never chose", async () => {
+  it("shows the rate as a percentage, not as a ratio", async () => {
+    await stubTaxApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/tax/page"
     );
     renderPage(Page);
 
     await waitFor(() => {
-      expect(screen.getByText(/not available in this build/i)).toBeTruthy();
+      expect(screen.getByText("VAT 15%")).toBeTruthy();
+    });
+
+    // The server holds `"0.1500"`; the screen says 15%.
+    expect(screen.getByTestId("tax-rule-rate").textContent).toBe("15%");
+    expect(screen.queryByText(/0\.1500/)).toBeNull();
+  });
+
+  it("says so when the shop has configured no rule at all", async () => {
+    await stubTaxApi([]);
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/tax/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText(/No tax rules yet/i)).toBeTruthy();
+    });
+  });
+
+  it("does not offer a tax rate the server never chose", async () => {
+    await stubTaxApi([]);
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/tax/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText(/No tax rules yet/i)).toBeTruthy();
     });
 
     // The old screen's "Default Tax Rate (%)" held 10 — a number DEC-7
     // explicitly leaves provisional until the pilot pharmacy sets it.
-    expect(screen.queryByLabelText(/tax rate/i)).toBeNull();
+    // The rate field appears only once somebody opens the create form.
+    expect(screen.queryByLabelText(/rate/i)).toBeNull();
+  });
+
+  it("sends the server the ratio, not the percentage the operator typed", async () => {
+    await stubTaxApi([]);
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/tax/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText(/No tax rules yet/i)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /add a rule/i }));
+
+    fireEvent.change(screen.getByLabelText("Code"), {
+      target: { value: "VAT-20" },
+    });
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "VAT 20%" },
+    });
+    fireEvent.change(screen.getByLabelText("Rate (%)"), {
+      target: { value: "20" },
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /create the rule/i }),
+    );
+
+    await waitFor(() => {
+      expect(createdRules.length).toBe(1);
+    });
+
+    // The operator typed 20%; the server holds a ratio.
+    expect(createdRules[0].rate).toBe("0.2000");
+    expect(createdRules[0].code).toBe("VAT-20");
   });
 });
 

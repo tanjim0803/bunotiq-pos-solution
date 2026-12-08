@@ -6,17 +6,21 @@ The **finalised** REST contract for `/api/v1`. Every endpoint, its permission,
 its request and response shape, and the machine-readable error codes it can
 return.
 
-**Status:** implemented for Phases 1–8. **159 endpoints** are live under
+**Status:** implemented for Phases 1–8. **164 endpoints** are live under
 `/api/v1`, covering the Access, Catalogue, Stock, Sales, Customers,
 Purchasing, Prescriptions, Finance, Reports, Devices, Sync and Audit groups.
 
-**Five areas are specified but not built**, and every one of them is
+**Four areas are specified but not built**, and every one of them is
 recorded as an explicit gap in §19 below rather than left for someone to
-discover: **quotations** (§5.7), **notifications** (§11.2–§11.4), **tax-rule
-CRUD** (§12), **stock adjustments, transfers and counts** (§4.3–§4.7), and
-**pharmacy-profile CRUD** (§12). The frontend pages for these say so on the
-screen — they report that the endpoint is missing instead of inventing data
-or showing a control that does nothing.
+discover: **quotations** (§5.7), **notifications** (§11.2–§11.4), **stock
+adjustments, transfers and counts** (§4.3–§4.7), and **pharmacy-profile
+CRUD** (§12). The frontend pages for these say so on the screen — they
+report that the endpoint is missing instead of inventing data or showing a
+control that does nothing.
+
+**Tax-rule CRUD** (§12) was one of those gaps. It is now **built** —
+the schema, the service and the five routes — and §12.2 records the
+contract it now serves.
 
 **Source of truth:** `docs/product-specifications.md` §7 (rules),
 `docs/database-planning.md` (what a response contains),
@@ -2333,8 +2337,8 @@ Reads and writes `staff_members.notification_preferences`.
 | `GET`/`POST` | `/api/v1/payment-methods` | `settings.payment_settings` | **yes** (`GET` only) |
 | `PATCH` | `/api/v1/payment-methods/{id}` | `settings.payment_settings` | **no** |
 | `GET`/`PATCH` | `/api/v1/settings/pharmacy` | `settings.general_settings` | no |
-| `GET`/`POST` | `/api/v1/tax-rules` | `settings.viewTaxRules` / `settings.general_settings` | no |
-| `PATCH`/`DELETE` | `/api/v1/tax-rules/{id}` | `settings.general_settings` | no |
+| `GET`/`POST` | `/api/v1/tax-rules` | `settings.general_settings` | **yes** |
+| `GET`/`PATCH`/`DELETE` | `/api/v1/tax-rules/{id}` | `settings.general_settings` | **yes** |
 | `GET`/`PATCH` | `/api/v1/settings/invoice` | `settings.invoice_settings` | no |
 | `GET`/`PATCH` | `/api/v1/settings/security` | `settings.general_settings` | no |
 | `GET`/`PATCH` | `/api/v1/settings/notifications` | `settings.general_settings` | no |
@@ -2342,19 +2346,7 @@ Reads and writes `staff_members.notification_preferences`.
 `pharmacy_profile.nid_number` is **never** exposed in a response. `tax_rules`
 carries `rate` as a ratio with `CHECK (rate >= 0 AND rate <= 1)`.
 
-> **Five of the "no" rows are gaps the frontend has to report.**
->
-> **`tax-rules` (§12)** — the `tax_rules` **table, model and migration
-> exist** (`0003_catalogue_and_stock.py` creates it, deliberately empty
-> pending DEC-7's rate), and `medicines.tax_rule_id` and
-> `sale_items.tax_rule_id` both point at it. But there is **no schema and
-> no route**: the rules are read *internally* by
-> `backend/app/services/pricing_service.py`, which resolves the active
-> rule for a medicine, and by `sync_service.py`. A screen that lists the
-> rules cannot be built, because there is nothing to list. The frontend's
-> `/settings/tax` screen says so and adds what **is** in effect: an empty
-> `tax_rules` table resolves every sale to zero tax, which is a valid,
-> tested configuration rather than an error.
+> **Four of the "no" rows are gaps the frontend has to report.**
 >
 > **`settings/pharmacy` (§12)** — the `pharmacy_profile` **table, model and
 > migration exist** (`0001_initial_schema.py` creates it and seeds one
@@ -2444,6 +2436,73 @@ fields being changed, and the server applies only those.
 The `PUT` is a state-changing request on a cookie-authenticated
 session, so it requires the **double-submit CSRF token** in the
 `X-CSRF-Token` header, like every other write.
+
+---
+
+### 12.2 `GET`/`POST /api/v1/tax-rules` · `GET`/`PATCH`/`DELETE /api/v1/tax-rules/{id}`
+
+**Permission:** `settings.general_settings` (all five)
+
+The tax configuration is the **owner's** decision — it changes every
+receipt in the shop — so both the read and the write need
+`settings.general_settings`. Every write additionally needs the CSRF
+token.
+
+**The rate is a ratio, and it is a string.** `rate` is sent as
+`"0.1500"` — **15%** — at the column's own scale (`NUMERIC(7,4)`). It
+is a string because a JSON number becomes a float on the way to the
+client, and a float cannot hold every rate exactly. A rate of `15` is
+**refused** with `422 validation.failed`: it reads as 15% but would be
+stored as 1500%, and that is the single most likely way to get a tax
+figure wrong.
+
+**`tax_type` is a closed set** — `sales`, `exempt` or `purchase` — the
+same three the table's `CHECK` allows. An unknown type is refused at the
+edge rather than written and discovered by the next sale.
+
+**The rate stays provisional.** DEC-7 leaves the rate pending the pilot
+pharmacy, so nothing here invents one: **an empty table is a valid
+answer**, and it resolves every sale to zero tax. The frontend's
+`/settings/tax` screen says so in one sentence rather than showing a
+rate the server never chose.
+
+#### The four rules the endpoints enforce
+
+| Rule | What happens |
+|---|---|
+| **The code is unique among the _active_ rules** | A second active rule with the same code is `409 tax_rule.code_taken`. A **deactivated** rule **releases** its code — the table's unique index is partial, over `code` **where `is_active`** — so the shop may retire `VAT-15` and use the code again |
+| **Exactly one default per `tax_type`** | Setting a new default **demotes** the old one in the same transaction, so the pricing service's resolution can never find two defaults or none |
+| **A rule is deactivated, never deleted** | A rule a sale points at is refused with `409 tax_rule.in_use` and is **deactivated** instead: `sale_items.tax_rule_id` points at it and the receipt must keep its reference. See DEC-35 |
+| **The code is immutable** | A rule's code is not editable. A rule with the wrong code is retired and a new one created, so the history under that code stays readable |
+
+**The default cannot be retired.** `is_default` is exactly one rule per
+`tax_type` at a time, and the pricing service depends on it. Retiring
+the default is refused with `409 tax_rule.is_default`, and the operator
+moves the default first — which demotes the old one in the same
+transaction.
+
+**An omitted field is left alone.** The `PATCH` body carries only the
+fields being changed, and the server applies only those. A `PATCH` that
+sent `null` for everything would zero the shop's tax rate because
+somebody corrected a rule's name.
+
+**The list is the shop's own rules, the default first.** The default
+leads because it is the rule the server applies, and a list that buries
+it under the alphabetically-first code makes the operator hunt for the
+one that matters. `is_active`, `tax_type` and `code` narrow the list.
+
+The `DELETE` is served, and it is the **only** way a rule leaves the
+table. A rule that has never been used on a sale may be deleted
+outright; one that has been used may not.
+
+**Error codes**
+
+| Code | Status | Meaning |
+|---|---|---|
+| `tax_rule.not_found` | 404 | No such rule |
+| `tax_rule.code_taken` | 409 | An active rule already holds that code |
+| `tax_rule.in_use` | 409 | The rule has been used on a sale — deactivate it instead |
+| `tax_rule.is_default` | 409 | The rule is the default — move the default first |
 
 ---
 
@@ -2858,15 +2917,16 @@ and a page that calls an endpoint the server does not serve has only two
 honest outcomes: **say the endpoint is missing**, or **lie**. This
 project does the first.
 
-**159 endpoints are live.** The areas below have **no** endpoint. Each one
+**164 endpoints are live.** The areas below have **no** endpoint. Each one
 is recorded here with what exists, what does not, and what the frontend
-does about it.
+does about it. A gap that has since been **closed** is not left in the
+table — it is written up underneath it, the way the `stock_status=low`
+gap is.
 
 | Area | What exists | What does not | The frontend |
 |---|---|---|---|
 | **Quotations** (§5.7) | The permission key `sales.manage_quotations`; a `QUO-` number-sequence prefix | Table, model, schema, service, route — **none** | `/sales/quotations` reports the endpoint is missing |
 | **Notifications** (§11.2–§11.4) | The permission key `notifications.manage`; a `notification_preferences` JSONB column on `staff_members` | Router, model, table, `notification_recipients` — **none** | `/notifications` reports the endpoint is missing **and points at the dashboard**, where the real expiry, low-stock and pending-work alerts are computed by `GET /api/v1/dashboard` |
-| **Tax rules** (§12) | The `tax_rules` table, model and migration (created **empty**, DEC-7); `medicines.tax_rule_id` and `sale_items.tax_rule_id` point at it; `pricing_service` resolves the active rule internally | Schema, route — **none** | `/settings/tax` reports the endpoint is missing |
 | **Stock adjustments** (§4.3–§4.4) | The permission keys `stock.adjust` and `inventory.stock_adjustments`; the movement types `adjustment_addition` … `adjustment_restock` | Table, model, schema, service, route — **none**. `routers/stock.py` serves **four `GET`s and no writes** | The stock screens report the endpoint is missing |
 | **Stock transfers** (§4.5–§4.6) | The permission keys `stock.transfer` and `inventory.stock_transfers`; the movement types `transfer_out` / `transfer_in` | Table, model, schema, service, route — **none** | The stock screens report the endpoint is missing |
 | **Stock counts** (§4.7) | The permission key `stock.count`; the movement type `stock_count` | Table, model, schema, service, route — **none** | The stock screens report the endpoint is missing |
@@ -2876,6 +2936,36 @@ does about it.
 | **Bank account details** (§12) | Nothing | Table, column, schema, route — **none** | `/settings/payment` reports the gap |
 | **Appearance & theme** (§12) | The palette, compiled into `globals.css`; the theme, in `public/theme-init.js` and `localStorage` | Route — **none** | `/settings/appearance` reports the gap for the colours. The **theme selector works** — it writes the same `bunotiq-theme` key the top bar's toggle writes |
 | **Changing a tender** (§12) | `PATCH /payment-methods/{id}` in the contract | Route — **not served** | `/settings/payment` shows the shop's real tenders and offers **no switch**, because a switch that cannot be turned off is a lie |
+
+**The tax-rule gap was a missing endpoint, and it is now closed.** The
+`tax_rules` table, model and migration have always existed — migration
+`0003_catalogue_and_stock.py` creates them deliberately **empty** — and
+`pricing_service` read the active rule internally when it priced a sale.
+What was missing was the **schema and the route**, so there was nothing for
+a list to read.
+
+**What changed.** Five routes now serve the table under
+`settings.general_settings`: `GET /tax-rules`, `POST /tax-rules`,
+`GET /tax-rules/{id}`, `PATCH /tax-rules/{id}` and
+`DELETE /tax-rules/{id}`. §12.2 records the contract in full. The
+frontend's `/settings/tax` screen now **lists the shop's own rules** and
+no longer holds four invented ones — the old screen showed four rules at
+10%, 5%, 0% and 10% and a "Default Tax Rate (%)" field holding `10`, a
+rate the server never chose and DEC-7 explicitly leaves provisional
+until the pilot pharmacy sets it. Its "Add rule" button pushed a row onto
+local state and its pencil button did nothing at all.
+
+**The rate is a ratio, and it is a string.** The column is
+`NUMERIC(7,4)` and the operator thinks in **percent**. The screen shows
+`15%` and sends `0.1500`; the server stores `0.1500` and sends `0.1500`
+back as a **string**, because a money-shaped number that goes through
+`JSON.parse` is a float that does not survive the round trip. The
+conversion happens at the screen's edge and only there.
+
+**An empty list is a valid answer.** It means the shop has not
+configured a tax rate, and every sale resolves to zero tax — a valid,
+tested configuration rather than an error. Nothing invents a rate to
+fill the gap.
 
 **The `stock_status=low` gap was a different kind of gap, and it is now
 closed.** It was never a missing endpoint — the endpoint works. The

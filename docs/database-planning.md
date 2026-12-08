@@ -361,9 +361,11 @@ Tax configuration resolved at pricing time. Resolved **server-side only**.
 **Constraints:** `CHECK (rate >= 0 AND rate <= 1)`; `CHECK (tax_type IN ('sales','exempt','purchase'))`;
 `CHECK (effective_to IS NULL OR effective_to >= effective_from)`.
 **Indexes:** `IDX (is_active, tax_type)`; partial `UQ (code) WHERE is_active`.
-**Notes:** The POS hardcodes `TAX_RATE = 0.1` today and ignores this table
-entirely. The default rate must be confirmed with the pilot pharmacy (DEC-7) —
-the seed must not assume 10%.
+**Notes:** Tax resolves from this table server-side; the POS's old hardcoded
+`TAX_RATE = 0.1` is gone. The default rate must be confirmed with the pilot
+pharmacy (DEC-7) — the seed must not assume 10%. The table is **read and
+written** through `/api/v1/tax-rules` (see `docs/api-contracts.md` §12.2): a
+rule is **deactivated**, never deleted, and its `code` is immutable.
 
 #### 3.1.4 `payment_methods`
 

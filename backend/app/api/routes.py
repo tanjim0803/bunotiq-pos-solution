@@ -27,6 +27,7 @@ from app.api.routers import (
     staff,
     stock,
     sync,
+    tax_rules,
 )
 
 master_router = APIRouter(prefix="/api/v1")
@@ -47,4 +48,5 @@ master_router.include_router(finance.router)
 master_router.include_router(reports.router)
 master_router.include_router(sync.router)
 master_router.include_router(settings.router)
+master_router.include_router(tax_rules.router)
 master_router.include_router(dashboard.router)

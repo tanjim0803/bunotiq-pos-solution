@@ -1,8 +1,9 @@
 """`tax_rules` — the tax configuration.
 
-The POS hardcodes `TAX_RATE = 0.1` today and ignores this table entirely
-(F-33). Tax resolves from here server-side, and the **rate** is
-configuration, never a constant.
+Tax resolves from here server-side, and the **rate** is configuration,
+never a constant. The POS's old hardcoded `TAX_RATE = 0.1` is gone
+(F-33): the browser sends no tax at all, and `pricing_service` reads the
+active rule when it prices a sale.
 
 The default rate is provisional pending the pilot pharmacy (DEC-7), so the
 seed **creates the table and leaves it empty**. An empty table resolves to

@@ -32,7 +32,7 @@ The feature list and the work each one requires. Rules live in
 - [ ] **F-16 Cart line display** — F: show name, batch number, expiry, available quantity, unit price, line total — **batch and expiry are invisible at the point of sale today**.
 - [ ] **F-17 Pricing authority** — B: server resolves unit price from the batch, falling back to the medicine default; recomputes every total; client values ignored, not compared. F: remove the hardcoded price list.
 - [ ] **F-18 Customer-group discount** — B: apply at line level before tax, capped by `max_discount_percent` and `sales.discount.apply`. F: show the discount line — **the POS applies no discount at all today**.
-- [ ] **F-19 Tax resolution** — B: resolve from `tax_rules`, honour `tax_included_in_price` and the Sales/Exempt/Purchase type. F: **remove the hardcoded `TAX_RATE = 0.1`**.
+- [ ] **F-19 Tax resolution** — B: resolve from `tax_rules`, honour `tax_included_in_price` and the Sales/Exempt/Purchase type. F: **remove the hardcoded `TAX_RATE = 0.1`**. **Done**: the hardcoded rate is gone — `pricing_service` resolves the rule server-side.
 - [ ] **F-20 Calculation order** — B: one pricing service, one rounding rule applied once, recorded in `rounding_amount`. Order: unit price → line discount → tax base → tax → line total → invoice discount → rounding → grand total.
 - [ ] **F-21 Payment capture** — B: `payments[]` on the sale, change computed server-side, store credit bounded by the customer balance, explicit overpayment policy. F: build a payment stage — **there is none today; both footer buttons clear the cart**.
 - [ ] **F-22 Checkout transaction** — B: one transaction — lock stock `FOR UPDATE`, verify quantity, allocate `sale_number` from `number_sequences`, insert sale, items, payments, stock movements, stock level update, customer transaction, cash movement, audit row. All or nothing.
@@ -135,7 +135,7 @@ The feature list and the work each one requires. Rules live in
 - [ ] **F-89 Pharmacy profile** — B: `pharmacy_profile`. F: wire `settings/pharmacy`; the logo and name appear on receipts.
 - [ ] **F-90 Business settings** — B: `business_settings` — business identity, invoice prefix, currency, timezone. F: wire `settings/business`.
 - [ ] **F-91 General settings** — F: wire `settings/general`; **the language dropdown lists five languages with no behaviour behind any — reduce it to `en` + `bn`** and wire it to the same source as the header switcher.
-- [ ] **F-92 Tax settings** — B: `tax_rules` CRUD with rate, type and `tax_included_in_price`. F: wire `tax-rules-table.tsx`.
+- [ ] **F-92 Tax settings** — B: `tax_rules` CRUD with rate, type and `tax_included_in_price`. F: wire `tax-rules-table.tsx`. **Done**: the five `/api/v1/tax-rules` routes are served and `/settings/tax` lists, creates, deactivates and re-defaults the shop's own rules.
 - [ ] **F-93 Payment settings** — B: payment method configuration, enabled methods, change handling, overpayment policy. F: wire `payment-methods.tsx`.
 - [ ] **F-94 Invoice settings** — B: persisted settings. F: wire `settings/invoice`; the receipt honours logo, tax breakdown, discount lines, pharmacist signature, auto-print, paper size.
 - [ ] **F-95 Notification settings** — B: system-wide defaults. F: wire `settings/notifications`.

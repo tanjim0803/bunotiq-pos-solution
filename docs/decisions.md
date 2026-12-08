@@ -71,6 +71,7 @@ to implement it — it is an open question with a named owner and a deadline.
 | DEC-32 | How the permission catalogue is guarded | **Decided** — read and change are separate rights, and the check is automated | Phase 8 — **shipped** |
 | DEC-33 | What a screen does when the server does not serve it | **Decided** — it stays and names the missing endpoint; no invented data | — |
 | DEC-34 | How the permission catalogue is kept in step with the seeded table | **Decided** — the catalogue is the only source of truth, and the table is checked against it | Phase 8 — **shipped** |
+| DEC-35 | How a tax rule is retired | **Decided** — deactivated, never deleted; the code is immutable | Phase 9 — **shipped** |
 
 **Two decisions remain provisional.** DEC-2 and DEC-7's rate both require a fact
 only the pilot pharmacy can supply. Neither blocks Phase 1, Phase 2 or the
@@ -1400,7 +1401,7 @@ areas turned out to have no endpoint. There were three ways to handle
 each, and the choice mattered more than it looked.
 
 **Hide the screen.** This breaks a link. The navigation has
-`/sales/quotations`, `/notifications`, `/settings/tax` and the rest,
+`/sales/quotations`, `/notifications`, `/settings/pharmacy` and the rest,
 because the contract specifies them; removing the screen removes the link
 but leaves the contract, and the next person to read the contract builds
 the screen again without knowing the others exist.
@@ -1426,9 +1427,17 @@ screen that is absent**, because the absence gets investigated.
 **Say what is missing.** The screen names the endpoint. That turns the
 gap into a **specification** the backend team can read, from the screen
 itself, and it is legible to the operator: a manager who opens
-`/settings/tax` and reads "not available in this build, `/tax-rules`"
-knows what is happening, where a screen full of zeroes and a `10%` tax
-rate does not.
+`/settings/pharmacy` and reads "not available in this build,
+`/settings/pharmacy`" knows what is happening, where a screen full of
+zeroes and a `10%` tax rate does not.
+
+**And when the endpoint arrives, the screen follows it.** `/settings/tax`
+was one of these screens; Phase 9 built `/api/v1/tax-rules` and the
+screen now lists, creates, deactivates and re-defaults the shop's **own**
+rules. It did not keep the four invented ones it used to show, and it did
+not keep a "Default Tax Rate (%)" field holding `10` — a rate DEC-7
+explicitly leaves provisional until the pilot pharmacy sets it. The
+invented rows were removed, not decorated.
 
 **The rule that decides the sub-cases.** The question is not "can I fake
 this?" but **"is there a server's answer for this?"**. If there is, the
@@ -1531,6 +1540,59 @@ by the application, in which case the check moves to the application.
 
 ---
 
+### DEC-35 — A tax rule is deactivated, never deleted
+
+**Decision.** A tax rule that has been used on a sale is **deactivated**
+(`is_active = false`), never deleted. A rule that has **never** been used may
+be deleted outright. The code is **not** editable on a rule: a rule with the
+wrong code is retired and a new one created.
+
+**Status.** Decided.
+
+**Rationale.** `sale_items.tax_rule_id` points at the rule that priced the
+line, and `sale_items.tax_rate_snapshot` carries the rate the customer was
+actually charged. A delete would leave the sale line pointing at nothing, and
+the receipt would lose the rule that priced it — a receipt the customer keeps
+as their proof of what they paid. The refund or audit that reads it years
+later would find nothing.
+
+The **deactivation** is the alternative that keeps both: the rule stays in the
+table, the sale line still resolves, and the rule stops applying to any new
+sale. The shop can then create a corrected rule and move the default, and the
+history stays whole.
+
+The **code** is treated the same way, for the same reason. It is the key the
+shop's own vocabulary is built on — `VAT-15` appears on receipts, on
+paperwork and on the shop's invoices — and a rule whose code changed
+underneath its own history would make that history unreadable. The code is
+therefore immutable, and a rule with the wrong code is retired and replaced.
+
+**The partial unique index makes the retirement safe.** `tax_rules` carries
+`uq_tax_rules_one_code`, a unique index over `code` **where `is_active`**. A
+deactivated rule therefore **releases its code**: the shop may retire
+`VAT-15` and use the code for a different rule later, and the old rule's
+history is undisturbed. Reactivating a rule whose code another active rule
+has since taken is refused — the endpoint checks the code before it
+reactivates, so the refusal arrives as a readable error rather than a
+database constraint violation.
+
+**The default cannot simply be retired.** `is_default` is **exactly one** rule
+per `tax_type` at a time, and the pricing service's resolution depends on it.
+Retiring the default would leave the shop with no default at all, and the next
+sale would resolve no tax without anybody having decided that. So the
+deactivation of a default rule is refused (`409 tax_rule.is_default`), and the
+operator moves the default first. Moving it **demotes the old default in the
+same transaction**, so there is never a moment with two defaults or none.
+
+**Blocks.** Nothing. This is a rule about how a rule is retired.
+
+**Revisit when.** Nothing in the schema suggests this will change. If a rule
+ever needs to be *gone* rather than retired — for instance because the shop
+entered it in error and it was never used — the delete path already exists and
+covers it.
+
+---
+
 ## What this file does not decide
 
 Some open items remain in `docs/database-planning.md` §7. They are **not**
@@ -1561,3 +1623,4 @@ that takes the approval permission.
 | 7 December 2026 | DEC-32 added, settled while Phase 8 hardened access: reading the role catalogue and changing it are separate rights, and the rule that every protected route declares a permission became an automated check over the application's own route table. |
 | 8 December 2026 | DEC-33 added, settled while the frontend was wired against the API: a screen whose endpoint the server does not serve **stays and names the missing endpoint**, rather than hiding the screen, showing invented rows, or leaving a control that does nothing. The rule that decides the sub-cases is "is there a server's answer for this?" — a number the server chose is shown; a number it does not choose is not. |
 | 8 December 2026 | DEC-34 added, settled while the frontend was verified against the API: the permission catalogue is the **only** source of truth, the `permissions` table is seeded from it and **checked against it**. Phase 8's `devices.view` and `settings.view_roles` were guarded by live routers but never seeded — documented rights that were unenforced. Migration `0013` seeds them, and the test that compared the catalogue to a frontend mirror now compares it to the **seeded table**, which is what the guards actually read. |
+| 8 December 2026 | DEC-35 added, settled while Phase 9 closed the tax-rules gap: a tax rule that has been used on a sale is **deactivated**, never deleted, because `sale_items.tax_rule_id` points at it and the receipt must keep its reference. A rule's **code** is immutable for the same reason, and the partial unique index means a deactivated rule **releases** its code. The default rule cannot be retired until another rule has taken over. |
