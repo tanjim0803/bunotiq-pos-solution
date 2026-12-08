@@ -471,11 +471,11 @@ Role definitions. Five roles ship: `administrator`, `pharmacist`, `cashier`, `in
 - ← `role_permissions`.`role_id` references this table
 - ← `staff_roles`.`role_id` references this table
 
-**Notes:** role_key is the kebab-case id used by permission-data.ts. The display label is a message-catalogue string, not a database value — the label changes with the UI language, the key does not.
+**Notes:** role_key is the kebab-case id the server sends and the frontend sends back. The display label is a message-catalogue string, not a database value — the label changes with the UI language, the key does not.
 
 ---
 
-The canonical permission catalogue. Seeded from `frontend/src/components/staff/permission-data.ts`.
+The canonical permission catalogue. Seeded from `backend/app/core/permissions.py`, which is the only source of truth (DEC-34).
 
 ### 4.3 `permissions`
 
@@ -497,7 +497,7 @@ The canonical permission catalogue. Seeded from `frontend/src/components/staff/p
 
 - ← `role_permissions`.`permission_id` references this table
 
-**Notes:** The catalogue is **66 permissions in 15 groups** after the corrections in spec §6 and the Phase 5 sync permissions: inventory 9, sales 10, purchases 5, customers 5, finance 5, reports 7, settings 5, prescriptions 6, sync 4, dashboard 1, stock 4, devices 2, audit_logs 1, notifications 1 and help 1 — 66 in all. The 15 groups are inventory, sales, purchases, customers, finance, reports, settings, prescriptions, sync, dashboard, stock, devices, audit_logs, notifications and help. The canonical catalogue is `backend/app/core/permissions.py`; the seed reads it, and the Administrator role is seeded with **every** permission in this table. A typo in permission_key creates a silently unreachable permission, so the seed validates every key against the catalogue and fails the migration on a mismatch.
+**Notes:** The catalogue is **69 permissions in 15 groups** after the corrections in spec §6, the Phase 5 sync permissions and the Phase 8 audit-integrity, device-revocation and session-binding permissions: inventory 9, sales 10, purchases 5, customers 5, finance 5, reports 7, settings 6, prescriptions 6, sync 4, dashboard 1, stock 4, devices 3, audit_logs 2, notifications 1 and help 1 — 69 in all. The 15 groups are inventory, sales, purchases, customers, finance, reports, settings, prescriptions, sync, dashboard, stock, devices, audit_logs, notifications and help. The canonical catalogue is `backend/app/core/permissions.py`; the seed reads it, and the Administrator role is seeded with **every** permission in this table. A typo in permission_key creates a silently unreachable permission, so the seed validates every key against the catalogue and fails the migration on a mismatch.
 
 **The four sync permissions.** `sync.push` (push the outbox), `sync.pull` (pull the changes), `sync.view_conflicts` (read the conflict list) and `sync.resolve_conflicts` (retry or discard a conflicted operation). The last two are **separate** on purpose: reading a conflict is a supervisor's job, and resolving one — which may discard an operation the server has already seen — is a stricter one.
 

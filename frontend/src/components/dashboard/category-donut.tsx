@@ -14,6 +14,7 @@
 
 import { SectionCard } from "@/components/dashboard/section-card";
 import { useDashboard } from "@/components/dashboard/dashboard-provider";
+import { useMessages } from "@/components/offline/message-provider";
 import { formatCurrency } from "@/lib/format";
 
 const COLOURS = [
@@ -30,6 +31,7 @@ const circumference = 2 * Math.PI * radius;
 const gap = 5;
 
 export function CategoryDonut() {
+  const { t } = useMessages();
   const { data } = useDashboard();
 
   const rows = data?.stock_by_category ?? [];
@@ -46,16 +48,16 @@ export function CategoryDonut() {
     <SectionCard className="flex h-full flex-col p-4 sm:p-5">
       <div>
         <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
-          Stock by category
+          {t("dashboard.categoryDonut.title")}
         </h2>
         <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-          The value of the shelves, at cost
+          {t("dashboard.categoryDonut.subtitle")}
         </p>
       </div>
 
       {segments.length === 0 ? (
         <p className="flex flex-1 items-center justify-center py-10 text-center text-[12.5px] text-faint">
-          There is no stock on hand.
+          {t("dashboard.noCategoryStock")}
         </p>
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 py-4">
@@ -63,7 +65,7 @@ export function CategoryDonut() {
             viewBox="0 0 200 200"
             className="size-[184px]"
             role="img"
-            aria-label="Donut chart showing stock value by category"
+            aria-label={t("dashboard.categoryDonut.label")}
           >
             <circle
               cx="100"

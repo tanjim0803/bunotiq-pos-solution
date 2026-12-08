@@ -1918,7 +1918,7 @@
      "enum": []
     }
    ],
-   "notes": "role_key is the kebab-case id used by permission-data.ts. The display label is a message-catalogue string, not a database value — the label changes with the UI language, the key does not.",
+   "notes": "role_key is the kebab-case id the server sends and the frontend sends back. The display label is a message-catalogue string, not a database value — the label changes with the UI language, the key does not.",
    "indexes": "UQ (role_key).",
    "constraints": "",
    "relationships": "",
@@ -2007,7 +2007,7 @@
      "enum": []
     }
    ],
-   "notes": "The catalogue is 66 permissions in 15 groups after the corrections in spec §6 and the Phase 5 sync permissions: inventory 9, sales 10, purchases 5, customers 5, finance 5, reports 7, settings 5, prescriptions 6, sync 4, dashboard 1, stock 4, devices 2, audit_logs 1, notifications 1 and help 1 — 66 in all. The authoritative count is whatever the catalogue file contains at seed time; the Administrator role must be seeded with every permission in this table, not the current 24 of 41. A typo in permission_key creates a silently unreachable permission, so the seed validates every key against the catalogue file and fails the migration on a mismatch. The four sync permissions are sync.push, sync.pull, sync.view_conflicts and sync.resolve_conflicts — reading a conflict and resolving one are separate rights, because resolving may discard an operation the server has already seen.",
+   "notes": "The catalogue is 69 permissions in 15 groups after the corrections in spec §6 and the Phase 5 sync permissions: inventory 9, sales 10, purchases 5, customers 5, finance 5, reports 7, settings 5, prescriptions 6, sync 4, dashboard 1, stock 4, devices 2, audit_logs 1, notifications 1 and help 1 — 69 in all. The authoritative count is whatever the catalogue file contains at seed time; the Administrator role must be seeded with every permission in this table, not the current 24 of 41. A typo in permission_key creates a silently unreachable permission, so the seed validates every key against the catalogue file and fails the migration on a mismatch. The four sync permissions are sync.push, sync.pull, sync.view_conflicts and sync.resolve_conflicts — reading a conflict and resolving one are separate rights, because resolving may discard an operation the server has already seen.",
    "indexes": "UQ (permission_key); IDX (group_key).",
    "constraints": "",
    "relationships": "",

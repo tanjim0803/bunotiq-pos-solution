@@ -175,37 +175,3 @@ export function SelectField({
     </div>
   );
 }
-
-type ColorFieldProps = {
-  label: string;
-  defaultValue: string;
-  className?: string;
-};
-
-export function ColorField({
-  label,
-  defaultValue,
-  className,
-}: ColorFieldProps) {
-  const inputId = useId();
-
-  return (
-    <div className={cn("min-w-0", className)}>
-      <FieldLabel htmlFor={inputId}>{label}</FieldLabel>
-      <span className="flex h-11 items-center gap-2 rounded-md border border-line bg-surface-input pr-3 pl-2 focus-within:border-brand-strong/50 focus-within:ring-2 focus-within:ring-brand/12">
-        <input
-          type="color"
-          defaultValue={defaultValue}
-          aria-label={`${label} color picker`}
-          className="size-7 shrink-0 cursor-pointer rounded-sm border border-line-strong bg-transparent p-0"
-        />
-        <input
-          id={inputId}
-          type="text"
-          defaultValue={defaultValue}
-          className="h-full min-w-0 flex-1 bg-transparent font-mono text-[12.5px] tracking-tight text-body outline-none placeholder:text-faint"
-        />
-      </span>
-    </div>
-  );
-}

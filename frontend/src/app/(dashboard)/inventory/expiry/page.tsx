@@ -1,13 +1,26 @@
 "use client";
 
+/**
+ * The expiry page.
+ *
+ * **Two reads, because the server has two.** `GET /stock/expiring`
+ * returns the batches that are *about* to expire — and only the ones
+ * still marked `active`, because an expired batch has already been
+ * written off. The batches that are **already expired** and still
+ * holding stock come from `GET /stock?batch_status=expired`.
+ *
+ * The old page showed eight hardcoded rows, every one of them marked
+ * "Expired" whatever its date, with a bucket column that was a literal
+ * in a fixture. Now the buckets are computed from the server's
+ * `days_remaining` and the expiry date itself.
+ *
+ * **Expiry is computed from the date, never stored.** The server says
+ * so in the model, so the badge follows the date rather than a status
+ * column that may disagree with it.
+ */
+
 import { useMemo, useState } from "react";
-import {
-  Ban,
-  CircleAlert,
-  Clock,
-  Download,
-  TriangleAlert,
-} from "lucide-react";
+import { Ban, CircleAlert, Clock, Download, TriangleAlert } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
@@ -21,187 +34,190 @@ import {
   type SummaryTone,
 } from "@/components/inventory/summary-card";
 import { StatusBadge } from "@/components/inventory/status-badge";
-import { RowMenu } from "@/components/inventory/row-menu";
+import { ResourceState } from "@/components/ui/resource-state";
+import { useMessages } from "@/components/offline/message-provider";
+import { useResource } from "@/hooks/use-resource";
+import { listExpiringBatches, listStock, type ExpiringBatch } from "@/lib/api/stock";
+import { formatDate, formatQuantity } from "@/lib/format";
 
-type ExpiryBucket = "expired" | "7" | "30" | "90";
+type FilterKey = "all" | "expired" | "7" | "30" | "90";
 
+/** One row of the expiry report, whichever read it came from. */
 type ExpiryItem = {
+  id: string;
   medicine: string;
-  category: string;
+  medicineCode: string;
   batch: string;
   expiry: string;
-  quantity: number;
-  bucket: ExpiryBucket;
+  quantity: string;
+  /** Negative once the date has passed. */
+  daysRemaining: number;
 };
 
-const expiryItems: ExpiryItem[] = [
-  {
-    medicine: "Amoxicillin 250mg",
-    category: "Antibiotics",
-    batch: "BAT-2024-006",
-    expiry: "Dec 22, 2024",
-    quantity: 45,
-    bucket: "expired",
-  },
-  {
-    medicine: "Paracetamol Syrup",
-    category: "Analgesics",
-    batch: "BAT-2023-029",
-    expiry: "Dec 28, 2024",
-    quantity: 30,
-    bucket: "7",
-  },
-  {
-    medicine: "Ibuprofen 400mg",
-    category: "Analgesics",
-    batch: "BAT-2023-015",
-    expiry: "Jun 10, 2024",
-    quantity: 0,
-    bucket: "7",
-  },
-  {
-    medicine: "Cough Syrup DX",
-    category: "Respiratory",
-    batch: "BAT-2024-009",
-    expiry: "Jan 12, 2025",
-    quantity: 23,
-    bucket: "30",
-  },
-  {
-    medicine: "Vitamin B Complex",
-    category: "Vitamins",
-    batch: "BAT-2024-019",
-    expiry: "Jan 18, 2025",
-    quantity: 89,
-    bucket: "30",
-  },
-  {
-    medicine: "Omeprazole 10mg",
-    category: "Gastrointestinal",
-    batch: "BAT-2024-011",
-    expiry: "Feb 5, 2025",
-    quantity: 67,
-    bucket: "30",
-  },
-  {
-    medicine: "Cetirizine 10mg",
-    category: "Antihistamines",
-    batch: "BAT-2024-012",
-    expiry: "Mar 15, 2025",
-    quantity: 120,
-    bucket: "90",
-  },
-  {
-    medicine: "Metformin 250mg",
-    category: "Diabetes",
-    batch: "BAT-2024-013",
-    expiry: "Apr 20, 2025",
-    quantity: 55,
-    bucket: "90",
-  },
-];
-
-type FilterKey = "all" | ExpiryBucket;
-
-const summary: {
-  key: FilterKey;
-  label: string;
-  icon: LucideIcon;
-  tone: SummaryTone;
-}[] = [
-  { key: "all", label: "All", icon: Clock, tone: "brand" },
-  { key: "expired", label: "Expired", icon: Ban, tone: "negative" },
-  { key: "7", label: "Within 7 days", icon: TriangleAlert, tone: "negative" },
-  {
-    key: "30",
-    label: "Within 30 days",
-    icon: TriangleAlert,
-    tone: "warning",
-  },
-  {
-    key: "90",
-    label: "Within 90 days",
-    icon: CircleAlert,
-    tone: "info",
-  },
-];
-
-const columns: TableColumn<ExpiryItem>[] = [
-  {
-    header: "Medicine",
-    cell: (item) => (
-      <div className="min-w-0">
-        <p className="truncate text-[13px] font-medium whitespace-nowrap text-strong">
-          {item.medicine}
-        </p>
-        <p className="mt-0.5 text-[11px] text-faint">{item.category}</p>
-      </div>
-    ),
-  },
-  {
-    header: "Batch",
-    cell: (item) => (
-      <span className="font-mono text-[11.5px] whitespace-nowrap text-body">
-        {item.batch}
-      </span>
-    ),
-  },
-  {
-    header: "Expiry Date",
-    cell: (item) => (
-      <span className="text-[12.5px] font-medium whitespace-nowrap text-negative">
-        {item.expiry}
-      </span>
-    ),
-  },
-  {
-    header: "Quantity",
-    cell: (item) => (
-      <span className="text-[13px] font-semibold text-strong tabular-nums">
-        {item.quantity}
-      </span>
-    ),
-  },
-  {
-    header: "Status",
-    align: "center",
-    cell: () => <StatusBadge tone="negative">Expired</StatusBadge>,
-  },
-  {
-    header: "Action",
-    align: "right",
-    cell: (item) => <RowMenu label={item.medicine} />,
-  },
-];
-
 export default function ExpiryManagementPage() {
+  const { t, locale } = useMessages();
+
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
+
+  // The batches about to expire. The server counts the days against the
+  // business date in Dhaka, and only the batches still marked active
+  // are included.
+  const expiring = useResource<ExpiringBatch[]>(
+    () => listExpiringBatches({ within_days: 90, page_size: 100 }),
+    [],
+  );
+
+  // The batches already expired that still hold stock. These are the
+  // ones the expiring read leaves out.
+  const expired = useResource(
+    () =>
+      listStock({
+        batch_status: "expired",
+        expiry_before: new Date().toISOString().slice(0, 10),
+        page_size: 100,
+      }),
+    [],
+  );
+
+  const items = useMemo<ExpiryItem[]>(() => {
+    const upcoming: ExpiryItem[] = (expiring.data ?? []).map((batch) => ({
+      id: batch.id,
+      medicine: batch.medicine.name,
+      medicineCode: batch.medicine.medicine_code,
+      batch: batch.batch_number,
+      expiry: batch.expiry_date,
+      quantity: batch.quantity_available,
+      daysRemaining: batch.days_remaining,
+    }));
+
+    const written: ExpiryItem[] = (expired.data ?? []).map((row) => ({
+      id: row.id,
+      medicine: row.medicine.name,
+      medicineCode: row.medicine.medicine_code,
+      batch: row.batch.batch_number,
+      expiry: row.batch.expiry_date,
+      quantity: row.quantity_available,
+      // The date has already passed, so the days are negative.
+      daysRemaining: -daysUntil(row.batch.expiry_date),
+    }));
+
+    return [...written, ...upcoming];
+  }, [expiring.data, expired.data]);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
 
-    return expiryItems.filter((item) => {
+    return items.filter((item) => {
       const matchesQuery =
         term.length === 0 ||
         item.medicine.toLowerCase().includes(term) ||
         item.batch.toLowerCase().includes(term);
 
-      const matchesFilter = filter === "all" || item.bucket === filter;
+      if (!matchesQuery) return false;
 
-      return matchesQuery && matchesFilter;
+      if (filter === "all") return true;
+      if (filter === "expired") return item.daysRemaining < 0;
+
+      const window = Number(filter);
+      return item.daysRemaining >= 0 && item.daysRemaining <= window;
     });
-  }, [query, filter]);
+  }, [items, query, filter]);
+
+  const counts = useMemo(() => {
+    const within = (days: number) =>
+      items.filter(
+        (item) => item.daysRemaining >= 0 && item.daysRemaining <= days,
+      ).length;
+
+    return {
+      all: items.length,
+      expired: items.filter((item) => item.daysRemaining < 0).length,
+      seven: within(7),
+      thirty: within(30),
+      ninety: within(90),
+    };
+  }, [items]);
+
+  const summary: {
+    key: FilterKey;
+    label: string;
+    icon: LucideIcon;
+    tone: SummaryTone;
+    value: number;
+  }[] = [
+    { key: "all", label: t("inventory.expiry.all"), icon: Clock, tone: "brand", value: counts.all },
+    { key: "expired", label: t("inventory.expiry.expired"), icon: Ban, tone: "negative", value: counts.expired },
+    { key: "7", label: t("inventory.expiry.within7"), icon: TriangleAlert, tone: "negative", value: counts.seven },
+    { key: "30", label: t("inventory.expiry.within30"), icon: TriangleAlert, tone: "warning", value: counts.thirty },
+    { key: "90", label: t("inventory.expiry.within90"), icon: CircleAlert, tone: "info", value: counts.ninety },
+  ];
+
+  const columns: TableColumn<ExpiryItem>[] = [
+    {
+      header: t("inventory.medicines.modal.name"),
+      cell: (item) => (
+        <div className="min-w-0">
+          <p className="truncate text-[13px] font-medium whitespace-nowrap text-strong">
+            {item.medicine}
+          </p>
+          <p className="mt-0.5 text-[11px] text-faint">{item.medicineCode}</p>
+        </div>
+      ),
+    },
+    {
+      header: t("inventory.stock.batch"),
+      cell: (item) => (
+        <span className="font-mono text-[11.5px] whitespace-nowrap text-body">
+          {item.batch}
+        </span>
+      ),
+    },
+    {
+      header: t("inventory.expiry.expiryDate"),
+      cell: (item) => (
+        <span className="text-[12.5px] font-medium whitespace-nowrap text-negative">
+          {formatDate(item.expiry, locale)}
+        </span>
+      ),
+    },
+    {
+      header: t("common.quantity"),
+      align: "right",
+      cell: (item) => (
+        <span className="text-[13px] font-semibold text-strong tabular-nums">
+          {formatQuantity(item.quantity, locale)}
+        </span>
+      ),
+    },
+    {
+      header: t("common.status"),
+      align: "center",
+      cell: (item) =>
+        item.daysRemaining < 0 ? (
+          <StatusBadge tone="negative">
+            {t("inventory.expiry.expired")}
+          </StatusBadge>
+        ) : (
+          <StatusBadge tone="warning">
+            {t("inventory.expiry.daysRemaining", { count: item.daysRemaining })}
+          </StatusBadge>
+        ),
+    },
+  ];
+
+  const loading = expiring.loading || expired.loading;
+  const failure = expiring.error ?? expired.error;
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Expiry Management"
-        description="Track and manage medicine expiry dates"
+        title={t("inventory.expiry.title")}
+        description={t("inventory.expiry.subtitle")}
         actions={
           <ActionButton variant="outline">
             <Download className="size-4" strokeWidth={1.9} />
-            Export report
+            {t("inventory.expiry.exportReport")}
           </ActionButton>
         }
       />
@@ -211,11 +227,7 @@ export default function ExpiryManagementPage() {
           <SummaryCard
             key={item.key}
             label={item.label}
-            value={
-              item.key === "all"
-                ? expiryItems.length
-                : expiryItems.filter((entry) => entry.bucket === item.key).length
-            }
+            value={item.value}
             icon={item.icon}
             tone={item.tone}
             active={filter === item.key}
@@ -226,19 +238,52 @@ export default function ExpiryManagementPage() {
 
       <Toolbar>
         <SearchField
-          placeholder="Search by medicine name or batch number..."
+          placeholder={t("inventory.expiry.searchPlaceholder")}
           value={query}
           onChange={setQuery}
+          ariaLabel={t("common.search")}
         />
       </Toolbar>
 
-      <DataTable
-        columns={columns}
-        rows={filtered}
-        getRowKey={(item) => item.batch}
-        minWidth="min-w-[1000px]"
-        emptyMessage="No expiring medicines match your filters."
-      />
+      <ResourceState
+        loading={loading && items.length === 0}
+        error={failure}
+        empty={filtered.length === 0}
+        hasRows={filtered.length > 0}
+        emptyMessage={t("inventory.expiry.empty")}
+        onRetry={() => {
+          expiring.reload();
+          expired.reload();
+        }}
+      >
+        <DataTable
+          columns={columns}
+          rows={filtered}
+          getRowKey={(item) => item.id}
+          minWidth="min-w-[1000px]"
+          emptyMessage={t("inventory.expiry.empty")}
+        />
+      </ResourceState>
     </div>
   );
+}
+
+/**
+ * The whole days between today and a date.
+ *
+ * The business date is Dhaka's, so the comparison is made against the
+ * same calendar day the server used.
+ */
+function daysUntil(date: string): number {
+  const target = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(target.getTime())) return 0;
+
+  const today = new Date();
+  const start = Date.UTC(
+    today.getUTCFullYear(),
+    today.getUTCMonth(),
+    today.getUTCDate(),
+  );
+
+  return Math.round((target.getTime() - start) / 86_400_000);
 }

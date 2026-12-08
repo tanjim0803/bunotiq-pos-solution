@@ -43,7 +43,7 @@ import {
   type GoodsReceiptLineCreate,
   type Supplier,
 } from "@/lib/api/purchasing";
-import { listMedicines, listUnits, type Medicine, type Unit } from "@/lib/api/sales";
+import { listMedicines, listUnits, type Medicine, type Unit } from "@/lib/api/catalogue";
 
 type CreateGrnModalProps = {
   open: boolean;

@@ -1,42 +1,26 @@
 "use client";
 
-import { useState } from "react";
-import { Check, Save } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
-import { ActionButton } from "@/components/ui/action-button";
 
 type SettingsHeaderProps = {
   title: string;
   description: string;
 };
 
+/**
+ * The settings page's header.
+ *
+ * **There is no Save button here.** The old header carried one that
+ * showed a tick for two seconds and changed nothing — a control that
+ * claims to save the screen and does not is worse than no control at
+ * all, because an operator who presses it believes their change
+ * happened.
+ *
+ * A settings screen that can be saved puts its own save bar next to
+ * the fields it saves, where the operator can see what is about to be
+ * written. `BusinessSettingsForm` and `InvoiceSettingsForm` both do
+ * that.
+ */
 export function SettingsHeader({ title, description }: SettingsHeaderProps) {
-  const [saved, setSaved] = useState(false);
-
-  function handleSave() {
-    setSaved(true);
-    window.setTimeout(() => setSaved(false), 2000);
-  }
-
-  return (
-    <>
-      <PageHeader
-        title={title}
-        description={description}
-        actions={
-          <ActionButton variant="primary" onClick={handleSave}>
-            {saved ? (
-              <Check className="size-4" strokeWidth={2.2} />
-            ) : (
-              <Save className="size-4" strokeWidth={2} />
-            )}
-            {saved ? "Saved" : "Save changes"}
-          </ActionButton>
-        }
-      />
-      <span role="status" aria-live="polite" className="sr-only">
-        {saved ? "Settings saved" : ""}
-      </span>
-    </>
-  );
+  return <PageHeader title={title} description={description} />;
 }

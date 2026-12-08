@@ -1,0 +1,417 @@
+/**
+ * The settings screens that had invented data on them.
+ *
+ * Four of the ten settings screens were entirely decorative. Their
+ * values were literals in the markup or rows in a local `useState`
+ * array, and **none** of them came from the server:
+ *
+ * - **Security** typed in a minimum password length of 8, a session
+ *   timeout of 30 minutes and 5 login attempts, and asserted three
+ *   policy toggles. The policy is the **server's** — it lives in
+ *   `app/core/passwords.py` — and there is no endpoint that reads it.
+ *   Its "Change Password" section had three typeable fields and **no
+ *   button**, so it could not change a password.
+ * - **Notifications** held five invented preferences with email and
+ *   push toggles that persisted nowhere and had no save button.
+ * - **Payment** held five invented tenders, and typed in "National
+ *   Bank", `**** 4507` and a routing number of **`021000021`** — a
+ *   real **United States** routing number, on a pharmacy's screen in
+ *   Dhaka.
+ * - **Appearance** offered colour pickers that could not be read
+ *   back, and a theme selector that changed a border and was gone on
+ *   the next visit.
+ *
+ * What is worth proving:
+ *
+ * - Each screen says **which endpoint is missing**, by name.
+ * - None of the invented values is on screen any more.
+ * - The **payment** screen reads the shop's real tenders from
+ *   `GET /payment-methods`.
+ * - The **security** screen's password change **posts** to the server,
+ *   and checks the confirmation before it does.
+ * - The **appearance** screen's theme choice **reaches** the document,
+ *   so it is not a highlight that changes nothing.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { MessageProvider } from "@/components/offline/message-provider";
+import type { PaymentMethod } from "@/lib/api/sales";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/settings/tax",
+}));
+
+/** The tenders the server holds. */
+let methods: PaymentMethod[] = [];
+
+/** The password changes the screen sent, recorded. */
+let passwords: { current_password: string; new_password: string }[] = [];
+
+beforeEach(() => {
+  methods = [
+    {
+      id: "m1",
+      code: "cash",
+      name: "Cash",
+      is_cash: true,
+      is_credit: false,
+      requires_reference: false,
+      is_online: false,
+      sort_order: 1,
+    },
+    {
+      id: "m2",
+      code: "card",
+      name: "Card",
+      is_cash: false,
+      is_credit: false,
+      requires_reference: false,
+      is_online: false,
+      sort_order: 2,
+    },
+    {
+      id: "m3",
+      code: "store_credit",
+      name: "Store Credit",
+      is_cash: false,
+      is_credit: true,
+      requires_reference: false,
+      is_online: false,
+      sort_order: 3,
+    },
+  ];
+
+  passwords = [];
+});
+
+afterEach(() => {
+  cleanup();
+  vi.doUnmock("@/lib/api/sales");
+  vi.doUnmock("@/lib/api/auth");
+  vi.restoreAllMocks();
+  localStorage.clear();
+  document.documentElement.classList.remove("dark");
+});
+
+async function stubApi() {
+  vi.doMock("@/lib/api/sales", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/api/sales")>(
+      "@/lib/api/sales"
+    );
+    return {
+      ...actual,
+      listPaymentMethods: vi.fn(async () => methods),
+    };
+  });
+
+  vi.doMock("@/lib/api/auth", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/api/auth")>(
+      "@/lib/api/auth"
+    );
+    return {
+      ...actual,
+      changePassword: vi.fn(
+        async (body: { current_password: string; new_password: string }) => {
+          passwords.push(body);
+          return { message: "The password has been changed." };
+        },
+      ),
+    };
+  });
+}
+
+/** Render a page inside the message provider. */
+function renderPage(Page: React.ComponentType) {
+  return render(
+    <MessageProvider>
+      <Page />
+    </MessageProvider>,
+  );
+}
+
+describe("the tax settings screen", () => {
+  it("says which endpoint is missing", async () => {
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/tax/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText(/not available in this build/i)).toBeTruthy();
+    });
+
+    expect(screen.getByText("/tax-rules")).toBeTruthy();
+  });
+
+  it("does not show the four invented tax rules", async () => {
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/tax/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText(/not available in this build/i)).toBeTruthy();
+    });
+
+    expect(screen.queryByText("Standard Sales Tax")).toBeNull();
+    expect(screen.queryByText("Reduced Tax (Essentials)")).toBeNull();
+    expect(screen.queryByText("Tax Exempt")).toBeNull();
+    expect(screen.queryByText("Purchase Tax")).toBeNull();
+  });
+
+  it("does not offer a tax rate the server never chose", async () => {
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/tax/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText(/not available in this build/i)).toBeTruthy();
+    });
+
+    // The old screen's "Default Tax Rate (%)" held 10 — a number DEC-7
+    // explicitly leaves provisional until the pilot pharmacy sets it.
+    expect(screen.queryByLabelText(/tax rate/i)).toBeNull();
+  });
+});
+
+describe("the pharmacy profile screen", () => {
+  it("says which endpoint is missing", async () => {
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/pharmacy/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText(/not available in this build/i)).toBeTruthy();
+    });
+
+    expect(screen.getByText("/settings/pharmacy")).toBeTruthy();
+  });
+
+  it("does not show a New York licence for a pharmacy in Dhaka", async () => {
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/pharmacy/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText(/not available in this build/i)).toBeTruthy();
+    });
+
+    expect(screen.queryByText("PH-2024-NYC-00123")).toBeNull();
+    expect(screen.queryByText("REG-NY-2024-0456")).toBeNull();
+    expect(screen.queryByText("12-3456789")).toBeNull();
+    expect(screen.queryByText("Dr. James Taylor")).toBeNull();
+  });
+
+  it("points at the row that can be edited", async () => {
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/pharmacy/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText(/not available in this build/i)).toBeTruthy();
+    });
+
+    expect(screen.getByText("Go to the business settings")).toBeTruthy();
+  });
+});
+
+describe("the payment settings screen", () => {
+  it("shows the tenders the server holds", async () => {
+    await stubApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/payment/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Cash")).toBeTruthy();
+    });
+
+    expect(screen.getByText("Store Credit")).toBeTruthy();
+  });
+
+  it("does not show a tender the shop never configured", async () => {
+    await stubApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/payment/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Cash")).toBeTruthy();
+    });
+
+    // The old screen's invented tenders.
+    expect(screen.queryByText("Card (Visa/Mastercard)")).toBeNull();
+    expect(screen.queryByText("Mobile Payments")).toBeNull();
+    expect(screen.queryByText("Bank Transfer")).toBeNull();
+  });
+
+  it("does not show the bank details the old screen typed in", async () => {
+    await stubApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/payment/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Cash")).toBeTruthy();
+    });
+
+    expect(screen.queryByText("National Bank")).toBeNull();
+    expect(screen.queryByText("**** 4507")).toBeNull();
+    // A real United States routing number, on a Dhaka pharmacy's screen.
+    expect(screen.queryByText("021000021")).toBeNull();
+  });
+
+  it("offers no switch for a tender it cannot change", async () => {
+    await stubApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/payment/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Cash")).toBeTruthy();
+    });
+
+    // The server has no `PATCH /payment-methods/{id}`, so a toggle here
+    // would be a switch that does nothing.
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+});
+
+describe("the security settings screen", () => {
+  it("checks the two new passwords match before asking the server", async () => {
+    await stubApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/security/page"
+    );
+    renderPage(Page);
+
+    fireEvent.change(screen.getByLabelText("Current password"), {
+      target: { value: "old-password" },
+    });
+    fireEvent.change(screen.getByLabelText("New password"), {
+      target: { value: "new-password" },
+    });
+    fireEvent.change(screen.getByLabelText("Confirm password"), {
+      target: { value: "different-password" },
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("The two new passwords do not match."),
+      ).toBeTruthy();
+    });
+
+    expect(passwords.length).toBe(0);
+  });
+
+  it("sends the password change to the server when they match", async () => {
+    await stubApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/security/page"
+    );
+    renderPage(Page);
+
+    fireEvent.change(screen.getByLabelText("Current password"), {
+      target: { value: "old-password" },
+    });
+    fireEvent.change(screen.getByLabelText("New password"), {
+      target: { value: "new-password" },
+    });
+    fireEvent.change(screen.getByLabelText("Confirm password"), {
+      target: { value: "new-password" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /change password/i }));
+
+    await waitFor(() => {
+      expect(passwords.length).toBe(1);
+    });
+
+    expect(passwords[0]).toEqual({
+      current_password: "old-password",
+      new_password: "new-password",
+    });
+  });
+
+  it("does not show the policy numbers the old screen typed in", async () => {
+    await stubApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/security/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText(/not available in this build/i)).toBeTruthy();
+    });
+
+    expect(screen.queryByLabelText(/minimum password length/i)).toBeNull();
+    expect(screen.queryByLabelText(/session timeout/i)).toBeNull();
+    expect(screen.queryByLabelText(/max login attempts/i)).toBeNull();
+  });
+});
+
+describe("the appearance settings screen", () => {
+  it("applies the theme it is given", async () => {
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/appearance/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Dark")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /dark/i }));
+
+    await waitFor(() => {
+      expect(document.documentElement.classList.contains("dark")).toBe(true);
+    });
+
+    // And it is remembered, so it survives the next visit.
+    expect(localStorage.getItem("bunotiq-theme")).toBe("dark");
+  });
+
+  it("says which endpoint is missing", async () => {
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/appearance/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText(/not available in this build/i)).toBeTruthy();
+    });
+
+    expect(screen.getByText("/settings/appearance")).toBeTruthy();
+  });
+
+  it("does not offer a colour picker that cannot be read back", async () => {
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/appearance/page"
+    );
+    renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Dark")).toBeTruthy();
+    });
+
+    expect(screen.queryByRole("textbox", { name: /primary color/i })).toBeNull();
+    expect(screen.queryByLabelText(/primary color/i)).toBeNull();
+  });
+});

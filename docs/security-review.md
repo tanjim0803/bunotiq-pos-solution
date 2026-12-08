@@ -173,10 +173,15 @@ catalogue is separated from changing it: a Manager may read what each
 role holds, but `settings.manage_roles` remains the Administrator's
 alone.
 
-**Why this is not a UI problem:** the frontend's copy of the catalogue
-is compiled in by `python -m app.core.generate_frontend_catalogue`, a
-build step. Nothing fetches `/api/v1/permissions` at runtime, so gating
-it costs the frontend nothing.
+**Why the frontend needs the route.** The frontend **does** fetch
+`/api/v1/permissions` at runtime — the permissions screen reads the
+catalogue from the server, and each role's own keys come from
+`GET /roles/{id}`. There is no compiled-in copy: a static mirror would
+have been a second source of truth that could drift from the server's.
+
+That makes the gate load-bearing rather than cosmetic. A cashier's
+browser holds **no** management vocabulary, because the request that
+would fetch it is refused — and the refusal is the point.
 
 #### H-6 · The sync status route declared no permission
 
@@ -355,17 +360,22 @@ static check cannot see.
 cd backend
 ruff check .                  # All checks passed!
 ruff format --check .         # 211 files already formatted
-mypy app                      # Success: no issues found in 152 source files
-pytest -q                     # 830 passed
+mypy app                      # Success: no issues found in 163 source files
+pytest -q                     # 896 passed
 python -m scripts.security_check   # PASSED: no critical or high findings
 ```
 
-The frontend's permission catalogue was regenerated after the
-permission changes:
+The permission catalogue is checked against the **seeded table**, not
+against a frontend mirror:
 
 ```
-python -m app.core.generate_frontend_catalogue
+pytest tests/test_permission_catalogue.py
 ```
+
+Migration `0013_seed_view_permissions` seeds the two permissions Phase 8
+added to the catalogue (`devices.view` and `settings.view_roles`), which
+the routers guarded but no migration had written into the `permissions`
+table — documented rights that were unenforced (DEC-34).
 
 ---
 

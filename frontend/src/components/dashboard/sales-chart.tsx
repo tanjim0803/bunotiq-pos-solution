@@ -18,11 +18,13 @@
 import { useEffect, useRef, useState } from "react";
 import { SectionCard } from "@/components/dashboard/section-card";
 import { useDashboard } from "@/components/dashboard/dashboard-provider";
+import { useMessages } from "@/components/offline/message-provider";
 import { formatCurrency } from "@/lib/format";
 import { weekdayLabel } from "@/lib/api/dashboard";
 import { smoothPath } from "@/lib/chart";
 
 export function SalesChart() {
+  const { t } = useMessages();
   const { data } = useDashboard();
   const [width, setWidth] = useState(760);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -93,22 +95,24 @@ export function SalesChart() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
-            Sales trend
+            {t("dashboard.salesChart.title")}
           </h2>
           <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-            The last fourteen business days, including the quiet ones
+            {t("dashboard.salesChart.subtitle")}
           </p>
         </div>
 
         <dl className="flex items-center gap-5 text-right">
           <div>
-            <dt className="text-[11px] text-faint">Total</dt>
+            <dt className="text-[11px] text-faint">{t("common.total")}</dt>
             <dd className="text-[13px] font-semibold text-strong tabular-nums">
               {formatCurrency(total.toFixed(2))}
             </dd>
           </div>
           <div>
-            <dt className="text-[11px] text-faint">Busiest day</dt>
+            <dt className="text-[11px] text-faint">
+              {t("dashboard.salesChart.busiestDay")}
+            </dt>
             <dd className="text-[13px] font-semibold text-strong tabular-nums">
               {busiest.date ? formatCurrency(busiest.sales) : "—"}
             </dd>
@@ -119,7 +123,7 @@ export function SalesChart() {
       <div ref={containerRef} className="mt-4 w-full overflow-hidden">
         <svg
           role="img"
-          aria-label="Sales over the last fourteen business days"
+          aria-label={t("dashboard.salesChart.label")}
           width="100%"
           height={chartHeight}
           viewBox={`0 0 ${chartWidth} ${chartHeight}`}

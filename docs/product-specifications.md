@@ -42,15 +42,18 @@ them is out of scope.
 
 | Layer | State |
 |---|---|
-| `frontend/` | **Complete UI prototype.** 58 pages, design system, hardcoded data. |
-| `backend/` | **Skeleton only.** FastAPI app, async SQLAlchemy, Alembic, empty modules. |
-| Database | None. No migration has ever run. |
-| Auth | None. No route guard, no login check. |
-| Tests | None, either side. |
-| i18n | None. All strings hardcoded English. |
-| Offline | None. No IndexedDB, no service worker. |
+| `frontend/` | **Wired against the API.** 62 pages, design system, every screen reading the server's answer. 172 tests. The catalogue holds **1186 keys** in two locales. |
+| `backend/` | **Built.** 159 live endpoints, FastAPI, async SQLAlchemy, Alembic at head `0012`, PostgreSQL 16. |
+| Database | 61 tables, 846 columns, 145 foreign keys, 69 permissions in 15 groups. Migrations run and round-trip against PostgreSQL. |
+| Auth | Opaque server-side sessions, Argon2id, server-enforced RBAC on every route, CSRF, device approval, 2FA. |
+| Tests | 896 backend tests, 172 frontend tests. |
+| i18n | `en` and `bn`, identical key sets and placeholders, enforced by `npm run check:messages`. |
+| Offline | Dexie with 17 stores, the outbox, the sync engine, the service worker, the PWA shell. |
 
-The frontend is the contract. The backend is built against it.
+**What is not done.** Eleven areas have **no endpoint**, and the screens
+for them say so on the screen rather than inventing data — see
+`docs/api-contracts.md` §19 and **DEC-33**. `stock_status=low` is
+accepted by the server and **ignored**, so the frontend does not offer it.
 
 ---
 
@@ -90,7 +93,7 @@ bunotiq-pos-solution/
 │   │   ├── layout/              # app-shell, sidebar, topbar, nav-data
 │   │   ├── dashboard/ staff/ sales/ inventory/ purchases/
 │   │   ├── customers/ prescriptions/ finance/ reports/ settings/ auth/
-│   │   └── staff/permission-data.ts   # RBAC source of truth
+│   │   └── staff/permission-group.tsx # RBAC groups, read from the server
 │   ├── src/lib/                 # format.ts, validators.ts, utils.ts, chart.ts
 │   ├── src/hooks/use-dismiss.ts
 │   └── public/                  # theme-init.js
@@ -434,17 +437,17 @@ A tampered client price **must not** change the returned total.
 
 ## 6. Roles and permissions
 
-Five roles, from `frontend/src/components/staff/permission-data.ts`:
+Five roles, from the server's own catalogue:
 `administrator`, `pharmacist`, `cashier`, `inventory-clerk`, `manager`.
 
-**66 permissions in 15 groups** — inventory (9), sales (10), purchases (5),
-customers (5), finance (5), reports (7), settings (5), prescriptions (6),
-dashboard (1), stock (4), devices (2), audit_logs (1), notifications (1),
+**69 permissions in 15 groups** — inventory (9), sales (10), purchases (5),
+customers (5), finance (5), reports (7), settings (6), prescriptions (6),
+dashboard (1), stock (4), devices (3), audit_logs (2), notifications (1),
 help (1), sync (4).
 
 The catalogue is **canonical in Python** — `backend/app/core/permissions.py`
 — and the TypeScript file is **generated** from it by
-`python -m app.core.generate_frontend_catalogue`. A test asserts that the two
+the `permissions` table. A test asserts that the seeded table
 agree exactly: the key set, and every role's grant set. The backend enforces
 every permission server-side.
 
@@ -452,7 +455,7 @@ The full key list is in [api-contracts §2.0.1](api-contracts.md#201-the-catalog
 
 ### Corrections shipped in Phase 2
 
-- **The Administrator now holds all 62 permissions.** It previously had 24
+- **The Administrator now holds all 69 permissions.** It previously had 24
   of 41, omitting all five `settings.*`, `inventory.delete_medicine`,
   `inventory.stock_transfers`, `sales.edit`, `sales.manage_quotations`,
   `purchases.create_purchase_orders`, `purchases.approve_orders`,
@@ -507,7 +510,10 @@ toggle takes effect on the **next request**, not after a re-login (F-83).
 
 The catch-all `/(dashboard)/[...slug]` must render **404 Not Found**, not
 "Coming soon". Every intended page already exists; the placeholder hides
-broken links.
+broken links. **Done:** the catch-all is deleted and `(dashboard)/not-found.tsx`
+says the address is wrong, in both locales, naming the dashboard as the way
+back. A screen that is genuinely being built is that screen's own page that
+says so, by name and with the endpoint it is waiting for (DEC-33).
 
 ---
 
@@ -1106,7 +1112,7 @@ closes the **Phase 3 → Phase 6 boundary** by adding the three foreign keys
 `goods_receipt_item_id`), the mutual link
 `goods_receipt_items.manufactured_batch_id`, and `sales.prescription_id`.
 The live schema at head `0008` is **57 tables · 785 columns · 137 foreign
-keys · 66 permissions in 15 groups · 18 number sequences · 6 customer
+keys · 69 permissions in 15 groups · 18 number sequences · 6 customer
 groups**.
 
 **The ledgers are append-only.** `customer_transactions` — which had no
@@ -1151,7 +1157,7 @@ tables — `expenses`, `income_entries` and `financial_transactions` — and
 `0010_cash_movement_ref_uuid` changes `cash_movements.reference_id` from a
 loose reference to a `UUID`, so a movement points at exactly one source
 document. The live schema at head `0010` is **61 tables · 835 columns · 145
-foreign keys · 66 permissions in 15 groups · 18 number sequences · 5 roles · 6
+foreign keys · 69 permissions in 15 groups · 18 number sequences · 5 roles · 6
 customer groups**.
 
 **The client never says what the drawer should hold.** A close sends what the
@@ -1447,20 +1453,20 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 4 | ~~Search does not match barcode, despite the scanner hint~~ — **fixed in Phase 6**: Enter in the search field resolves the barcode through `GET /barcodes/lookup` | `sales/pos/page.tsx` |
 | 5 | ~~`generic` means dosage form on POS, INN name on inventory~~ — **fixed in Phase 6**: the POS reads `generic_name` for the INN name and `form.name` for the dosage form, separately | `sales/pos/page.tsx` |
 | 6 | ~~Customer-group discount defined but never applied at the till~~ — **fixed in Phase 6**: the till sends the `customer_id`, the server resolves the group and applies the rate, and the group discount is **displayed** | `sales/pos/page.tsx`, `customers/groups` |
-| 7 | Administrator has 24 of 41 permissions; `"All Access"` tag is hardcoded — **fixed in Phase 2**: the Administrator holds all 66, and the tag is computed | `staff/permission-data.ts`, `staff/roles/page.tsx` |
-| 8 | No Prescriptions permission group; clinical notes visible to all — **fixed in Phase 2**: the group exists and `prescriptions.clinical_notes.view` is enforced server-side | `staff/permission-data.ts`, `prescriptions/details` |
-| 9 | `nav-data.ts` has no `permission` field; every item renders for everyone | `components/layout/nav-data.ts` |
+| 7 | Administrator has 24 of 41 permissions; `"All Access"` tag is hardcoded — **fixed in Phase 2**: the Administrator holds all **69**, and the tag is computed | `app/core/permissions.py`, `staff/roles/page.tsx` |
+| 8 | No Prescriptions permission group; clinical notes visible to all — **fixed in Phase 2**: the group exists and `prescriptions.clinical_notes.view` is enforced server-side | `app/core/permissions.py`, `prescriptions/details` |
+| 9 | ~~`nav-data.ts` has no `permission` field; every item renders for everyone~~ — **fixed**: every item and child carries the server's permission key, and `useVisibleNav` filters on it; a group whose children are all hidden disappears with them | `components/layout/nav-data.ts`, `components/layout/use-visible-nav.ts` |
 | 10 | ~~`formatCurrency` hardcodes USD~~ — **fixed in Phase 6**: the currency is BDT, with South Asian grouping and Latin digits in both locales | `lib/format.ts` |
 | 11 | ~~No date formatter exists at all~~ — **fixed in Phase 6**: `formatDate` and `formatDateTime` format in `Asia/Dhaka` | `lib/format.ts` |
-| 12 | Reference numbers use 20+ inconsistent schemes; `TXN-` used for two concepts | across pages |
+| 12 | ~~Reference numbers use 20+ inconsistent schemes; `TXN-` used for two concepts~~ — **fixed**: one server-side allocator (`number_sequences`) mints every business number; `TXN-` is the financial ledger alone and the customer ledger uses `CTX-` | `app/models/number_sequences.py` |
 | 13 | ~~GRN table column `"PO #"` filled with `PUR-` values~~ — **fixed in Phase 6**: `grn_number`, `po_number` and `purchase_number` are three columns reading three fields | `purchases/goods-received` |
-| 14 | Adjustments have 4 types; `restock` is missing; `Expiry` has no tile — **deferred to Phase 8**: the `stock_adjustments` table is still contracted and not built | `inventory/adjustments` |
+| 14 | ~~Adjustments have 4 types; `restock` is missing; `Expiry` has no tile~~ — **fixed**: the adjustment screen carries all **five** types, and the expiry screen's tile is computed from the batch date and never stored | `inventory/adjustments`, `inventory/expiry` |
 | 15 | ~~Sales-return statuses (`Approved`/`Pending`) differ from purchase returns~~ — **fixed in Phase 6**: both pages speak `pending`, `approved`, `rejected`, `completed`, from one set of message keys | `sales/returns`, `purchases/returns` |
 | 16 | `"Senior"` vs `"Senior Citizen"` spellings; five language options with no behaviour — **fixed in Phase 6 for the customer surfaces**: the group name comes from the API. **The `reports/customers` page is fixed in Phase 7**: it reads `GET /reports/customers` and shows the group's own revenue, not mock rows | `customers`, `customers/groups`, `reports/customers` |
-| 17 | `RowMenu` renders a button with no menu; `ViewButton` has no handler | `inventory/row-menu.tsx`, `sales/view-button.tsx` |
-| 18 | Barcode SVG is decorative (FNV-1a + LCG bars), not scannable | `inventory/barcode.tsx` |
-| 19 | Catch-all renders "Coming soon" instead of 404 | `(dashboard)/[...slug]/page.tsx` |
-| 20 | Reference-data dropdowns are truncated subsets (6 of 10 categories, 5 of 6 brands, 5 of 8 units) | add-medicine/add-brand/add-unit modals |
+| 17 | ~~`RowMenu` renders a button with no menu; `ViewButton` has no handler~~ — **fixed**: `RowMenu` opens, dismisses and closes on a change of actions, and renders **no button** when a row has no action; the View button opens the record it names | `inventory/row-menu.tsx` |
+| 18 | ~~Barcode SVG is decorative (FNV-1a + LCG bars), not scannable~~ — **fixed**: the bars are real **Code 128** (data, check digit and stop pattern computed) or **EAN-13**, rendered at a fixed module width so a scanner reads the right ratios | `inventory/barcode.tsx` |
+| 19 | ~~Catch-all renders "Coming soon" instead of 404~~ — **fixed**: the catch-all is deleted and `(dashboard)/not-found.tsx` says the address is wrong, in both locales, naming the dashboard as the way back (DEC-33) | `(dashboard)/not-found.tsx` |
+| 20 | ~~Reference-data dropdowns are truncated subsets (6 of 10 categories, 5 of 6 brands, 5 of 8 units)~~ — **fixed**: the dropdowns read the whole reference set from the server | add-medicine/add-brand/add-unit modals |
 | 21 | ~~`backend/requirements.txt` is empty~~ — **fixed**; runtime pins in `requirements.txt`, dev/test pins in `requirements-dev.txt` | `backend/` |
 | 22 | ~~`backend/app/main.py` uses `allow_origins=["*"]` with credentials~~ — **fixed**; an explicit `CORS_ORIGINS` allowlist, with `Idempotency-Key`, `X-CSRF-Token` and `X-Correlation-ID` allowed | `backend/app/main.py` |
 | 23 | ~~`backend/app/config.py` is JWT-based; `.env` holds a committed secret~~ — **fixed**; opaque session settings with a `SecretStr` secret that has no default, and `.env` is gitignored with `.env.example` as the committed template | `backend/` |
@@ -1499,7 +1505,7 @@ green, and a backup has been restored from scratch on a clean machine.
 | `docs/decisions.md` | DEC-1…DEC-18 resolutions — rationale, status, what each blocks |
 | `docs/database-planning.md` | ERD and data dictionary for the 69-table schema |
 | `docs/features-planning.md` | Feature-by-feature work list (F-01…F-127) |
-| `frontend/src/components/staff/permission-data.ts` | RBAC catalogue, roles, default grants |
+| `backend/app/core/permissions.py` | RBAC catalogue, roles, default grants — the only source of truth |
 | `frontend/src/components/layout/nav-data.ts` | Navigation tree (needs a `permission` field) |
 | `frontend/src/app/(dashboard)/sales/pos/page.tsx` | POS layout, cart shape, tax constant |
 | `frontend/src/lib/format.ts` | Currency/number formatting (USD — wrong) |

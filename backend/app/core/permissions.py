@@ -2,8 +2,8 @@
 
 This module is the single source of truth for what a staff member may do. The
 `permissions` table is seeded from it, the `RequirePermission` dependency
-validates against it, and the frontend's `permission-data.ts` is checked
-against it by a test.
+validates against it, and the seeded `permissions` table is checked
+against it by a test (DEC-34).
 
 **A permission key is a dotted, snake_case identifier.** `sales.create`,
 `prescriptions.clinical_notes.view`, `audit_logs.view`. The group is the first

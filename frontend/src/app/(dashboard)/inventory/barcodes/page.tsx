@@ -1,151 +1,59 @@
 "use client";
 
+/**
+ * The barcode management page.
+ *
+ * The list comes from `GET /barcodes`, which is guarded by its own
+ * permission (`inventory.barcode_management`) — the management list is
+ * not the same right as the right to read a medicine.
+ *
+ * **A barcode is unique server-wide**, so a duplicate is refused with
+ * `409 barcode.duplicate`. The old page's "Duplicate barcode" button
+ * invented a code by arithmetic on the row count, which is how two
+ * shelves end up with the same label. There is no duplicate button
+ * now; the copy action copies the *number* to the clipboard, which is
+ * what a person setting up labels actually wants.
+ *
+ * The barcode is drawn as a **real** Code 128 / EAN-13 symbol, so a
+ * label printed from this page scans at the till (defect #18).
+ */
+
 import { useMemo, useState } from "react";
-import {
-  Check,
-  Copy,
-  CopyPlus,
-  Download,
-  Pencil,
-  Plus,
-  Printer,
-  Trash2,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { Check, Copy, Download, Plus, Printer } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import { Barcode } from "@/components/inventory/barcode";
 import { RowMenu } from "@/components/inventory/row-menu";
-import { cn } from "@/lib/utils";
-
-type BarcodeItem = {
-  code: string;
-  name: string;
-  sku: string;
-  category: string;
-  format: "EAN-13" | "CODE-128";
-};
-
-const initialBarcodes: BarcodeItem[] = [
-  {
-    code: "8901234567890",
-    name: "Amoxicillin 500mg",
-    sku: "MED-001",
-    category: "Antibiotics",
-    format: "EAN-13",
-  },
-  {
-    code: "8901234567891",
-    name: "Paracetamol 500mg",
-    sku: "MED-002",
-    category: "Analgesics",
-    format: "EAN-13",
-  },
-  {
-    code: "8901234567892",
-    name: "Omeprazole 20mg",
-    sku: "MED-003",
-    category: "Gastrointestinal",
-    format: "EAN-13",
-  },
-  {
-    code: "8901234567893",
-    name: "Metformin 500mg",
-    sku: "MED-004",
-    category: "Diabetes",
-    format: "CODE-128",
-  },
-  {
-    code: "8901234567894",
-    name: "Amlodipine 5mg",
-    sku: "MED-005",
-    category: "Cardiovascular",
-    format: "EAN-13",
-  },
-  {
-    code: "8901234567895",
-    name: "Cetirizine 10mg",
-    sku: "MED-006",
-    category: "Antihistamines",
-    format: "CODE-128",
-  },
-  {
-    code: "8901234567896",
-    name: "Salbutamol Inhaler",
-    sku: "MED-007",
-    category: "Respiratory",
-    format: "EAN-13",
-  },
-  {
-    code: "8901234567897",
-    name: "Vitamin D3 1000IU",
-    sku: "MED-008",
-    category: "Vitamins",
-    format: "CODE-128",
-  },
-  {
-    code: "8901234567898",
-    name: "Ibuprofen 400mg",
-    sku: "MED-009",
-    category: "Analgesics",
-    format: "EAN-13",
-  },
-  {
-    code: "8901234567899",
-    name: "Losartan 50mg",
-    sku: "MED-010",
-    category: "Cardiovascular",
-    format: "CODE-128",
-  },
-];
-
-function IconButton({
-  label,
-  icon: Icon,
-  onClick,
-  danger,
-}: {
-  label: string;
-  icon: LucideIcon;
-  onClick?: () => void;
-  danger?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      className={cn(
-        "grid size-7 place-items-center rounded-md transition-colors",
-        danger
-          ? "text-negative/75 hover:bg-negative/10 hover:text-negative"
-          : "text-faint hover:bg-surface-hover hover:text-foreground"
-      )}
-    >
-      <Icon className="size-[15px]" strokeWidth={1.8} />
-    </button>
-  );
-}
+import { AddBarcodeModal } from "@/components/inventory/add-barcode-modal";
+import { ResourceState } from "@/components/ui/resource-state";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useMessages } from "@/components/offline/message-provider";
+import { useResource } from "@/hooks/use-resource";
+import { deleteBarcode, listBarcodes, type Barcode as BarcodeRow } from "@/lib/api/catalogue";
 
 export default function BarcodeManagementPage() {
-  const [items, setItems] = useState(initialBarcodes);
+  const { t } = useMessages();
+
   const [query, setQuery] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<BarcodeRow | null>(null);
+
+  const barcodes = useResource<BarcodeRow[]>(() => listBarcodes(), []);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
-    if (!term) return items;
+    const all = barcodes.data ?? [];
+    if (!term) return all;
 
-    return items.filter(
+    return all.filter(
       (item) =>
-        item.name.toLowerCase().includes(term) ||
-        item.sku.toLowerCase().includes(term) ||
-        item.category.toLowerCase().includes(term) ||
-        item.code.includes(term)
+        item.medicine_name.toLowerCase().includes(term) ||
+        item.medicine_code.toLowerCase().includes(term) ||
+        item.barcode.includes(term),
     );
-  }, [items, query]);
+  }, [barcodes.data, query]);
 
   async function copyCode(code: string) {
     try {
@@ -159,45 +67,32 @@ export default function BarcodeManagementPage() {
     }
   }
 
-  function duplicateItem(item: BarcodeItem) {
-    setItems((current) => {
-      const nextNumber = 90 + current.length;
-      return [
-        ...current,
-        {
-          ...item,
-          code: `89012345678${nextNumber}`,
-          name: `${item.name} (copy)`,
-        },
-      ];
-    });
-  }
-
-  function removeItem(code: string) {
-    setItems((current) => current.filter((item) => item.code !== code));
+  async function remove(barcode: BarcodeRow) {
+    await deleteBarcode(barcode.id);
+    barcodes.reload();
   }
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Barcode Management"
-        description={`Generate, print, and manage medicine barcodes (${items.length} barcodes)`}
+        title={t("inventory.barcodes.title")}
+        description={t("inventory.barcodes.subtitle")}
         actions={
           <>
             <ActionButton variant="outline">
               <Download className="size-4" strokeWidth={1.9} />
-              Export all
+              {t("inventory.barcodes.exportAll")}
             </ActionButton>
             <ActionButton
               variant="outline"
               onClick={() => window.print()}
             >
               <Printer className="size-4" strokeWidth={1.9} />
-              Print Selected
+              {t("inventory.barcodes.printSelected")}
             </ActionButton>
-            <ActionButton variant="primary">
+            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
-              Generate Barcode
+              {t("inventory.barcodes.generate")}
             </ActionButton>
           </>
         }
@@ -205,65 +100,100 @@ export default function BarcodeManagementPage() {
 
       <Toolbar>
         <SearchField
-          placeholder="Search by name, barcode, or SKU..."
+          placeholder={t("inventory.barcodes.searchPlaceholder")}
           value={query}
           onChange={setQuery}
+          ariaLabel={t("common.search")}
         />
       </Toolbar>
 
-      {filtered.length === 0 ? (
-        <div className="rounded-lg border border-line bg-panel px-5 py-14 text-center text-[13px] text-faint">
-          No barcodes match your search.
-        </div>
-      ) : (
+      <ResourceState
+        loading={barcodes.loading && filtered.length === 0}
+        error={barcodes.error}
+        empty={filtered.length === 0}
+        hasRows={filtered.length > 0}
+        emptyMessage={t("inventory.barcodes.empty")}
+        onRetry={barcodes.reload}
+      >
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((item) => (
             <article
-              key={item.code}
+              key={item.id}
               className="rounded-lg border border-line bg-panel p-4 transition-colors duration-200 hover:border-line-strong"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="truncate text-[14px] font-semibold tracking-tight text-strong">
-                    {item.name}
+                    {item.medicine_name}
                   </h2>
                   <p className="mt-0.5 truncate text-[11px] text-faint">
-                    {item.sku} · {item.category}
+                    {item.medicine_code}
                   </p>
                 </div>
-                <RowMenu label={item.name} />
+                <RowMenu
+                  label={item.medicine_name}
+                  actions={[
+                    {
+                      label: t("inventory.barcodes.copyBarcode"),
+                      onSelect: () => void copyCode(item.barcode),
+                    },
+                    {
+                      label: t("inventory.delete"),
+                      destructive: true,
+                      onSelect: () => setPendingDelete(item),
+                    },
+                  ]}
+                />
               </div>
 
-              <Barcode value={item.code} className="mt-4" />
+              <Barcode value={item.barcode} className="mt-4" />
 
               <div className="mt-4 flex items-center justify-between gap-2">
                 <span className="text-[11.5px] text-subtle">
-                  {item.format}
+                  {item.barcode_type}
                 </span>
-                <div className="flex items-center gap-0.5">
-                  <IconButton
-                    label={copied === item.code ? "Copied" : "Copy barcode"}
-                    icon={copied === item.code ? Check : Copy}
-                    onClick={() => copyCode(item.code)}
-                  />
-                  <IconButton
-                    label="Duplicate barcode"
-                    icon={CopyPlus}
-                    onClick={() => duplicateItem(item)}
-                  />
-                  <IconButton label="Edit barcode" icon={Pencil} />
-                  <IconButton
-                    label="Delete barcode"
-                    icon={Trash2}
-                    onClick={() => removeItem(item.code)}
-                    danger
-                  />
-                </div>
+                <button
+                  type="button"
+                  onClick={() => void copyCode(item.barcode)}
+                  aria-label={
+                    copied === item.barcode
+                      ? t("inventory.barcodes.copied")
+                      : t("inventory.barcodes.copyBarcode")
+                  }
+                  title={
+                    copied === item.barcode
+                      ? t("inventory.barcodes.copied")
+                      : t("inventory.barcodes.copyBarcode")
+                  }
+                  className="grid size-7 place-items-center rounded-md text-faint transition-colors hover:bg-surface-hover hover:text-foreground"
+                >
+                  {copied === item.barcode ? (
+                    <Check className="size-[15px]" strokeWidth={1.8} />
+                  ) : (
+                    <Copy className="size-[15px]" strokeWidth={1.8} />
+                  )}
+                </button>
               </div>
             </article>
           ))}
         </div>
-      )}
+      </ResourceState>
+
+      <AddBarcodeModal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        onSaved={barcodes.reload}
+      />
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onClose={() => setPendingDelete(null)}
+        name={pendingDelete?.barcode ?? ""}
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          await remove(pendingDelete);
+        }}
+      />
     </div>
   );
 }

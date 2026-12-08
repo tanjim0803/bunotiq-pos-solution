@@ -22,118 +22,6 @@ import type {
 } from "@/lib/api/types";
 import { newIdempotencyKey } from "@/lib/api/purchasing";
 
-// --- the catalogue ------------------------------------------------------------
-
-/** One medicine, as the catalogue shows it. */
-export type Medicine = {
-  id: string;
-  medicine_code: string;
-  name: string;
-  generic_name: string | null;
-  strength: string | null;
-  form: ReferenceRef | null;
-  brand: ReferenceRef | null;
-  category: ReferenceRef | null;
-  base_unit: ReferenceRef | null;
-  sale_unit: ReferenceRef | null;
-  pack_size: string;
-  requires_prescription: boolean;
-  is_controlled: boolean;
-  is_narcotic: boolean;
-  default_selling_price: Money;
-  default_mrp: Money;
-  reorder_level: Quantity;
-  is_active: boolean;
-  total_available?: Quantity | null;
-};
-
-/** The exact answer to a barcode lookup. */
-export type BarcodeLookup = {
-  id: string;
-  medicine_id: string;
-  medicine_code: string;
-  name: string;
-  generic_name: string | null;
-  strength: string | null;
-  barcode: string;
-  barcode_type: string;
-  is_primary: boolean;
-};
-
-/** One unit of measure. */
-export type Unit = {
-  id: string;
-  code: string;
-  name: string;
-  base_unit: boolean;
-  is_packaging: boolean;
-  sort_order: number;
-  is_active: boolean;
-  created_at: IsoDateTime;
-  updated_at: IsoDateTime;
-};
-
-/** One batch of a medicine. */
-export type Batch = {
-  id: string;
-  medicine_id: string;
-  batch_number: string;
-  expiry_date: string;
-  selling_price: Money;
-  purchase_price: Money;
-  status: string;
-  is_expired: boolean;
-  available_quantity?: Quantity | null;
-};
-
-/** One category. */
-export type Category = {
-  id: string;
-  code: string;
-  name: string;
-  parent_id: string | null;
-  description: string | null;
-  sort_order: number;
-  is_active: boolean;
-};
-
-/** The medicines, filtered by the search box. */
-export function listMedicines(query?: {
-  search?: string;
-  category_id?: string;
-  is_active?: boolean;
-  requires_prescription?: boolean;
-  sort?: string;
-  page?: number;
-  page_size?: number;
-}): Promise<Medicine[]> {
-  return get<Medicine[]>("/medicines", query);
-}
-
-/** Resolve a barcode exactly. A scanner sends a code, not a word. */
-export function lookupBarcode(barcode: string): Promise<BarcodeLookup> {
-  return get<BarcodeLookup>("/barcodes/lookup", { barcode });
-}
-
-/** The batches of one medicine, expiry ascending — FEFO order. */
-export function listMedicineBatches(medicineId: string): Promise<Batch[]> {
-  return get<Batch[]>(`/medicines/${medicineId}/batches`);
-}
-
-/** The units of measure. */
-export function listUnits(query?: {
-  include_inactive?: boolean;
-}): Promise<Unit[]> {
-  return get<Unit[]>("/units", query);
-}
-
-/** The medicine categories. */
-export function listCategories(query?: {
-  include_inactive?: boolean;
-}): Promise<Category[]> {
-  return get<Category[]>("/categories", query);
-}
-
 // --- the cart -----------------------------------------------------------------
 
 /** One line of the cart, as the client sends it. */
@@ -326,6 +214,96 @@ export type PaymentMethod = {
   sort_order: number;
 };
 
+// --- the receipt --------------------------------------------------------------
+
+/** Who the receipt is from. */
+export type ReceiptShop = {
+  name: string;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  license_number: string | null;
+  logo_url: string | null;
+  signature_url: string | null;
+};
+
+/**
+ * One line of the receipt.
+ *
+ * **The names are snapshots.** The medicine name is the one taken at
+ * the moment of the sale, so a later rename cannot rewrite what the
+ * customer was told.
+ */
+export type ReceiptItem = {
+  medicine_name: string;
+  generic_name: string | null;
+  batch_number: string;
+  expiry_date: string;
+  quantity: Quantity;
+  unit_name: string;
+  unit_price: Money;
+  discount_percent: string;
+  discount_amount: Money;
+  tax_rate: string;
+  tax_amount: Money;
+  line_total: Money;
+  is_prescription_item: boolean;
+};
+
+/** One tender on the receipt. */
+export type ReceiptPayment = {
+  method_name: string;
+  amount: Money;
+  applied_amount: Money;
+  change_amount: Money;
+  reference_number: string | null;
+};
+
+/**
+ * Everything the receipt prints.
+ *
+ * **Every figure is a string.** A `Decimal` that becomes a JSON number
+ * becomes a float on the way to the client, and a float cannot hold
+ * every amount of money exactly.
+ *
+ * **The flags are the shop's, not the server's.** They come from the
+ * business settings, so the operator decides what the receipt carries.
+ */
+export type SaleReceipt = {
+  sale_id: string;
+  sale_number: string;
+  status: string;
+  payment_status: string;
+  source: string;
+  /** Whether this is a **reprint**. */
+  is_reprint: boolean;
+  currency_code: string;
+  currency_symbol: string;
+  shop: ReceiptShop;
+  customer_name: string | null;
+  customer_code: string | null;
+  location_name: string;
+  items: ReceiptItem[];
+  payments: ReceiptPayment[];
+  subtotal: Money;
+  line_discount_total: Money;
+  invoice_discount_amount: Money;
+  tax_total: Money;
+  rounding_amount: Money;
+  grand_total: Money;
+  paid_amount: Money;
+  change_amount: Money;
+  balance_due: Money;
+  posted_at: IsoDateTime | null;
+  receipt_footer: string | null;
+  receipt_terms: string | null;
+  paper_size: string;
+  show_logo: boolean;
+  show_tax_breakdown: boolean;
+  show_discount_lines: boolean;
+  show_signature: boolean;
+};
+
 /** Post the sale. */
 export function createSale(
   body: SaleCreateRequest,
@@ -333,9 +311,31 @@ export function createSale(
   return post<DataResponse<Sale>>("/sales", body);
 }
 
-/** One sale, in full. The receipt renders from this. */
-export function getSale(id: string): Promise<DataResponse<Sale>> {
-  return get<DataResponse<Sale>>(`/sales/${id}`);
+/**
+ * One sale, in full. The receipt renders from this.
+ *
+ * **The answer is bare.** The sales detail route answers with the
+ * `SaleSummary` object itself, not wrapped in a `{"data": ...}`
+ * envelope, so the response is read as the sale directly. The
+ * *write* routes — posting a sale, recording a payment — are wrapped,
+ * and those are typed as `DataResponse<Sale>`.
+ */
+export function getSale(id: string): Promise<Sale> {
+  return get<Sale>(`/sales/${id}`);
+}
+
+/**
+ * The receipt payload of a posted sale.
+ *
+ * This one **is** wrapped: the receipt is a rendered document, and the
+ * server assembles it from the sale, the business settings and the
+ * line items.
+ */
+export function getSaleReceipt(
+  id: string,
+  query?: { reprint?: boolean },
+): Promise<DataResponse<SaleReceipt>> {
+  return get<DataResponse<SaleReceipt>>(`/sales/${id}/receipt`, query);
 }
 
 /**
@@ -358,12 +358,37 @@ export function createSalePayment(
   });
 }
 
-/** The sales, newest first. */
+/**
+ * The sales, newest first.
+ *
+ * **The answer is a bare array.** There is no envelope and no total
+ * count, so a page cannot say how many sales there are in total — only
+ * how many it has shown.
+ *
+ * **`search` matches the sale number only.** The server searches
+ * `sale_number` and nothing else, so a customer name typed into the
+ * search box is filtered here, on the rows the server sent.
+ */
 export function listSales(query?: {
-  customer_id?: string;
+  /** The sale's status: `pending`, `posted`, `partially_returned`, `returned` or `voided`. */
   status?: string;
+  /** The payment state: `unpaid`, `partial`, `paid` or `refunded`. */
   payment_status?: string;
+  customer_id?: string;
+  cashier_id?: string;
+  location_id?: string;
+  /** The business date the sale started on, `YYYY-MM-DD`. */
+  from?: string;
+  /** The business date the sale ended on, `YYYY-MM-DD`. Inclusive. */
+  to?: string;
+  /** Where the sale came from: `online` or `offline`. */
+  source?: string;
+  /** Free text over the **sale number**. */
+  search?: string;
+  /** `created_at` (the default), `grand_total` or `sale_number`. */
+  sort?: "created_at" | "grand_total" | "sale_number";
   page?: number;
+  /** At most 100. */
   page_size?: number;
 }): Promise<SaleListItem[]> {
   return get<SaleListItem[]>("/sales", query);
@@ -372,9 +397,4 @@ export function listSales(query?: {
 /** The tenders the till accepts. */
 export function listPaymentMethods(): Promise<PaymentMethod[]> {
   return get<PaymentMethod[]>("/payment-methods");
-}
-
-/** The stock locations. */
-export function listLocations(): Promise<ReferenceRef[]> {
-  return get<ReferenceRef[]>("/stock/locations");
 }

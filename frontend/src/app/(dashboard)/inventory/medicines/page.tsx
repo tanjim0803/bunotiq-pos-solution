@@ -1,12 +1,26 @@
 "use client";
 
+/**
+ * The medicines page.
+ *
+ * The list comes from `GET /medicines`, and the **filters are the
+ * server's**. The search term, the category and the stock status are
+ * query parameters, so the filtering happens where the data is — the
+ * page does not hold twenty rows and filter them itself.
+ *
+ * The old page held twenty hardcoded medicines with float prices and
+ * invented stock figures (defect #20 and the money discipline in
+ * `lib/format`). Now the price and the stock are the server's strings,
+ * formatted for reading and never recomputed.
+ *
+ * The stock column shows the medicine's `total_available` — the sum
+ * across every location and batch. There is no "in stock" flag to
+ * guess: `total_available` of zero is out of stock, and the badge says
+ * so.
+ */
+
 import { useMemo, useState } from "react";
-import {
-  Download,
-  Pill,
-  Plus,
-  SlidersHorizontal,
-} from "lucide-react";
+import { Download, Pill, Plus, SlidersHorizontal } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
@@ -19,367 +33,205 @@ import { StatusBadge } from "@/components/inventory/status-badge";
 import { RowMenu } from "@/components/inventory/row-menu";
 import { Pagination } from "@/components/inventory/pagination";
 import { AddMedicineModal } from "@/components/inventory/add-medicine-modal";
+import { ResourceState } from "@/components/ui/resource-state";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useMessages } from "@/components/offline/message-provider";
+import { useResource } from "@/hooks/use-resource";
+import {
+  deleteMedicine,
+  listCategories,
+  listMedicines,
+  type Category,
+  type Medicine,
+} from "@/lib/api/catalogue";
+import { formatCurrency, formatQuantity } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type Medicine = {
-  sku: string;
-  name: string;
-  generic: string;
-  category: string;
-  stock: number;
-  unit: string;
-  price: number;
-  tone: IconTone;
-};
+const PAGE_SIZE = 25;
 
-const medicines: Medicine[] = [
-  {
-    sku: "MED-001",
-    name: "Amoxicillin 500mg",
-    generic: "Amoxicillin",
-    category: "Antibiotics",
-    stock: 156,
-    unit: "capsules",
-    price: 12.99,
-    tone: "blue",
-  },
-  {
-    sku: "MED-002",
-    name: "Paracetamol 500mg",
-    generic: "Acetaminophen",
-    category: "Analgesics",
-    stock: 420,
-    unit: "tablets",
-    price: 5.99,
-    tone: "rose",
-  },
-  {
-    sku: "MED-003",
-    name: "Omeprazole 20mg",
-    generic: "Omeprazole",
-    category: "Gastrointestinal",
-    stock: 89,
-    unit: "capsules",
-    price: 18.5,
-    tone: "green",
-  },
-  {
-    sku: "MED-004",
-    name: "Metformin 500mg",
-    generic: "Metformin HCl",
-    category: "Diabetes",
-    stock: 45,
-    unit: "tablets",
-    price: 15.99,
-    tone: "orange",
-  },
-  {
-    sku: "MED-005",
-    name: "Amlodipine 5mg",
-    generic: "Amlodipine Besylate",
-    category: "Cardiovascular",
-    stock: 78,
-    unit: "tablets",
-    price: 19.99,
-    tone: "pink",
-  },
-  {
-    sku: "MED-006",
-    name: "Cetirizine 10mg",
-    generic: "Cetirizine HCl",
-    category: "Antihistamines",
-    stock: 210,
-    unit: "tablets",
-    price: 7.99,
-    tone: "amber",
-  },
-  {
-    sku: "MED-007",
-    name: "Salbutamol Inhaler",
-    generic: "Salbutamol",
-    category: "Respiratory",
-    stock: 34,
-    unit: "inhalers",
-    price: 38.99,
-    tone: "cyan",
-  },
-  {
-    sku: "MED-008",
-    name: "Vitamin D3 1000IU",
-    generic: "Cholecalciferol",
-    category: "Vitamins",
-    stock: 167,
-    unit: "capsules",
-    price: 9.99,
-    tone: "orange",
-  },
-  {
-    sku: "MED-009",
-    name: "Ciprofloxacin 500mg",
-    generic: "Ciprofloxacin",
-    category: "Antibiotics",
-    stock: 0,
-    unit: "tablets",
-    price: 14.99,
-    tone: "blue",
-  },
-  {
-    sku: "MED-010",
-    name: "Ibuprofen 400mg",
-    generic: "Ibuprofen",
-    category: "Analgesics",
-    stock: 67,
-    unit: "tablets",
-    price: 6.99,
-    tone: "orange",
-  },
-  {
-    sku: "MED-011",
-    name: "Amoxicillin 250mg",
-    generic: "Amoxicillin",
-    category: "Antibiotics",
-    stock: 45,
-    unit: "capsules",
-    price: 9.99,
-    tone: "blue",
-  },
-  {
-    sku: "MED-012",
-    name: "Paracetamol Syrup",
-    generic: "Acetaminophen",
-    category: "Analgesics",
-    stock: 0,
-    unit: "bottles",
-    price: 8.5,
-    tone: "rose",
-  },
-  {
-    sku: "MED-013",
-    name: "Losartan 50mg",
-    generic: "Losartan Potassium",
-    category: "Cardiovascular",
-    stock: 8,
-    unit: "tablets",
-    price: 11.25,
-    tone: "violet",
-  },
-  {
-    sku: "MED-014",
-    name: "Azithromycin 250mg",
-    generic: "Azithromycin",
-    category: "Antibiotics",
-    stock: 3,
-    unit: "tablets",
-    price: 16.4,
-    tone: "cyan",
-  },
-  {
-    sku: "MED-015",
-    name: "Cough Syrup DX",
-    generic: "Dextromethorphan",
-    category: "Respiratory",
-    stock: 23,
-    unit: "bottles",
-    price: 7.2,
-    tone: "green",
-  },
-  {
-    sku: "MED-016",
-    name: "Vitamin B Complex",
-    generic: "B-Complex",
-    category: "Vitamins",
-    stock: 89,
-    unit: "capsules",
-    price: 10.5,
-    tone: "amber",
-  },
-  {
-    sku: "MED-017",
-    name: "Omeprazole 10mg",
-    generic: "Omeprazole",
-    category: "Gastrointestinal",
-    stock: 67,
-    unit: "capsules",
-    price: 12.99,
-    tone: "green",
-  },
-  {
-    sku: "MED-018",
-    name: "Metformin 250mg",
-    generic: "Metformin HCl",
-    category: "Diabetes",
-    stock: 55,
-    unit: "tablets",
-    price: 13.5,
-    tone: "orange",
-  },
-  {
-    sku: "MED-019",
-    name: "Ibuprofen 200mg",
-    generic: "Ibuprofen",
-    category: "Analgesics",
-    stock: 120,
-    unit: "tablets",
-    price: 4.99,
-    tone: "rose",
-  },
-  {
-    sku: "MED-020",
-    name: "Aspirin 75mg",
-    generic: "Acetylsalicylic Acid",
-    category: "Cardiovascular",
-    stock: 0,
-    unit: "tablets",
-    price: 3.99,
-    tone: "violet",
-  },
-];
+/** The tone a medicine's tile wears, derived from its own id. */
+function toneFor(id: string): IconTone {
+  const tones: IconTone[] = ["blue", "rose", "green", "orange", "violet", "amber"];
+  let sum = 0;
+  for (const character of id) sum += character.charCodeAt(0);
+  return tones[sum % tones.length];
+}
 
-const PAGE_SIZE = 10;
-
-const categoryOptions = [
-  { value: "all", label: "All Categories" },
-  ...Array.from(new Set(medicines.map((item) => item.category)))
-    .sort()
-    .map((category) => ({ value: category, label: category })),
-];
-
-const statusOptions = [
-  { value: "all", label: "All Status" },
-  { value: "in", label: "In Stock" },
-  { value: "out", label: "Out of Stock" },
-];
-
-const columns: TableColumn<Medicine>[] = [
-  {
-    header: "Medicine",
-    cell: (medicine) => (
-      <div className="flex items-center gap-3">
-        <IconTile icon={Pill} tone={medicine.tone} />
-        <div className="min-w-0">
-          <p className="truncate text-[13px] font-medium text-strong">
-            {medicine.name}
-          </p>
-          <p className="mt-0.5 truncate text-[11px] text-faint">
-            {medicine.generic}
-          </p>
-        </div>
-      </div>
-    ),
-  },
-  {
-    header: "SKU",
-    cell: (medicine) => (
-      <span className="text-[12px] whitespace-nowrap text-faint">
-        {medicine.sku}
-      </span>
-    ),
-  },
-  {
-    header: "Category",
-    cell: (medicine) => (
-      <span className="text-[12.5px] whitespace-nowrap text-body">
-        {medicine.category}
-      </span>
-    ),
-  },
-  {
-    header: "Stock",
-    align: "right",
-    cell: (medicine) => {
-      const out = medicine.stock === 0;
-      return (
-        <span
-          className={cn(
-            "text-[13px] font-semibold whitespace-nowrap tabular-nums",
-            out ? "text-negative" : "text-strong"
-          )}
-        >
-          {medicine.stock}{" "}
-          <span
-            className={cn(
-              "text-[12px] font-normal",
-              out ? "text-negative" : "text-subtle"
-            )}
-          >
-            {medicine.unit}
-          </span>
-        </span>
-      );
-    },
-  },
-  {
-    header: "Price",
-    cell: (medicine) => (
-      <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
-        ${medicine.price.toFixed(2)}
-      </span>
-    ),
-  },
-  {
-    header: "Status",
-    align: "center",
-    cell: (medicine) =>
-      medicine.stock === 0 ? (
-        <StatusBadge tone="negative">Out of Stock</StatusBadge>
-      ) : (
-        <StatusBadge tone="positive">In Stock</StatusBadge>
-      ),
-  },
-  {
-    header: "Actions",
-    align: "right",
-    cell: (medicine) => <RowMenu label={medicine.name} />,
-  },
-];
+/** Whether the medicine has any stock at all. */
+function isOutOfStock(medicine: Medicine): boolean {
+  const available = medicine.total_available;
+  if (available === null) return false;
+  return Number(available) <= 0;
+}
 
 export default function MedicinesPage() {
+  const { t, locale } = useMessages();
+
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [category, setCategory] = useState("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [page, setPage] = useState(1);
+  const [pendingDelete, setPendingDelete] = useState<Medicine | null>(null);
 
-  const filtered = useMemo(() => {
-    const term = query.trim().toLowerCase();
+  // The filters go to the server. The category list is the complete
+  // set, so the dropdown never offers a subset of the vocabulary.
+  const categories = useResource<Category[]>(() => listCategories(), []);
 
-    return medicines.filter((medicine) => {
-      const matchesQuery =
-        term.length === 0 ||
-        medicine.name.toLowerCase().includes(term) ||
-        medicine.generic.toLowerCase().includes(term) ||
-        medicine.sku.toLowerCase().includes(term);
-
-      const matchesStatus =
-        status === "all" ||
-        (status === "out" ? medicine.stock === 0 : medicine.stock > 0);
-
-      const matchesCategory =
-        category === "all" || medicine.category === category;
-
-      return matchesQuery && matchesStatus && matchesCategory;
-    });
-  }, [query, status, category]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const rows = filtered.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
+  const medicines = useResource<Medicine[]>(
+    () =>
+      listMedicines({
+        search: query.trim() || undefined,
+        category_id: category === "all" ? undefined : category,
+        stock_status: status === "all" ? undefined : (status as "in_stock" | "out_of_stock"),
+        page,
+        page_size: PAGE_SIZE,
+      }),
+    [query, category, status, page],
   );
-  const from = filtered.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
-  const to = Math.min(currentPage * PAGE_SIZE, filtered.length);
+
+  const categoryOptions = useMemo(
+    () => [
+      { value: "all", label: t("inventory.medicines.allCategories") },
+      ...(categories.data ?? []).map((item) => ({
+        value: item.id,
+        label: item.name,
+      })),
+    ],
+    [categories.data, t],
+  );
+
+  const statusOptions = useMemo(
+    () => [
+      { value: "all", label: t("inventory.medicines.allStatus") },
+      { value: "in_stock", label: t("inventory.medicines.inStock") },
+      { value: "out_of_stock", label: t("inventory.medicines.outOfStock") },
+    ],
+    [t],
+  );
+
+  const rows = medicines.data ?? [];
+
+  const columns: TableColumn<Medicine>[] = [
+    {
+      header: t("inventory.medicines.modal.name"),
+      cell: (medicine) => (
+        <div className="flex items-center gap-3">
+          <IconTile icon={Pill} tone={toneFor(medicine.id)} />
+          <div className="min-w-0">
+            <p className="truncate text-[13px] font-medium text-strong">
+              {medicine.name}
+            </p>
+            <p className="mt-0.5 truncate text-[11px] text-faint">
+              {medicine.generic_name ?? medicine.medicine_code}
+            </p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      header: t("inventory.medicines.sku"),
+      cell: (medicine) => (
+        <span className="text-[12px] whitespace-nowrap text-faint">
+          {medicine.medicine_code}
+        </span>
+      ),
+    },
+    {
+      header: t("inventory.medicines.category"),
+      cell: (medicine) => (
+        <span className="text-[12.5px] whitespace-nowrap text-body">
+          {medicine.category?.name ?? "—"}
+        </span>
+      ),
+    },
+    {
+      header: t("inventory.medicines.stock"),
+      align: "right",
+      cell: (medicine) => {
+        const out = isOutOfStock(medicine);
+        const available = medicine.total_available;
+        return (
+          <span
+            className={cn(
+              "text-[13px] font-semibold whitespace-nowrap tabular-nums",
+              out ? "text-negative" : "text-strong",
+            )}
+          >
+            {available === null ? "—" : formatQuantity(available, locale)}
+            <span
+              className={cn(
+                "text-[12px] font-normal",
+                out ? "text-negative" : "text-subtle",
+              )}
+            >
+              {" "}
+              {medicine.sale_unit?.name ?? ""}
+            </span>
+          </span>
+        );
+      },
+    },
+    {
+      header: t("inventory.medicines.price"),
+      cell: (medicine) => (
+        <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
+          {formatCurrency(medicine.default_selling_price, locale)}
+        </span>
+      ),
+    },
+    {
+      header: t("common.status"),
+      align: "center",
+      cell: (medicine) =>
+        isOutOfStock(medicine) ? (
+          <StatusBadge tone="negative">
+            {t("inventory.medicines.outOfStock")}
+          </StatusBadge>
+        ) : (
+          <StatusBadge tone="positive">
+            {t("inventory.medicines.inStock")}
+          </StatusBadge>
+        ),
+    },
+    {
+      header: t("common.actions"),
+      align: "right",
+      cell: (medicine) => (
+        <RowMenu
+          label={medicine.name}
+          actions={[
+            {
+              label: t("inventory.delete"),
+              destructive: true,
+              onSelect: () => setPendingDelete(medicine),
+            },
+          ]}
+        />
+      ),
+    },
+  ];
+
+  async function remove(medicine: Medicine) {
+    await deleteMedicine(medicine.id);
+    medicines.reload();
+  }
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const from = rows.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const to = Math.min(currentPage * PAGE_SIZE, rows.length);
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Medicines"
-        description="Stock counts, prices and reorder levels for the dispensary."
+        title={t("inventory.medicines.title")}
+        description={t("inventory.medicines.subtitle")}
         actions={
           <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
-            Add medicine
+            {t("inventory.medicines.add")}
           </ActionButton>
         }
       />
@@ -388,9 +240,13 @@ export default function MedicinesPage() {
         <div className="flex flex-col gap-3 md:flex-row md:items-center">
           <SearchField
             className="flex-1"
-            placeholder="Search by name, generic name, SKU, or barcode..."
+            placeholder={t("inventory.medicines.searchPlaceholder")}
             value={query}
-            onChange={setQuery}
+            onChange={(value) => {
+              setQuery(value);
+              setPage(1);
+            }}
+            ariaLabel={t("common.search")}
           />
           <div className="flex items-center gap-2">
             <ActionButton
@@ -399,11 +255,11 @@ export default function MedicinesPage() {
               aria-expanded={filtersOpen}
             >
               <SlidersHorizontal className="size-4" strokeWidth={1.9} />
-              Filters
+              {t("inventory.medicines.filters")}
             </ActionButton>
             <ActionButton variant="outline">
               <Download className="size-4" strokeWidth={1.9} />
-              Export
+              {t("inventory.medicines.export")}
             </ActionButton>
           </div>
         </div>
@@ -411,7 +267,7 @@ export default function MedicinesPage() {
         {filtersOpen ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-line-soft pt-3">
             <Select
-              ariaLabel="Filter by category"
+              ariaLabel={t("inventory.medicines.category")}
               options={categoryOptions}
               value={category}
               onChange={(value) => {
@@ -420,7 +276,7 @@ export default function MedicinesPage() {
               }}
             />
             <Select
-              ariaLabel="Filter by stock status"
+              ariaLabel={t("inventory.medicines.allStatus")}
               options={statusOptions}
               value={status}
               onChange={(value) => {
@@ -438,29 +294,52 @@ export default function MedicinesPage() {
               }}
               className="h-11 rounded-md px-3 text-[12.5px] font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
             >
-              Reset
+              {t("inventory.medicines.reset")}
             </button>
           </div>
         ) : null}
       </Toolbar>
 
-      <DataTable
-        columns={columns}
-        rows={rows}
-        getRowKey={(medicine) => medicine.sku}
-        minWidth="min-w-[1000px]"
-        emptyMessage="No medicines match your search."
-        footer={
-          <Pagination
-            summary={`Showing ${from} to ${to} of ${filtered.length} medicines`}
-            page={currentPage}
-            totalPages={totalPages}
-            onPageChange={setPage}
-          />
-        }
+      <ResourceState
+        loading={medicines.loading && rows.length === 0}
+        error={medicines.error}
+        empty={rows.length === 0}
+        hasRows={rows.length > 0}
+        emptyMessage={t("inventory.medicines.empty")}
+        onRetry={medicines.reload}
+      >
+        <DataTable
+          columns={columns}
+          rows={rows}
+          getRowKey={(medicine) => medicine.id}
+          minWidth="min-w-[1000px]"
+          emptyMessage={t("inventory.medicines.empty")}
+          footer={
+            <Pagination
+              summary={`${from}–${to} · ${rows.length}`}
+              page={currentPage}
+              totalPages={totalPages}
+              onPageChange={setPage}
+            />
+          }
+        />
+      </ResourceState>
+
+      <AddMedicineModal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        onSaved={medicines.reload}
       />
 
-      <AddMedicineModal open={addOpen} onClose={() => setAddOpen(false)} />
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onClose={() => setPendingDelete(null)}
+        name={pendingDelete?.name ?? ""}
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          await remove(pendingDelete);
+        }}
+      />
     </div>
   );
 }

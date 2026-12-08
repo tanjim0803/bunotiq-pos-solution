@@ -1,5 +1,17 @@
 "use client";
 
+/**
+ * The brands page.
+ *
+ * The list comes from `GET /brands`, which returns **every** row. The
+ * old page carried six hardcoded brands with invented medicine counts;
+ * the dropdowns elsewhere offered five of the six (defect #20).
+ *
+ * There is no "medicines" column in the response — a brand does not
+ * carry a counter, and the server does not compute one — so the table
+ * does not show a number the server never sent.
+ */
+
 import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
@@ -13,148 +25,177 @@ import { iconTones, type IconTone } from "@/components/inventory/icon-tile";
 import { StatusBadge } from "@/components/inventory/status-badge";
 import { RowMenu } from "@/components/inventory/row-menu";
 import { AddBrandModal } from "@/components/inventory/add-brand-modal";
+import { ResourceState } from "@/components/ui/resource-state";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useMessages } from "@/components/offline/message-provider";
+import { useResource } from "@/hooks/use-resource";
+import { deleteBrand, listBrands, type Brand } from "@/lib/api/catalogue";
 import { cn } from "@/lib/utils";
 
-type Brand = {
-  name: string;
-  initials: string;
-  manufacturer: string;
-  medicines: number;
-  tone: IconTone;
-};
+/** The initials shown in the brand's tile. */
+function initialsOf(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[1][0]}`.toUpperCase();
+}
 
-const brands: Brand[] = [
-  {
-    name: "PharmaCorp",
-    initials: "PC",
-    manufacturer: "PharmaCorp International",
-    medicines: 85,
-    tone: "blue",
-  },
-  {
-    name: "HealthFirst",
-    initials: "HF",
-    manufacturer: "HealthFirst Laboratories",
-    medicines: 72,
-    tone: "green",
-  },
-  {
-    name: "MediCare",
-    initials: "MC",
-    manufacturer: "MediCare Pharmaceuticals",
-    medicines: 58,
-    tone: "rose",
-  },
-  {
-    name: "GlobalMed",
-    initials: "GM",
-    manufacturer: "GlobalMed Distribution",
-    medicines: 64,
-    tone: "cyan",
-  },
-  {
-    name: "NutriPharm",
-    initials: "NP",
-    manufacturer: "NutriPharm Supplements",
-    medicines: 45,
-    tone: "orange",
-  },
-  {
-    name: "BioGenix",
-    initials: "BG",
-    manufacturer: "BioGenix Laboratories",
-    medicines: 32,
-    tone: "violet",
-  },
-];
-
-const columns: TableColumn<Brand>[] = [
-  {
-    header: "Brand",
-    cell: (brand) => (
-      <div className="flex items-center gap-3">
-        <span
-          className={cn(
-            "grid size-9 shrink-0 place-items-center rounded-sm text-[10.5px] font-semibold tracking-wide",
-            iconTones[brand.tone]
-          )}
-        >
-          {brand.initials}
-        </span>
-        <span className="text-[13px] font-medium whitespace-nowrap text-strong">
-          {brand.name}
-        </span>
-      </div>
-    ),
-  },
-  {
-    header: "Manufacturer",
-    cell: (brand) => (
-      <span className="text-[12.5px] whitespace-nowrap text-body">
-        {brand.manufacturer}
-      </span>
-    ),
-  },
-  {
-    header: "Medicines",
-    cell: (brand) => (
-      <StatusBadge tone="brand" className="min-w-[40px] tabular-nums">
-        {brand.medicines}
-      </StatusBadge>
-    ),
-  },
-  {
-    header: "Actions",
-    align: "right",
-    cell: (brand) => <RowMenu label={brand.name} />,
-  },
-];
+/**
+ * The tone a brand's tile wears.
+ *
+ * Derived from the brand's own id, so the same brand always wears the
+ * same colour and two brands never collide by accident.
+ */
+function toneFor(id: string): IconTone {
+  const tones: IconTone[] = ["blue", "green", "rose", "cyan", "orange", "violet"];
+  let sum = 0;
+  for (const character of id) sum += character.charCodeAt(0);
+  return tones[sum % tones.length];
+}
 
 export default function BrandsPage() {
+  const { t } = useMessages();
+
   const [query, setQuery] = useState("");
   const [addOpen, setAddOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<Brand | null>(null);
+
+  const brands = useResource<Brand[]>(() => listBrands(), []);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
-    if (!term) return brands;
+    const all = brands.data ?? [];
+    if (!term) return all;
 
-    return brands.filter(
+    return all.filter(
       (brand) =>
         brand.name.toLowerCase().includes(term) ||
-        brand.manufacturer.toLowerCase().includes(term)
+        brand.code.toLowerCase().includes(term) ||
+        (brand.country ?? "").toLowerCase().includes(term),
     );
-  }, [query]);
+  }, [brands.data, query]);
+
+  const columns: TableColumn<Brand>[] = [
+    {
+      header: t("inventory.brands.modal.name"),
+      cell: (brand) => (
+        <div className="flex items-center gap-3">
+          <span
+            className={cn(
+              "grid size-9 shrink-0 place-items-center rounded-sm text-[10.5px] font-semibold tracking-wide",
+              iconTones[toneFor(brand.id)],
+            )}
+          >
+            {initialsOf(brand.name)}
+          </span>
+          <span className="text-[13px] font-medium whitespace-nowrap text-strong">
+            {brand.name}
+          </span>
+        </div>
+      ),
+    },
+    {
+      header: t("common.code"),
+      cell: (brand) => (
+        <span className="font-mono text-[11.5px] whitespace-nowrap text-body">
+          {brand.code}
+        </span>
+      ),
+    },
+    {
+      header: t("inventory.brands.country"),
+      cell: (brand) => (
+        <span className="text-[12.5px] whitespace-nowrap text-body">
+          {brand.country ?? "—"}
+        </span>
+      ),
+    },
+    {
+      header: t("common.status"),
+      align: "center",
+      cell: (brand) => (
+        <StatusBadge tone={brand.is_active ? "positive" : "neutral"}>
+          {brand.is_active ? t("common.active") : t("common.inactive")}
+        </StatusBadge>
+      ),
+    },
+    {
+      header: t("common.actions"),
+      align: "right",
+      cell: (brand) => (
+        <RowMenu
+          label={brand.name}
+          actions={[
+            {
+              label: t("inventory.delete"),
+              destructive: true,
+              onSelect: () => setPendingDelete(brand),
+            },
+          ]}
+        />
+      ),
+    },
+  ];
+
+  async function remove(brand: Brand) {
+    await deleteBrand(brand.id);
+    brands.reload();
+  }
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Brands"
-        description="The manufacturers behind the medicines on the shelf."
+        title={t("inventory.brands.title")}
+        description={t("inventory.brands.subtitle")}
         actions={
           <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
             <Plus className="size-4" strokeWidth={2.2} />
-            Add brand
+            {t("inventory.brands.add")}
           </ActionButton>
         }
       />
 
       <Toolbar>
         <SearchField
-          placeholder="Search brands..."
+          placeholder={t("inventory.brands.searchPlaceholder")}
           value={query}
           onChange={setQuery}
+          ariaLabel={t("common.search")}
         />
       </Toolbar>
 
-      <DataTable
-        columns={columns}
-        rows={filtered}
-        getRowKey={(brand) => brand.name}
-        minWidth="min-w-[780px]"
-        emptyMessage="No brands match your search."
+      <ResourceState
+        loading={brands.loading}
+        error={brands.error}
+        empty={filtered.length === 0}
+        hasRows={filtered.length > 0}
+        emptyMessage={t("inventory.brands.empty")}
+        onRetry={brands.reload}
+      >
+        <DataTable
+          columns={columns}
+          rows={filtered}
+          getRowKey={(brand) => brand.id}
+          minWidth="min-w-[780px]"
+          emptyMessage={t("inventory.brands.empty")}
+        />
+      </ResourceState>
+
+      <AddBrandModal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        onSaved={brands.reload}
       />
 
-      <AddBrandModal open={addOpen} onClose={() => setAddOpen(false)} />
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onClose={() => setPendingDelete(null)}
+        name={pendingDelete?.name ?? ""}
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          await remove(pendingDelete);
+        }}
+      />
     </div>
   );
 }

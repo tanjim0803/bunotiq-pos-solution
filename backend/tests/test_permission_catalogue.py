@@ -7,16 +7,24 @@ button the user should have, or shows one the server will refuse.
 So the catalogue is checked from both ends:
 
 - the Python module is internally consistent, and
-- the frontend's TypeScript file carries **exactly** the same 69 keys, in
-  the same 15 groups, with the same 5 role seed sets.
+- the **seeded database** carries exactly the same 69 keys, in the same 15
+  groups, with the same 5 role seed sets.
 
-The frontend file is generated from the Python one by
-`app/core/generate_frontend_catalogue.py`. This test is what stops a
-hand-edit to the frontend from silently drifting away from the server.
+**Why the database and not a frontend file.** The frontend used to mirror
+the catalogue in a TypeScript file, and this test compared the two. The
+frontend no longer does that — the permissions screen reads
+`GET /permissions` and the roles screen reads each role's own keys from
+the server, so a static mirror would have been a second copy of the truth
+that could drift and that nothing reads.
+
+The seeded table is the better check anyway. The guards read the **rows**,
+so a key that is in the catalogue but not in the table is a right that is
+documented and unenforced. That is not hypothetical: the two Phase 8 keys
+`devices.view` and `settings.view_roles` were guarded by live routers and
+were missing from the table until migration `0013` seeded them.
 """
 
 import re
-from pathlib import Path
 
 import pytest
 
@@ -35,16 +43,6 @@ from app.core.permissions import (
 # with it — this test is where that starts.
 EXPECTED_PERMISSION_COUNT = 69
 EXPECTED_GROUP_COUNT = 15
-
-#: The frontend file that mirrors the catalogue.
-FRONTEND_CATALOGUE = (
-    Path(__file__).resolve().parents[2]
-    / "frontend"
-    / "src"
-    / "components"
-    / "staff"
-    / "permission-data.ts"
-)
 
 
 def test_the_catalogue_holds_69_permissions() -> None:
@@ -198,83 +196,130 @@ def test_the_cashier_may_not_void_a_sale_or_apply_a_discount() -> None:
     assert "sales.discount.apply" not in ROLE_SEEDS["cashier"]
 
 
-# --- The frontend catalogue ----------------------------------------------------
+# --- The seeded database -------------------------------------------------------
+#
+# **The catalogue is checked against the database, not against a frontend
+# file.** The frontend used to mirror the catalogue in a TypeScript file,
+# and a test compared the two. The frontend no longer does that: the
+# permissions screen reads `GET /permissions`, and the roles screen reads
+# the roles' own keys from the server. A static mirror would have been a
+# second copy of the truth that could drift, and the frontend no longer
+# needs one.
+#
+# So the check that matters is the one against the **seeded table** — the
+# rows the guards actually read. A key in the catalogue that is not in the
+# table is a right that is documented and unenforced, which is exactly
+# the failure this section exists to catch.
 
 
-def test_the_frontend_catalogue_file_exists() -> None:
-    """The frontend mirror is there."""
-    assert FRONTEND_CATALOGUE.exists(), (
-        f"{FRONTEND_CATALOGUE} is missing. Regenerate it with "
-        "`python -m app.core.generate_frontend_catalogue`."
-    )
+@pytest.mark.asyncio
+async def test_the_seeded_table_carries_every_catalogue_key(session) -> None:
+    """The `permissions` table holds exactly the catalogue's keys.
 
-
-@pytest.fixture(scope="module")
-def frontend_catalogue() -> str:
-    """The frontend catalogue file's contents."""
-    return FRONTEND_CATALOGUE.read_text(encoding="utf-8")
-
-
-def test_the_frontend_carries_the_same_69_keys(
-    frontend_catalogue: str,
-) -> None:
-    """The frontend's permission keys are exactly the catalogue's.
-
-    The group's permissions carry a `description` field, which is how they
-    are told apart from the role entries.
+    This is the check that catches a permission added to the catalogue
+    but never seeded. The two Phase 8 keys — `devices.view` and
+    `settings.view_roles` — are guarded by live routers, and before
+    migration `0013` they were in the catalogue and absent from the
+    table, so the guards had no row to match.
     """
-    found = set(
-        re.findall(
-            r'\{ id: "([a-z_.]+)", label: "[^"]*", description:',
-            frontend_catalogue,
+    from sqlalchemy import select
+
+    from app.models.permissions import Permission
+
+    rows = (await session.execute(select(Permission.permission_key))).scalars().all()
+    assert set(rows) == set(PERMISSION_KEYS)
+    assert len(rows) == EXPECTED_PERMISSION_COUNT
+
+
+@pytest.mark.asyncio
+async def test_the_seeded_table_carries_every_group(session) -> None:
+    """The seeded groups are the catalogue's 15."""
+    from sqlalchemy import select
+
+    from app.models.permissions import Permission
+
+    rows = (await session.execute(select(Permission.group_key))).scalars().all()
+    assert set(rows) == set(PERMISSION_GROUP_KEYS)
+    assert len(set(rows)) == EXPECTED_GROUP_COUNT
+
+
+@pytest.mark.asyncio
+async def test_every_seeded_role_holds_its_catalogue_keys(session) -> None:
+    """Each seeded role's grants are the catalogue's role seeds.
+
+    The grants are what the guards read, so a role whose grants fall
+    short of its catalogue set is a role that cannot do what the
+    catalogue says it may do.
+
+    The query is scoped to the five **system** roles, because other
+    tests create roles of their own and a role with a random key would
+    otherwise be read as a seeded role that had lost its grants.
+    """
+    from sqlalchemy import select
+
+    from app.models.permissions import Permission
+    from app.models.role_permissions import RolePermission
+    from app.models.roles import Role
+
+    rows = (
+        await session.execute(
+            select(Role.role_key, Permission.permission_key)
+            .join(RolePermission, RolePermission.role_id == Role.id)
+            .join(Permission, Permission.id == RolePermission.permission_id)
+            .where(Role.role_key.in_(list(ROLE_SEEDS)))
         )
-    )
-    assert found == set(PERMISSION_KEYS)
-    assert len(found) == EXPECTED_PERMISSION_COUNT
+    ).all()
+
+    held: dict[str, set[str]] = {}
+    for role_key, permission_key in rows:
+        held.setdefault(role_key, set()).add(permission_key)
+
+    assert set(held) == set(ROLE_SEEDS)
+    for role_key, expected in ROLE_SEEDS.items():
+        assert held[role_key] == set(expected), role_key
 
 
-def test_the_frontend_carries_the_same_14_groups(
-    frontend_catalogue: str,
-) -> None:
-    """The frontend's groups are exactly the catalogue's."""
-    found = re.findall(r'^    id: "([a-z_]+)",$', frontend_catalogue, re.MULTILINE)
-    assert tuple(found) == PERMISSION_GROUP_KEYS
+@pytest.mark.asyncio
+async def test_the_seeded_administrator_holds_every_permission(session) -> None:
+    """The Administrator's grants are the whole catalogue.
 
-
-@pytest.mark.parametrize("role_key", sorted(ROLE_SEEDS))
-def test_the_frontend_role_seeds_match_the_backend(
-    frontend_catalogue: str, role_key: str
-) -> None:
-    """Each role's default set is the same on both sides."""
-    block = re.search(
-        rf'"{re.escape(role_key)}": \[(.*?)\n  \],', frontend_catalogue, re.DOTALL
-    )
-    assert block is not None, f"{role_key} is missing from the frontend file"
-
-    found = set(re.findall(r'"([a-z_.]+)"', block.group(1)))
-    assert found == set(ROLE_SEEDS[role_key])
-
-
-def test_the_frontend_carries_the_same_five_roles(
-    frontend_catalogue: str,
-) -> None:
-    """The frontend's role list is the same five."""
-    found = tuple(
-        re.findall(r'\{ id: "([a-z-]+)", label: "[^"]+" \},', frontend_catalogue)
-    )
-    assert found == SYSTEM_ROLE_KEYS
-
-
-def test_the_frontend_names_no_permission_the_backend_does_not(
-    frontend_catalogue: str,
-) -> None:
-    """No camelCase leftovers.
-
-    The old file used keys like `inventory.viewMedicines`. If any of them
-    survived, the frontend would be sending a key the server has never
-    heard of.
+    The "All Access" tag on the roles screen is **computed** from this,
+    so a role that is missing one key would be tagged as less than full
+    while the catalogue says otherwise.
     """
-    camel_case = re.findall(r'"([a-z]+\.[a-z]+[A-Z][A-Za-z]*)"', frontend_catalogue)
+    from sqlalchemy import select
+
+    from app.models.permissions import Permission
+    from app.models.role_permissions import RolePermission
+    from app.models.roles import Role
+
+    rows = (
+        (
+            await session.execute(
+                select(Permission.permission_key)
+                .join(RolePermission, RolePermission.permission_id == Permission.id)
+                .join(Role, Role.id == RolePermission.role_id)
+                .where(Role.role_key == "administrator")
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    assert set(rows) == set(PERMISSION_KEYS)
+    assert len(rows) == EXPECTED_PERMISSION_COUNT
+
+
+def test_no_key_is_left_in_camel_case() -> None:
+    """No camelCase key survived.
+
+    The old frontend file used keys like `inventory.viewMedicines`. If any
+    of them survived in the catalogue, the frontend would be sending a key
+    the server has never heard of.
+    """
+    camel_case = [
+        key for key in PERMISSION_KEYS if re.search(r"[A-Z]", key.split(".")[-1])
+    ]
     assert camel_case == []
 
 

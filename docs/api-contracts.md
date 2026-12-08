@@ -6,11 +6,17 @@ The **finalised** REST contract for `/api/v1`. Every endpoint, its permission,
 its request and response shape, and the machine-readable error codes it can
 return.
 
-**Status:** implemented for Phases 1–8. **151 endpoints** are live under
+**Status:** implemented for Phases 1–8. **159 endpoints** are live under
 `/api/v1`, covering the Access, Catalogue, Stock, Sales, Customers,
 Purchasing, Prescriptions, Finance, Reports, Devices, Sync and Audit groups.
-The Notifications group is **specified but not built** — it is Phase 8, and
-its section below is contract only.
+
+**Five areas are specified but not built**, and every one of them is
+recorded as an explicit gap in §19 below rather than left for someone to
+discover: **quotations** (§5.7), **notifications** (§11.2–§11.4), **tax-rule
+CRUD** (§12), **stock adjustments, transfers and counts** (§4.3–§4.7), and
+**pharmacy-profile CRUD** (§12). The frontend pages for these say so on the
+screen — they report that the endpoint is missing instead of inventing data
+or showing a control that does nothing.
 
 **Source of truth:** `docs/product-specifications.md` §7 (rules),
 `docs/database-planning.md` (what a response contains),
@@ -295,7 +301,7 @@ renamed; a new code is added instead.
 
 ## 2. Authentication and access
 
-Permission keys are the catalogue in `frontend/src/components/staff/permission-data.ts`,
+Permission keys are the catalogue in `backend/app/core/permissions.py`,
 seeded into the `permissions` table. The catalogue is **69 permissions in
 15 groups** (inventory 9, sales 10, purchases 5, customers 5, finance 5,
 reports 7, settings 6, prescriptions 6, sync 4, dashboard 1, stock 4,
@@ -308,10 +314,17 @@ review added `devices.view` and `settings.view_roles`, so that reading the
 terminal list and reading the role catalogue are rights in their own right
 rather than a side effect of approving or changing something.
 
-The Python module `backend/app/core/permissions.py` is the **canonical**
-catalogue; the TypeScript file is generated from it by
-`python -m app.core.generate_frontend_catalogue`, and a test asserts that the
-two agree exactly — both the key set and each role's grant set.
+The Python module is the **canonical** catalogue and the only source of
+truth. The `permissions` table is seeded from it by migration, and a test
+asserts that the **seeded table** agrees with it exactly — the key set, the
+group set and each role's grant set (DEC-34).
+
+The frontend does **not** carry a copy. It reads the catalogue at runtime
+from `GET /permissions`, and each role's own keys from
+`GET /roles/{id}`, so a static mirror would have been a second source of
+truth that could drift from the server's and that nothing reads. The
+generator that used to write such a mirror, and the frontend file it
+wrote, have both been removed.
 
 ### 2.0.1 The catalogue
 
@@ -521,7 +534,7 @@ may do what in the pharmacy, and a Manager who supervises the staff
 needs to see it without being able to redraw it.
 
 The frontend's copy of the catalogue is **compiled in** by
-`python -m app.core.generate_frontend_catalogue`, not fetched at
+the server's own `permissions` table, not fetched at
 runtime, so this costs the browser nothing.
 
 `PUT /roles/{id}/permissions` takes the full permission set and is **audited**
@@ -709,7 +722,7 @@ gain the ability to re-hash it.
 | `form_id` | |
 | `is_active` | Default `true` |
 | `requires_prescription` | |
-| `stock_status` | `in_stock` \| `low` \| `out_of_stock` |
+| `stock_status` | `in_stock` \| `low` \| `out_of_stock` — **`low` is accepted but not applied**; see §4.1 |
 | `sort` | `name` (default), `medicine_code`, `created_at` |
 | `page`, `page_size` | |
 
@@ -830,6 +843,16 @@ defined conversion for that medicine.
 `stock_status` (`in_stock` \| `low` \| `out_of_stock`), `expiry_before`,
 `page`, `page_size`.
 
+> **`stock_status=low` is not implemented.** The service declares
+> `STOCK_STATUS_LOW = "low"` and the contract names it, but **no branch
+> handles it** — the filter falls through and returns *every* row,
+> unfiltered, rather than the low-stock rows. The same is true of
+> `GET /api/v1/medicines` (§3.1). The value is accepted and silently
+> ignored, which is the worst of the three answers: it looks like a
+> filter and it does not filter. **The frontend does not offer `low`** as
+> a filter option, because offering a filter that returns everything is
+> worse than not offering it. See §19.
+
 **Response `200`** — a stock level:
 
 ```json
@@ -866,6 +889,20 @@ The append-only ledger for a batch, newest first. Each movement carries
 `actor_id`, `device_id`, `occurred_at`.
 
 ### 4.3 `POST /api/v1/stock-adjustments`
+
+> **Not built.** There is no `stock_adjustments` table, no model, no
+> service and no route. `backend/app/api/routers/stock.py` serves **four
+> `GET` endpoints and no writes at all**. The permission keys
+> `inventory.stock_adjustments` and `stock.adjust` exist in the
+> catalogue, and the movement-type vocabulary exists in
+> `backend/app/models/stock_movements.py`
+> (`adjustment_addition`, `adjustment_subtraction`, `adjustment_expiry`,
+> `adjustment_damage`, `adjustment_restock`, `transfer_out`,
+> `transfer_in`, `stock_count`, `opening_balance`, `expiry_writeoff`),
+> but **no writer** produces the adjustment types — the only writers of
+> `stock_movements` are the sale, the sale adjustment, the goods receipt
+> and the purchase return. The shape below is the contract; it is not
+> what the server answers. See §19.
 
 **Permission:** `stock.adjust` · **`Idempotency-Key` required**
 
@@ -1347,6 +1384,14 @@ original return with `200`.
 **original** unit price, discount share and tax share.
 
 ### 5.7 Quotations
+
+> **Not built.** There is **no** `quotations` table, no model, no schema,
+> no service and no route. The only trace of the feature in the backend is
+> the permission key `sales.manage_quotations` in
+> `backend/app/core/permissions.py` and a `QUO-` number-sequence prefix
+> seeded in `0001_initial_schema.py`. The table below is the contract; it
+> is not what the server answers. The frontend's `/sales/quotations` page
+> says the endpoint is missing on the screen. See §19.
 
 | Method | Path | Permission |
 |---|---|---|
@@ -2214,6 +2259,21 @@ The rules the figures obey:
 
 ### 11.2 `GET /api/v1/notifications`
 
+> **Not built.** There is **no** notifications router, no `Notification`
+> model, no `notifications` table and no `notification_recipients` table.
+> The only trace of the feature in the backend is the permission key
+> `notifications.manage` and a `notification_preferences` **JSONB column
+> on `staff_members`** (`backend/app/models/staff_members.py`), which is
+> exposed as a passthrough field on the staff schemas. The endpoints below
+> are the contract; they are not what the server answers.
+>
+> **The alerts themselves are real and they are elsewhere.** Expiry,
+> low-stock and pending-work alerts are computed by
+> `GET /api/v1/dashboard` (§11.1) from the shop's own transactions, and
+> the dashboard renders them. The Notifications page says exactly that
+> and links to the dashboard, rather than inventing alerts that no
+> backend produced. See §19.
+
 **Permission:** `notifications.view`
 
 Returns **the caller's own** notifications — read from
@@ -2241,8 +2301,8 @@ Reads and writes `staff_members.notification_preferences`.
 | Method | Path | Permission | Built |
 |---|---|---|---|
 | `GET`/`PUT` | `/api/v1/settings/business` | `settings.general_settings` | **yes** |
-| `GET`/`POST` | `/api/v1/payment-methods` | `settings.payment_settings` | **yes** |
-| `PATCH` | `/api/v1/payment-methods/{id}` | `settings.payment_settings` | **yes** |
+| `GET`/`POST` | `/api/v1/payment-methods` | `settings.payment_settings` | **yes** (`GET` only) |
+| `PATCH` | `/api/v1/payment-methods/{id}` | `settings.payment_settings` | **no** |
 | `GET`/`PATCH` | `/api/v1/settings/pharmacy` | `settings.general_settings` | no |
 | `GET`/`POST` | `/api/v1/tax-rules` | `settings.viewTaxRules` / `settings.general_settings` | no |
 | `PATCH`/`DELETE` | `/api/v1/tax-rules/{id}` | `settings.general_settings` | no |
@@ -2253,14 +2313,63 @@ Reads and writes `staff_members.notification_preferences`.
 `pharmacy_profile.nid_number` is **never** exposed in a response. `tax_rules`
 carries `rate` as a ratio with `CHECK (rate >= 0 AND rate <= 1)`.
 
-> **The rows marked "no" are specified but not built.** They are the
-> Phase 9 settings screens. The **business** settings — the row the
-> receipt, the till and the printer read — **are** built, and they are
-> §12.1 below. The `settings/invoice` screen in particular is not
-> built yet, so the invoice format is changed through the business
-> settings rather than through a screen of its own. The **invoice
-> settings screen** in the frontend (`/settings/invoice`) is a view onto
-> the business settings row, not a second row of its own.
+> **Five of the "no" rows are gaps the frontend has to report.**
+>
+> **`tax-rules` (§12)** — the `tax_rules` **table, model and migration
+> exist** (`0003_catalogue_and_stock.py` creates it, deliberately empty
+> pending DEC-7's rate), and `medicines.tax_rule_id` and
+> `sale_items.tax_rule_id` both point at it. But there is **no schema and
+> no route**: the rules are read *internally* by
+> `backend/app/services/pricing_service.py`, which resolves the active
+> rule for a medicine, and by `sync_service.py`. A screen that lists the
+> rules cannot be built, because there is nothing to list. The frontend's
+> `/settings/tax` screen says so and adds what **is** in effect: an empty
+> `tax_rules` table resolves every sale to zero tax, which is a valid,
+> tested configuration rather than an error.
+>
+> **`settings/pharmacy` (§12)** — the `pharmacy_profile` **table, model and
+> migration exist** (`0001_initial_schema.py` creates it and seeds one
+> row), but there is **no schema and no route**. Its **only** consumer is
+> `backend/app/services/receipt_service.py`, which prints the pharmacy's
+> name, address, phone, licence and logo on receipts. Note that
+> `business_settings` is a **separate row** with its own `business_name` —
+> it does **not** read `pharmacy_profile`, so there are genuinely two
+> identity rows in the schema and only one of them are editable today.
+> The frontend's `/settings/pharmacy` screen reports the gap and links to
+> the row that **can** be edited, rather than writing to the wrong one.
+>
+> **`settings/security` (§12)** — the **password policy** and the **session
+> timeout** are the server's rules. They live in
+> `backend/app/core/passwords.py` and the rate limiter, and there is no
+> endpoint that reads or writes them, so the frontend cannot display them
+> as settings — and any number it typed would not be the rule actually
+> enforced. **The password change itself is real**: the frontend's
+> `/settings/security` screen posts to
+> `POST /api/v1/auth/password/change`, which records the security event
+> and the audit row.
+>
+> **`settings/notifications` (§12)** — the preferences are the
+> `staff_members.notification_preferences` **JSONB column**, which the
+> staff schemas carry, but there is **no route** for
+> `GET`/`PATCH /api/v1/notifications/preferences` (§11.4). The frontend's
+> `/settings/notifications` screen reports the gap and points at the
+> dashboard, where the real alerts are.
+>
+> **`settings/invoice` (§12)** — not built. The invoice format is changed
+> through the business settings rather than through a screen of its own.
+> The **invoice settings screen** in the frontend (`/settings/invoice`) is
+> a view onto the business settings row, not a second row of its own.
+
+> **The rows marked "no" are specified but not built.** The **business**
+> settings — the row the receipt, the till and the printer read — **are**
+> built, and they are §12.1 below.
+>
+> **One row is marked "no" for a different reason.**
+> `PATCH /api/v1/payment-methods/{id}` is not served, so the tenders can
+> be **read** but not **changed**. The frontend's `/settings/payment`
+> screen shows the shop's real tenders from `GET /payment-methods` and
+> offers **no switch**, because a switch that cannot be turned off is a
+> lie about the shop's configuration.
 
 ### 12.1 `GET /api/v1/settings/business` · `PUT /api/v1/settings/business`
 
@@ -2600,10 +2709,10 @@ whether the database matches it.
 {
   "data": {
     "app_version": "1.0.0",
-    "schema_version": "0011_audit_integrity_chain",
-    "expected_schema_version": "0011_audit_integrity_chain",
+    "schema_version": "0013_seed_view_permissions",
+    "expected_schema_version": "0013_seed_view_permissions",
     "schema_matches": true,
-    "detail": "Schema 0011_audit_integrity_chain matches this build."
+    "detail": "Schema 0013_seed_view_permissions matches this build."
   }
 }
 ```
@@ -2709,11 +2818,89 @@ offline path produces something that looks like a final invoice.**
 | The Manager's discount ceiling above the group cap | DEC-6 settles the **authority**; the numeric maximum is a business setting, unset until the pilot sets it | `docs/decisions.md` |
 | Whether a purchase needs a second approver | **Settled in Phase 6: one approver.** `purchase_orders.approved_by` is a single column, so a two-person rule would need a workflow table the schema does not have. The revisit trigger is recorded in `docs/decisions.md` | `docs/decisions.md` (Phase 6) |
 | Attachment storage | **Settled in Phase 6: the backend filesystem**, under a new `ATTACHMENT_ROOT`, in a per-prescription subdirectory, with a **generated** filename. The bytes are served only through `GET /attachments/{id}/content`, which requires `prescriptions.view` and writes an audit row on every access. `prescription_attachments.stored_path` is the seam if object storage is adopted later | `docs/decisions.md` (Phase 6) |
-| The final permission catalogue | 66 keys in 15 groups after the Phase 2 corrections, the Phase 4 batch override and the Phase 5 sync permissions | Phase 2 (F-07) |
+| The final permission catalogue | 69 keys in 15 groups after the Phase 2 corrections, the Phase 4 batch override, the Phase 5 sync permissions and the Phase 8 audit-integrity and device-revocation permissions | Phase 2 (F-07) |
 
 ---
 
-## 18. Next
+## 19. What is specified but not built
+
+This section exists because the frontend is being wired against the API,
+and a page that calls an endpoint the server does not serve has only two
+honest outcomes: **say the endpoint is missing**, or **lie**. This
+project does the first.
+
+**159 endpoints are live.** The areas below have **no** endpoint. Each one
+is recorded here with what exists, what does not, and what the frontend
+does about it.
+
+| Area | What exists | What does not | The frontend |
+|---|---|---|---|
+| **Quotations** (§5.7) | The permission key `sales.manage_quotations`; a `QUO-` number-sequence prefix | Table, model, schema, service, route — **none** | `/sales/quotations` reports the endpoint is missing |
+| **Notifications** (§11.2–§11.4) | The permission key `notifications.manage`; a `notification_preferences` JSONB column on `staff_members` | Router, model, table, `notification_recipients` — **none** | `/notifications` reports the endpoint is missing **and points at the dashboard**, where the real expiry, low-stock and pending-work alerts are computed by `GET /api/v1/dashboard` |
+| **Tax rules** (§12) | The `tax_rules` table, model and migration (created **empty**, DEC-7); `medicines.tax_rule_id` and `sale_items.tax_rule_id` point at it; `pricing_service` resolves the active rule internally | Schema, route — **none** | `/settings/tax` reports the endpoint is missing |
+| **Stock adjustments** (§4.3–§4.4) | The permission keys `stock.adjust` and `inventory.stock_adjustments`; the movement types `adjustment_addition` … `adjustment_restock` | Table, model, schema, service, route — **none**. `routers/stock.py` serves **four `GET`s and no writes** | The stock screens report the endpoint is missing |
+| **Stock transfers** (§4.5–§4.6) | The permission keys `stock.transfer` and `inventory.stock_transfers`; the movement types `transfer_out` / `transfer_in` | Table, model, schema, service, route — **none** | The stock screens report the endpoint is missing |
+| **Stock counts** (§4.7) | The permission key `stock.count`; the movement type `stock_count` | Table, model, schema, service, route — **none** | The stock screens report the endpoint is missing |
+| **Pharmacy profile** (§12) | The `pharmacy_profile` table, model and migration, seeded with one row | Schema, route — **none**. Its only consumer is `receipt_service.py`, which prints it on the receipt | `/settings/pharmacy` reports the endpoint is missing and links to `/settings/business`, the row that **can** be edited |
+| **Password policy & session timeout** (§12) | The policy in `backend/app/core/passwords.py` and the rate limiter | Schema, route — **none** | `/settings/security` reports the gap. The **password change** on the same screen is real and posts to `POST /api/v1/auth/password/change` |
+| **Notification preferences** (§12) | The `staff_members.notification_preferences` JSONB column, carried by the staff schemas | Route — **none** | `/settings/notifications` reports the gap and points at the dashboard |
+| **Bank account details** (§12) | Nothing | Table, column, schema, route — **none** | `/settings/payment` reports the gap |
+| **Appearance & theme** (§12) | The palette, compiled into `globals.css`; the theme, in `public/theme-init.js` and `localStorage` | Route — **none** | `/settings/appearance` reports the gap for the colours. The **theme selector works** — it writes the same `bunotiq-theme` key the top bar's toggle writes |
+| **Changing a tender** (§12) | `PATCH /payment-methods/{id}` in the contract | Route — **not served** | `/settings/payment` shows the shop's real tenders and offers **no switch**, because a switch that cannot be turned off is a lie |
+
+**The `stock_status=low` gap is a different kind of gap.** It is not a
+missing endpoint — the endpoint works. The **filter** does not. Both
+`catalogue_service.list_medicines` and `stock_service.list_stock_levels`
+declare `STOCK_STATUS_LOW = "low"` and then branch only on `in_stock` and
+`out_of_stock`, so `low` **falls through and returns every row**. The
+parameter is accepted and silently ignored.
+
+That is the worst of the three possible answers. An unknown value would
+be a `422` and the caller would know. A value that filters *correctly*
+would be right. A value that is accepted and does nothing looks exactly
+like a filter that works, and the caller will believe it. The frontend
+therefore **does not offer `low`** as a filter option, and the low-stock
+count on the dashboard comes from `GET /api/v1/dashboard`'s own
+`low_stock_count`, which the server computes — not from filtering the
+catalogue by `low`.
+
+**One gap was a missing seed rather than a missing endpoint.** Phase 8's
+security review added two rights to the catalogue — `devices.view` and
+`settings.view_roles` — and both are **enforced** by live routers
+(`routers/devices.py` and `routers/roles.py`). But no migration ever
+wrote them into the `permissions` table, so the catalogue held 69 keys
+while the seeded table held 67. The guards resolve a permission by
+joining the member's grants through `permissions.id`, and a grant for a
+key that is not in the table cannot exist — so those two screens were
+reachable only by a member who was granted the key by some other route,
+and for everyone else the guard had no row to match. **The right was
+documented and unenforced.**
+
+Migration `0013_seed_view_permissions` seeds the two keys and the grants
+that follow from `ROLE_SEEDS`, and the test that used to compare the
+catalogue to a frontend mirror now compares it to the **seeded table** —
+the rows the guards actually read (DEC-34). The catalogue and the table
+now agree exactly: 69 keys, 15 groups, 178 grants.
+
+**Why the frontend keeps the pages.** A page that reports a missing
+endpoint is a **specification** the backend team can read, and a page
+that is deleted is a page someone has to remember to rebuild. The
+screens stay, they say what is missing, and they name the endpoint, so
+the gap is legible from the screen itself. The wording lives in the
+message catalogue in both locales — `common.notAvailableInThisBuild`
+and `common.notAvailableInThisBuild.detail` for the panel itself, and a
+`settings.*` namespace for each screen's own explanation — and
+`npm run check:messages` keeps the two bundles in step.
+
+**What is deliberately not done.** No endpoint was faked, no response was
+mocked in the client, and no control was left on a page that does
+nothing. A "Save" button that shows a tick and changes nothing is worse
+than an honest refusal: it teaches the staff that the screen is telling
+the truth.
+
+---
+
+## 20. Next
 
 The contract is settled. The work it feeds:
 

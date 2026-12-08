@@ -46,7 +46,7 @@ import {
   type PurchaseReturnLineCreate,
   type Supplier,
 } from "@/lib/api/purchasing";
-import { listMedicineBatches, listMedicines, type Batch, type Medicine } from "@/lib/api/sales";
+import { listMedicineBatches, listMedicines, type Batch, type Medicine } from "@/lib/api/catalogue";
 
 type CreateReturnModalProps = {
   open: boolean;

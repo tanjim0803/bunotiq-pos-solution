@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Lock, Mail } from "lucide-react";
+import { ArrowRight, Lock, Mail, ShieldCheck } from "lucide-react";
 import { AuthField } from "@/components/auth/auth-field";
 import { AuthSubmitButton } from "@/components/auth/auth-submit-button";
 import { isValidEmail } from "@/lib/validators";
@@ -13,6 +13,7 @@ import { ApiError } from "@/lib/offline/api";
 type FieldErrors = {
   email?: string;
   password?: string;
+  totpCode?: string;
 };
 
 /**
@@ -52,6 +53,16 @@ export function LoginForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  /**
+   * Whether the server has asked for a two-factor code.
+   *
+   * The server refuses the first attempt on a 2FA account with
+   * `auth.two_factor_required`, and the code is asked for **here** —
+   * not on a separate page — so the operator types the code once and
+   * the form keeps the identifier and the password they already gave.
+   */
+  const [needsTwoFactor, setNeedsTwoFactor] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -73,6 +84,10 @@ export function LoginForm() {
       errors.password = "Password is required.";
     }
 
+    if (needsTwoFactor && !totpCode.trim()) {
+      errors.totpCode = "Enter the 6-digit code from your authenticator.";
+    }
+
     setFieldErrors(errors);
 
     if (Object.keys(errors).length > 0) return;
@@ -84,6 +99,7 @@ export function LoginForm() {
       const result = await login({
         identifier: email.trim(),
         password,
+        totp_code: needsTwoFactor ? totpCode.trim() : null,
       });
 
       // The owner — and any staff member — is sent to change their
@@ -97,6 +113,18 @@ export function LoginForm() {
 
       router.push("/");
     } catch (error) {
+      // The account has two-factor authentication: ask for the code
+      // rather than refusing them. The identifier and the password are
+      // kept, so the second attempt is one field, not the whole form.
+      if (
+        error instanceof ApiError &&
+        error.code === "auth.two_factor_required"
+      ) {
+        setNeedsTwoFactor(true);
+        setFormError(null);
+        return;
+      }
+
       // A failed sign-in leaves the form exactly as it was, with the
       // reason above it. The password field is **not** cleared: a
       // mistyped password that has to be retyped in full is the sort of
@@ -169,6 +197,31 @@ export function LoginForm() {
             Forgot password?
           </Link>
         </div>
+
+        {needsTwoFactor ? (
+          <AuthField
+            id="login-totp"
+            label="Authenticator code"
+            icon={ShieldCheck}
+            type="text"
+            value={totpCode}
+            onChange={(value) => {
+              setTotpCode(value.replace(/\D/g, ""));
+              if (fieldErrors.totpCode) {
+                setFieldErrors((current) => ({
+                  ...current,
+                  totpCode: undefined,
+                }));
+              }
+            }}
+            placeholder="6-digit code"
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            maxLength={6}
+            required
+            error={fieldErrors.totpCode}
+          />
+        ) : null}
 
         <AuthSubmitButton
           type="submit"

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PackageX, Pill } from "lucide-react";
 import { SectionCard } from "@/components/dashboard/section-card";
 import { useDashboard } from "@/components/dashboard/dashboard-provider";
+import { useMessages } from "@/components/offline/message-provider";
 import { formatQuantity } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +16,7 @@ import { cn } from "@/lib/utils";
  */
 
 export function LowStockAlerts() {
+  const { t } = useMessages();
   const { data } = useDashboard();
 
   const items = data?.low_stock ?? [];
@@ -28,20 +30,21 @@ export function LowStockAlerts() {
         </span>
         <div>
           <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
-            Low stock &amp; reorder
+            {t("dashboard.lowStock.title")}
           </h2>
           <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-            Medicines at or below reorder level
+            {t("dashboard.lowStock.subtitle")}
           </p>
         </div>
         <span className="ml-auto rounded-sm border border-warning/25 bg-warning/10 px-2.5 py-1 text-[11px] font-medium text-warning">
-          {formatQuantity(total)} item{total === 1 ? "" : "s"}
+          {formatQuantity(total)}{" "}
+          {t("dashboard.lowStock.items")}
         </span>
       </div>
 
       {items.length === 0 ? (
         <p className="px-5 py-8 text-center text-[12.5px] text-faint">
-          Nothing is below its reorder level.
+          {t("dashboard.noLowStock")}
         </p>
       ) : (
         <ul className="scrollbar-thin max-h-[292px] overflow-y-auto border-t border-line-soft">
@@ -79,12 +82,13 @@ export function LowStockAlerts() {
                         critical ? "text-negative" : "text-warning"
                       )}
                     >
-                      {formatQuantity(item.quantity_available)} left
+                      {formatQuantity(item.quantity_available)}{" "}
+                      {t("dashboard.lowStock.left")}
                     </span>
                   </div>
                   <p className="mt-0.5 truncate text-[11px] text-faint">
-                    {item.generic_name ?? "No generic name"} · reorder at{" "}
-                    {formatQuantity(item.reorder_level)}
+                    {item.generic_name ?? t("dashboard.noGenericName")} ·{" "}
+                    {t("dashboard.reorderAt")} {formatQuantity(item.reorder_level)}
                   </p>
                   <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-line-soft">
                     <div
@@ -107,7 +111,7 @@ export function LowStockAlerts() {
           href="/inventory/stock"
           className="text-[12px] font-medium text-brand-strong transition-colors hover:text-brand"
         >
-          Manage stock levels →
+          {t("dashboard.lowStock.manage")} →
         </Link>
       </div>
     </SectionCard>

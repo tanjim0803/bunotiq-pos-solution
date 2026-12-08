@@ -493,14 +493,15 @@ Role definitions. Five roles ship: `administrator`, `pharmacist`, `cashier`,
 | `updated_at` | `TIMESTAMPTZ` | NN | Last update |
 
 **Indexes:** `UQ (role_key)`.
-**Notes:** `role_key` is the kebab-case id used by `permission-data.ts`. The
+**Notes:** `role_key` is the kebab-case id the server sends and the frontend
+sends back. The
 **display label is a message-catalogue string, not a database value** — the
 label changes with the UI language, the key does not.
 
 #### 3.2.3 `permissions`
 
 The canonical permission catalogue. Seeded from
-`frontend/src/components/staff/permission-data.ts`.
+`backend/app/core/permissions.py`.
 
 | Column | Type | Attributes | Purpose |
 |---|---|---|---|
@@ -513,7 +514,7 @@ The canonical permission catalogue. Seeded from
 | `created_at` | `TIMESTAMPTZ` | NN | Insert time |
 
 **Indexes:** `UQ (permission_key)`; `IDX (group_key)`.
-**Notes:** The catalogue is **66 permissions in 15 groups** after the corrections
+**Notes:** The catalogue is **69 permissions in 15 groups** after the corrections
 in spec §6 and the Phase 5 sync permissions: inventory 9, sales 10,
 purchases 5, customers 5, finance 5, reports 7, settings 5, prescriptions 6,
 sync 4, dashboard 1, stock 4, devices 2, audit_logs 1, notifications 1 and
@@ -2426,7 +2427,7 @@ sales (spec §14).
 | Customer groups | 6 groups | One default. **One** spelling of "Senior" |
 | Walk-in customer | One row | `customer_type = 'walk_in'`, `is_default` walk-in for the POS |
 | Roles | 5 system roles | `administrator`, `pharmacist`, `cashier`, `inventory-clerk`, `manager` |
-| Permissions | The full catalogue from `permission-data.ts` | The seed validates every key against the file and fails the migration on a mismatch |
+| Permissions | The full catalogue from `app/core/permissions.py` | The seed validates every key against the module and fails the migration on a mismatch |
 | Role permissions | The Administrator gets **every** permission | Not the current 24 of 41 |
 | Number sequences | One row per document type | All formats in §1 |
 | Owner account | Created through a **runtime bootstrap flow** | **No hardcoded password in source control** |

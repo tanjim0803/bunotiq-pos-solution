@@ -1,5 +1,26 @@
 "use client";
 
+/**
+ * The stock levels page.
+ *
+ * **The row is a (batch, location) pair, not a medicine.** The same
+ * medicine appears once per batch and once per location, and that is
+ * the truth of a shelf: the same box is not "78 tablets", it is 40
+ * tablets in Shelf A and 38 in Shelf C.
+ *
+ * **Three figures, not one.** On-hand, reserved and available are
+ * separate columns. The available figure is the sellable one — on-hand
+ * minus reserved — and it is the one the badge is judged by. The old
+ * page showed an "available" column computed from nothing and a
+ * "reorder" column the server never sent (F-32).
+ *
+ * The **status filter is the server's**, and the server implements two
+ * of the three statuses — `in_stock` and `out_of_stock`. The third,
+ * `low`, is defined in the contract and in the service's constants but
+ * no branch handles it, so asking for it returns every row. The page
+ * therefore offers the two that work rather than a third that lies.
+ */
+
 import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
@@ -10,221 +31,150 @@ import {
   type TableColumn,
 } from "@/components/inventory/data-table";
 import { StatusBadge } from "@/components/inventory/status-badge";
+import { ResourceState } from "@/components/ui/resource-state";
+import { useMessages } from "@/components/offline/message-provider";
+import { useResource } from "@/hooks/use-resource";
+import { listStock, type StockLevel } from "@/lib/api/stock";
+import { formatQuantity } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type StockRow = {
-  name: string;
-  sku: string;
-  location: string;
-  available: number;
-  reserved: number;
-  reorder: number;
-};
+type StockStatus = "In Stock" | "Out Of-Stock";
 
-const stockRows: StockRow[] = [
-  {
-    name: "Amoxicillin 500mg",
-    sku: "MED-001",
-    location: "Shelf A1",
-    available: 156,
-    reserved: 10,
-    reorder: 50,
-  },
-  {
-    name: "Paracetamol 500mg",
-    sku: "MED-002",
-    location: "Shelf A2",
-    available: 420,
-    reserved: 20,
-    reorder: 100,
-  },
-  {
-    name: "Metformin 500mg",
-    sku: "MED-004",
-    location: "Shelf B1",
-    available: 45,
-    reserved: 5,
-    reorder: 50,
-  },
-  {
-    name: "Ciprofloxacin 500mg",
-    sku: "MED-009",
-    location: "Shelf A3",
-    available: 0,
-    reserved: 0,
-    reorder: 30,
-  },
-  {
-    name: "Losartan 50mg",
-    sku: "MED-011",
-    location: "Shelf C1",
-    available: 8,
-    reserved: 2,
-    reorder: 25,
-  },
-  {
-    name: "Azithromycin 250mg",
-    sku: "MED-013",
-    location: "Shelf A4",
-    available: 3,
-    reserved: 0,
-    reorder: 20,
-  },
-  {
-    name: "Omeprazole 20mg",
-    sku: "MED-003",
-    location: "Shelf B2",
-    available: 89,
-    reserved: 8,
-    reorder: 30,
-  },
-  {
-    name: "Amlodipine 5mg",
-    sku: "MED-005",
-    location: "Shelf C2",
-    available: 78,
-    reserved: 5,
-    reorder: 30,
-  },
-  {
-    name: "Cetirizine 10mg",
-    sku: "MED-006",
-    location: "Shelf D1",
-    available: 210,
-    reserved: 15,
-    reorder: 50,
-  },
-  {
-    name: "Vitamin D3 1000IU",
-    sku: "MED-008",
-    location: "Shelf E1",
-    available: 167,
-    reserved: 10,
-    reorder: 40,
-  },
-];
-
-type StockStatus = "In Stock" | "Low Stock" | "Out Of-Stock";
-
-function getStatus(row: StockRow): StockStatus {
-  if (row.available === 0) return "Out Of-Stock";
-  if (row.available <= row.reorder) return "Low Stock";
-  return "In Stock";
+function getStatus(row: StockLevel): StockStatus {
+  return Number(row.quantity_available) > 0 ? "In Stock" : "Out Of-Stock";
 }
 
-const statusOptions = [
-  { value: "all", label: "All Status" },
-  { value: "in", label: "In Stock" },
-  { value: "low", label: "Low Stock" },
-  { value: "out", label: "Out Of-Stock" },
-];
-
-const statusTone: Record<StockStatus, "positive" | "warning" | "negative"> = {
-  "In Stock": "positive",
-  "Low Stock": "warning",
-  "Out Of-Stock": "negative",
-};
-
-const columns: TableColumn<StockRow>[] = [
-  {
-    header: "Medicine",
-    cell: (row) => (
-      <div className="min-w-0">
-        <p className="truncate text-[13px] font-medium whitespace-nowrap text-strong">
-          {row.name}
-        </p>
-        <p className="mt-0.5 text-[11px] text-faint">{row.sku}</p>
-      </div>
-    ),
-  },
-  {
-    header: "Location",
-    cell: (row) => (
-      <span className="text-[12.5px] whitespace-nowrap text-body">
-        {row.location}
-      </span>
-    ),
-  },
-  {
-    header: "Available",
-    cell: (row) => {
-      const status = getStatus(row);
-      return (
-        <span
-          className={cn(
-            "text-[13px] font-semibold tabular-nums",
-            status === "Out Of-Stock"
-              ? "text-negative"
-              : status === "Low Stock"
-                ? "text-warning"
-                : "text-strong"
-          )}
-        >
-          {row.available}
-        </span>
-      );
-    },
-  },
-  {
-    header: "Reserved",
-    cell: (row) => (
-      <span className="text-[13px] text-subtle tabular-nums">
-        {row.reserved}
-      </span>
-    ),
-  },
-  {
-    header: "Reorder",
-    cell: (row) => (
-      <span className="text-[13px] text-subtle tabular-nums">
-        {row.reorder}
-      </span>
-    ),
-  },
-  {
-    header: "Status",
-    align: "center",
-    cell: (row) => {
-      const status = getStatus(row);
-      return <StatusBadge tone={statusTone[status]}>{status}</StatusBadge>;
-    },
-  },
-];
-
 export default function StockLevelsPage() {
+  const { t, locale } = useMessages();
+
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
 
+  const stock = useResource<StockLevel[]>(
+    () =>
+      listStock({
+        stock_status:
+          status === "all" ? undefined : (status as "in_stock" | "out_of_stock"),
+        page_size: 100,
+      }),
+    [status],
+  );
+
+  // The stock list has no `search` parameter, so the search here is
+  // over the rows the server sent.
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
+    const all = stock.data ?? [];
+    if (!term) return all;
 
-    return stockRows.filter((row) => {
-      const matchesQuery =
-        term.length === 0 ||
-        row.name.toLowerCase().includes(term) ||
-        row.sku.toLowerCase().includes(term) ||
-        row.location.toLowerCase().includes(term);
+    return all.filter(
+      (row) =>
+        row.medicine.name.toLowerCase().includes(term) ||
+        row.medicine.medicine_code.toLowerCase().includes(term) ||
+        row.batch.batch_number.toLowerCase().includes(term) ||
+        row.location.name.toLowerCase().includes(term),
+    );
+  }, [stock.data, query]);
 
-      const current = getStatus(row);
-      const matchesStatus =
-        status === "all" ||
-        (status === "in" && current === "In Stock") ||
-        (status === "low" && current === "Low Stock") ||
-        (status === "out" && current === "Out Of-Stock");
+  const statusOptions = useMemo(
+    () => [
+      { value: "all", label: t("inventory.stock.allStatus") },
+      { value: "in_stock", label: t("inventory.medicines.inStock") },
+      { value: "out_of_stock", label: t("inventory.medicines.outOfStock") },
+    ],
+    [t],
+  );
 
-      return matchesQuery && matchesStatus;
-    });
-  }, [query, status]);
+  const columns: TableColumn<StockLevel>[] = [
+    {
+      header: t("inventory.medicines.modal.name"),
+      cell: (row) => (
+        <div className="min-w-0">
+          <p className="truncate text-[13px] font-medium whitespace-nowrap text-strong">
+            {row.medicine.name}
+          </p>
+          <p className="mt-0.5 text-[11px] text-faint">
+            {row.medicine.medicine_code}
+          </p>
+        </div>
+      ),
+    },
+    {
+      header: t("inventory.stock.batch"),
+      cell: (row) => (
+        <span className="font-mono text-[11.5px] whitespace-nowrap text-body">
+          {row.batch.batch_number}
+        </span>
+      ),
+    },
+    {
+      header: t("inventory.stock.location"),
+      cell: (row) => (
+        <span className="text-[12.5px] whitespace-nowrap text-body">
+          {row.location.name}
+        </span>
+      ),
+    },
+    {
+      header: t("inventory.stock.onHand"),
+      align: "right",
+      cell: (row) => (
+        <span className="text-[13px] text-body tabular-nums">
+          {formatQuantity(row.quantity_on_hand, locale)}
+        </span>
+      ),
+    },
+    {
+      header: t("inventory.stock.reserved"),
+      align: "right",
+      cell: (row) => (
+        <span className="text-[13px] text-subtle tabular-nums">
+          {formatQuantity(row.quantity_reserved, locale)}
+        </span>
+      ),
+    },
+    {
+      header: t("inventory.stock.available"),
+      align: "right",
+      cell: (row) => {
+        const current = getStatus(row);
+        return (
+          <span
+            className={cn(
+              "text-[13px] font-semibold tabular-nums",
+              current === "Out Of-Stock" ? "text-negative" : "text-strong",
+            )}
+          >
+            {formatQuantity(row.quantity_available, locale)}
+          </span>
+        );
+      },
+    },
+    {
+      header: t("common.status"),
+      align: "center",
+      cell: (row) =>
+        getStatus(row) === "In Stock" ? (
+          <StatusBadge tone="positive">
+            {t("inventory.medicines.inStock")}
+          </StatusBadge>
+        ) : (
+          <StatusBadge tone="negative">
+            {t("inventory.medicines.outOfStock")}
+          </StatusBadge>
+        ),
+    },
+  ];
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Stock Levels"
-        description="Monitor current inventory levels across all locations"
+        title={t("inventory.stock.title")}
+        description={t("inventory.stock.subtitle")}
         actions={
           <ActionButton variant="outline">
             <Download className="size-4" strokeWidth={1.9} />
-            Export
+            {t("inventory.medicines.export")}
           </ActionButton>
         }
       />
@@ -232,12 +182,13 @@ export default function StockLevelsPage() {
       <Toolbar className="flex flex-col gap-3 md:flex-row md:items-center">
         <SearchField
           className="flex-1"
-          placeholder="Search..."
+          placeholder={t("inventory.stock.searchPlaceholder")}
           value={query}
           onChange={setQuery}
+          ariaLabel={t("common.search")}
         />
         <Select
-          ariaLabel="Filter stock by status"
+          ariaLabel={t("inventory.stock.allStatus")}
           options={statusOptions}
           value={status}
           onChange={setStatus}
@@ -245,13 +196,22 @@ export default function StockLevelsPage() {
         />
       </Toolbar>
 
-      <DataTable
-        columns={columns}
-        rows={filtered}
-        getRowKey={(row) => row.sku}
-        minWidth="min-w-[900px]"
-        emptyMessage="No stock records match your search."
-      />
+      <ResourceState
+        loading={stock.loading && filtered.length === 0}
+        error={stock.error}
+        empty={filtered.length === 0}
+        hasRows={filtered.length > 0}
+        emptyMessage={t("inventory.stock.empty")}
+        onRetry={stock.reload}
+      >
+        <DataTable
+          columns={columns}
+          rows={filtered}
+          getRowKey={(row) => row.id}
+          minWidth="min-w-[980px]"
+          emptyMessage={t("inventory.stock.empty")}
+        />
+      </ResourceState>
     </div>
   );
 }

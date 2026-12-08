@@ -1,62 +1,88 @@
 import Link from "next/link";
-import { ArrowUpRight, HeartPulse, Pill, Syringe, Truck } from "lucide-react";
+import {
+  ArrowUpRight,
+  ClipboardList,
+  FileText,
+  PackageSearch,
+  Truck,
+  Users,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { SectionCard } from "@/components/dashboard/section-card";
+import { useMessages } from "@/components/offline/message-provider";
 import { cn } from "@/lib/utils";
 
 type Service = {
-  label: string;
-  description: string;
+  /** The message key for the service's name. */
+  key: string;
   href: string;
   icon: LucideIcon;
   tone: string;
 };
 
+/**
+ * The screens the shop actually has.
+ *
+ * The old panel advertised **Vaccinations**, **Health checks** and
+ * **Home delivery** — and each one linked somewhere that did something
+ * else entirely: "Vaccinations" opened the till, and "Health checks"
+ * opened the help page. A staff member who tapped "Vaccinations"
+ * expecting an immunisation screen found a search box for medicines.
+ *
+ * So the panel lists the screens that exist, and every one of them
+ * leads where it says it does.
+ */
 const services: Service[] = [
   {
-    label: "Prescription refills",
-    description: "Repeat Rx & dispensing",
+    key: "dashboard.services.prescriptions",
     href: "/prescriptions",
-    icon: Pill,
+    icon: FileText,
     tone: "bg-brand/10 text-brand-strong",
   },
   {
-    label: "Vaccinations",
-    description: "Walk-in immunisation",
-    href: "/sales/pos",
-    icon: Syringe,
+    key: "dashboard.services.customers",
+    href: "/customers",
+    icon: Users,
     tone: "bg-info/12 text-info",
   },
   {
-    label: "Health checks",
-    description: "BP, sugar & vitals",
-    href: "/support",
-    icon: HeartPulse,
+    key: "dashboard.services.suppliers",
+    href: "/purchases/suppliers",
+    icon: Truck,
+    tone: "bg-warning/12 text-warning",
+  },
+  {
+    key: "dashboard.services.stock",
+    href: "/inventory/stock",
+    icon: PackageSearch,
     tone: "bg-negative/12 text-negative",
   },
   {
-    label: "Home delivery",
-    description: "Same-day medicine drop",
-    href: "/sales",
-    icon: Truck,
-    tone: "bg-warning/12 text-warning",
+    key: "dashboard.services.purchases",
+    href: "/purchases/orders",
+    icon: ClipboardList,
+    tone: "bg-positive/12 text-positive",
   },
 ];
 
 export function PharmacyServices() {
+  const { t } = useMessages();
+
   return (
     <SectionCard className="overflow-hidden">
       <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
         <h2 className="text-[14px] font-semibold tracking-tight text-foreground">
-          Pharmacy services
+          {t("dashboard.services.title")}
         </h2>
-        <span className="text-[11.5px] text-faint">Everyday care</span>
+        <span className="text-[11.5px] text-faint">
+          {t("dashboard.services.subtitle")}
+        </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-px bg-line sm:grid-cols-2 xl:grid-cols-4">
-        {services.map(({ label, description, href, icon: Icon, tone }) => (
+      <div className="grid grid-cols-1 gap-px bg-line sm:grid-cols-2 xl:grid-cols-5">
+        {services.map(({ key: labelKey, href, icon: Icon, tone }) => (
           <Link
-            key={label}
+            key={labelKey}
             href={href}
             className="group flex items-center gap-3 bg-panel px-4 py-3.5 transition-colors hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
@@ -70,10 +96,10 @@ export function PharmacyServices() {
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold text-strong">
-                {label}
+                {t(labelKey)}
               </p>
               <p className="truncate text-[11px] text-muted-foreground">
-                {description}
+                {t(`${labelKey}.detail`)}
               </p>
             </div>
             <ArrowUpRight

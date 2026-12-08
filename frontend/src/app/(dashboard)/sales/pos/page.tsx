@@ -64,16 +64,18 @@ import { useBusinessSettings } from "@/components/settings/business-settings-pro
 import { useResource } from "@/hooks/use-resource";
 import { ApiError } from "@/lib/offline/api";
 import {
-  listMedicines,
   listPaymentMethods,
-  listUnits,
-  lookupBarcode,
   validateSale,
-  type Medicine,
   type PaymentMethod,
   type SaleValidateResponse,
   type ValidatedLine,
 } from "@/lib/api/sales";
+import {
+  listMedicines,
+  listUnits,
+  lookupBarcode,
+  type Medicine,
+} from "@/lib/api/catalogue";
 import { listCustomers, type Customer } from "@/lib/api/customers";
 import { formatCurrency, formatQuantity } from "@/lib/format";
 import { cn } from "@/lib/utils";

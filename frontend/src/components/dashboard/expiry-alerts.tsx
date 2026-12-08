@@ -1,6 +1,7 @@
 import { Clock, TriangleAlert } from "lucide-react";
 import { SectionCard } from "@/components/dashboard/section-card";
 import { useDashboard } from "@/components/dashboard/dashboard-provider";
+import { useMessages } from "@/components/offline/message-provider";
 import { formatCurrency, formatDate, formatQuantity } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -14,6 +15,7 @@ import { cn } from "@/lib/utils";
  */
 
 export function ExpiryAlerts() {
+  const { t } = useMessages();
   const { data } = useDashboard();
 
   const batches = data?.expiring ?? [];
@@ -29,20 +31,20 @@ export function ExpiryAlerts() {
         </span>
         <div>
           <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
-            Expiry alerts
+            {t("dashboard.expiryAlerts.title")}
           </h2>
           <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-            Batches nearing their expiry date
+            {t("dashboard.expiryAlerts.subtitle")}
           </p>
         </div>
         <span className="ml-auto rounded-sm border border-negative/25 bg-negative/10 px-2.5 py-1 text-[11px] font-medium text-negative">
-          {formatQuantity(total)} alert{total === 1 ? "" : "s"}
+          {formatQuantity(total)} {t("dashboard.expiryAlerts.alerts")}
         </span>
       </div>
 
       {batches.length === 0 ? (
         <p className="px-5 py-8 text-center text-[12.5px] text-faint">
-          No batch is expiring within thirty days.
+          {t("dashboard.noExpiring")}
         </p>
       ) : (
         <ul className="scrollbar-thin max-h-[292px] overflow-y-auto border-t border-line-soft">
@@ -70,8 +72,10 @@ export function ExpiryAlerts() {
                     {batch.medicine_name}
                   </p>
                   <p className="mt-0.5 truncate text-[11px] text-faint">
-                    Batch: <span className="text-subtle">{batch.batch_number}</span>{" "}
-                    · {formatQuantity(batch.quantity_on_hand)} on hand
+                    {t("dashboard.expiryAlerts.batch")}:{" "}
+                    <span className="text-subtle">{batch.batch_number}</span> ·{" "}
+                    {formatQuantity(batch.quantity_on_hand)}{" "}
+                    {t("dashboard.expiryAlerts.onHand")}
                   </p>
                 </div>
 
@@ -82,7 +86,12 @@ export function ExpiryAlerts() {
                       urgent ? "text-negative" : "text-warning"
                     )}
                   >
-                    {batch.days_remaining} day{batch.days_remaining === 1 ? "" : "s"}
+                    {t(
+                      batch.days_remaining === 1
+                        ? "dashboard.expiryAlerts.days.one"
+                        : "dashboard.expiryAlerts.days.many",
+                      { count: batch.days_remaining },
+                    )}
                   </p>
                   <p className="mt-0.5 text-[11px] whitespace-nowrap text-faint">
                     {formatDate(batch.expiry_date)}
@@ -96,8 +105,10 @@ export function ExpiryAlerts() {
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft px-4 py-2.5 sm:px-5">
         <span className="text-[12px] text-faint">
-          {formatQuantity(soon)} expiring within 7 days ·{" "}
-          {formatCurrency(value)} at cost
+          {t("dashboard.expiryAlerts.footer", {
+            soon: formatQuantity(soon),
+            value: formatCurrency(value),
+          })}
         </span>
       </div>
     </SectionCard>

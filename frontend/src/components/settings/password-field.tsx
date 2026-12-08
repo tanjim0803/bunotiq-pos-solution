@@ -8,12 +8,18 @@ type PasswordFieldProps = {
   label: string;
   placeholder?: string;
   autoComplete?: string;
+  /** The field's value. */
+  value: string;
+  /** Called on every keystroke. */
+  onChange: (value: string) => void;
 };
 
 export function PasswordField({
   label,
   placeholder,
   autoComplete,
+  value,
+  onChange,
 }: PasswordFieldProps) {
   const [visible, setVisible] = useState(false);
 
@@ -23,6 +29,8 @@ export function PasswordField({
       type={visible ? "text" : "password"}
       placeholder={placeholder}
       autoComplete={autoComplete}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
       maxLength={128}
       trailing={
         <button

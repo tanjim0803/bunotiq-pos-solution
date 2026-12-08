@@ -116,3 +116,58 @@ export function changePassword(input: {
     new_password: input.new_password,
   });
 }
+
+/**
+ * Start enrolling two-factor authentication.
+ *
+ * The server returns the **secret** — inside the provisioning URI and
+ * the QR payload — and the recovery codes. The stored copy of the
+ * secret is encrypted, so the plain secret never reaches the database
+ * and this response is the only time it is ever readable.
+ *
+ * The enrolment is not complete until the code is verified: a secret
+ * nobody has confirmed is a lock nobody can open.
+ */
+export function enrolTwoFactor(): Promise<TwoFactorEnrol> {
+  return post<TwoFactorEnrol>("/auth/2fa/enrol");
+}
+
+/**
+ * Finish enrolling two-factor authentication.
+ *
+ * The body field is `code`, not `totp_code` — the six digits from the
+ * authenticator.
+ */
+export function verifyTwoFactor(input: {
+  code: string;
+}): Promise<{ message: string }> {
+  return post<{ message: string }>("/auth/2fa/verify", { code: input.code });
+}
+
+/**
+ * Turn two-factor authentication off.
+ *
+ * The current password is required: turning 2FA off must not be
+ * possible by somebody who merely walked up to an unlocked terminal.
+ */
+export function disableTwoFactor(input: {
+  current_password: string;
+}): Promise<{ message: string }> {
+  return post<{ message: string }>("/auth/2fa/disable", {
+    current_password: input.current_password,
+  });
+}
+
+/**
+ * The enrolment answer.
+ *
+ * `provisioning_uri` is the `otpauth://` URI the authenticator reads,
+ * and `qr_payload` is the same thing as a base64 PNG — a scanner
+ * camera reads the QR, a person can type the URI into the app by
+ * hand.
+ */
+export type TwoFactorEnrol = {
+  provisioning_uri: string;
+  qr_payload: string;
+  recovery_codes: string[];
+};

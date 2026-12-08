@@ -32,6 +32,7 @@ import { CategoryDonut } from "@/components/dashboard/category-donut";
 import { RecentSales } from "@/components/dashboard/recent-sales";
 import { TopSelling } from "@/components/dashboard/top-selling";
 import { ExpiryAlerts } from "@/components/dashboard/expiry-alerts";
+import { useMessages } from "@/components/offline/message-provider";
 import { formatDate, formatQuantity } from "@/lib/format";
 
 export function DashboardScreen() {
@@ -43,20 +44,22 @@ export function DashboardScreen() {
 }
 
 function DashboardBody() {
+  const { t, locale } = useMessages();
   const { data, error, loading, refresh } = useDashboard();
 
   const description = data
-    ? `${formatDate(data.business_date)}. ${describeWaiting(
+    ? `${formatDate(data.business_date, locale)}. ${describeWaiting(
+        t,
         data.stats.pending_prescriptions,
         data.stats.expiring_soon,
         data.stats.pending_purchase_orders,
       )}`
-    : "The shop's figures, computed from its own transactions.";
+    : t("dashboard.subtitle");
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Dashboard"
+        title={t("dashboard.title")}
         description={description}
         actions={
           <>
@@ -64,20 +67,20 @@ function DashboardBody() {
               variant="outline"
               onClick={refresh}
               disabled={loading}
-              aria-label="Refresh the dashboard"
+              aria-label={t("dashboard.refreshLabel")}
             >
               <RefreshCw
                 className={loading ? "size-3.5 animate-spin" : "size-3.5"}
                 strokeWidth={2}
               />
-              Refresh
+              {t("dashboard.refresh")}
             </ActionButton>
             <Link
               href="/sales/pos"
               className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-primary bg-primary px-4 text-[13px] font-semibold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
             >
               <ShoppingCart className="size-4" strokeWidth={2} />
-              New sale
+              {t("dashboard.newSale")}
             </Link>
           </>
         }
@@ -133,6 +136,7 @@ function DashboardBody() {
  * cries wolf on a quiet Tuesday trains the manager to ignore it.
  */
 function describeWaiting(
+  t: (key: string, values?: Record<string, string | number>) => string,
   prescriptions: number,
   expiring: number,
   purchaseOrders: number,
@@ -141,22 +145,37 @@ function describeWaiting(
 
   if (prescriptions > 0) {
     parts.push(
-      `${formatQuantity(prescriptions)} prescription${prescriptions === 1 ? "" : "s"} to dispense`,
+      t(
+        prescriptions === 1
+          ? "dashboard.waiting.prescriptions.one"
+          : "dashboard.waiting.prescriptions.many",
+        { count: formatQuantity(prescriptions) },
+      ),
     );
   }
   if (expiring > 0) {
     parts.push(
-      `${formatQuantity(expiring)} batch${expiring === 1 ? "" : "es"} expiring this week`,
+      t(
+        expiring === 1
+          ? "dashboard.waiting.expiring.one"
+          : "dashboard.waiting.expiring.many",
+        { count: formatQuantity(expiring) },
+      ),
     );
   }
   if (purchaseOrders > 0) {
     parts.push(
-      `${formatQuantity(purchaseOrders)} purchase order${purchaseOrders === 1 ? "" : "s"} to review`,
+      t(
+        purchaseOrders === 1
+          ? "dashboard.waiting.purchaseOrders.one"
+          : "dashboard.waiting.purchaseOrders.many",
+        { count: formatQuantity(purchaseOrders) },
+      ),
     );
   }
 
   if (parts.length === 0) {
-    return "Nothing is waiting for attention.";
+    return t("dashboard.waiting.none");
   }
 
   const sentence = parts.join(", ");

@@ -10,6 +10,7 @@ import type { LucideIcon } from "lucide-react";
 import { MedicineArt } from "@/components/sales/medicine-art";
 import { useDashboard } from "@/components/dashboard/dashboard-provider";
 import { useBusinessSettings } from "@/components/settings/business-settings-provider";
+import { useMessages } from "@/components/offline/message-provider";
 import { formatQuantity } from "@/lib/format";
 
 /**
@@ -24,33 +25,34 @@ import { formatQuantity } from "@/lib/format";
  */
 
 export function PharmacyPulse() {
+  const { t } = useMessages();
   const { data } = useDashboard();
   const { settings } = useBusinessSettings();
 
   const metrics: { label: string; value: string; icon: LucideIcon }[] = [
     {
-      label: "Prescriptions waiting",
+      label: t("dashboard.pulse.prescriptionsWaiting"),
       value: formatQuantity(data?.stats.pending_prescriptions ?? 0),
       icon: Stethoscope,
     },
     {
-      label: "Batches expiring soon",
+      label: t("dashboard.pulse.batchesExpiring"),
       value: formatQuantity(data?.stats.expiring_soon ?? 0),
       icon: RefreshCw,
     },
     {
-      label: "Items out of stock",
+      label: t("dashboard.pulse.itemsOutOfStock"),
       value: formatQuantity(data?.stats.out_of_stock_count ?? 0),
       icon: ShieldCheck,
     },
     {
-      label: "Business date",
+      label: t("dashboard.pulse.businessDate"),
       value: data?.business_date ?? "—",
       icon: UserCheck,
     },
   ];
 
-  const name = settings?.business_name ?? "Your pharmacy";
+  const name = settings?.business_name ?? t("dashboard.pulse.yourPharmacy");
 
   return (
     <section className="relative overflow-hidden rounded-xl border border-[#0d3b27] text-[#eef3e6] shadow-[0_16px_40px_-26px_rgba(0,0,0,0.7)]">
@@ -71,15 +73,14 @@ export function PharmacyPulse() {
         <div className="min-w-0">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-signal/30 bg-signal/15 px-2.5 py-1 text-[10.5px] font-medium text-signal">
             <span className="size-1.5 rounded-full bg-signal" />
-            {data?.business_date ?? "Today"}
+            {data?.business_date ?? t("dashboard.pulse.today")}
           </span>
 
           <h2 className="mt-3 font-display text-[27px] leading-tight font-medium tracking-tight text-[#f3f7ec] sm:text-[30px]">
             {name}
           </h2>
           <p className="mt-1 max-w-[46ch] text-[12.5px] leading-relaxed text-[#a9c7b4]">
-            Your dispensary at a glance. Every figure here is computed from
-            the shop&rsquo;s own transactions.
+            {t("dashboard.pulse.description")}
           </p>
 
           <dl className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">

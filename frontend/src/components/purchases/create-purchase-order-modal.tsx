@@ -37,7 +37,7 @@ import {
   type PurchaseOrderLineCreate,
   type Supplier,
 } from "@/lib/api/purchasing";
-import { listMedicines, listUnits, type Medicine, type Unit } from "@/lib/api/sales";
+import { listMedicines, listUnits, type Medicine, type Unit } from "@/lib/api/catalogue";
 
 type CreatePurchaseOrderModalProps = {
   open: boolean;

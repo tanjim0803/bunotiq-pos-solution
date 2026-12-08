@@ -1,161 +1,181 @@
 "use client";
 
+/**
+ * Help and support.
+ *
+ * **Every answer here describes something the software actually does.**
+ *
+ * The old page carried twelve FAQs, several of which walked the reader
+ * through features with no backend behind them — recording an expense,
+ * closing the cash register, recording a customer payment, generating
+ * barcode labels — and a support telephone number, `+1-555-SUPPORT`,
+ * with hours "9AM–6PM EST", for a pharmacy in Dhaka. A staff member
+ * following those answers would be told to go to screens that do not
+ * exist and to ring a number that does not ring.
+ *
+ * So the answers are drawn from `docs/staff-guide.md`, which is the
+ * written, verified description of how the till actually behaves, and
+ * the contact details point at the people who can actually help: the
+ * shop's own manager, and the shop's own settings.
+ *
+ * **The support desk is not a phone number.** There is no support
+ * service behind this build — it is a single shop's system — so the
+ * page says who to ask rather than inventing a hotline.
+ */
+
 import { useMemo, useState } from "react";
 import {
   BookOpen,
   ChevronDown,
-  CirclePlay,
   Mail,
   MessageSquare,
-  Phone,
   Search,
+  Settings,
+  ShieldCheck,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionCard } from "@/components/dashboard/section-card";
 import { FilterChip } from "@/components/ui/filter-chip";
+import { useMessages } from "@/components/offline/message-provider";
 import { cn } from "@/lib/utils";
 
-type FaqCategory = "getting-started" | "inventory" | "financial";
+type FaqCategory = "signing-in" | "the-till" | "offline" | "money" | "devices";
 
 type Faq = {
   id: string;
   category: FaqCategory;
+  /** The message key for the question. */
   question: string;
+  /** The message key for the answer. */
   answer: string;
 };
 
-const categories: { id: FaqCategory; label: string }[] = [
-  { id: "getting-started", label: "Getting Started" },
-  { id: "inventory", label: "Inventory Management" },
-  { id: "financial", label: "Financial" },
+const categories: { id: FaqCategory; key: string }[] = [
+  { id: "signing-in", key: "support.category.signingIn" },
+  { id: "the-till", key: "support.category.theTill" },
+  { id: "offline", key: "support.category.offline" },
+  { id: "money", key: "support.category.money" },
+  { id: "devices", key: "support.category.devices" },
 ];
 
 const faqs: Faq[] = [
   {
-    id: "add-medicine",
-    category: "getting-started",
-    question: "How do I add a new medicine to inventory?",
-    answer:
-      "Open Inventory > Medicines and select Add medicine. Enter the medicine name, generic name, category, brand, unit and reorder level, then save. You can add batch numbers and expiry dates from the Batches page.",
+    id: "sign-in",
+    category: "signing-in",
+    question: "support.faq.signIn.question",
+    answer: "support.faq.signIn.answer",
   },
   {
-    id: "process-sale",
-    category: "getting-started",
-    question: "How do I process a sale at the POS?",
-    answer:
-      "Go to Sales > Point of Sale, search for a medicine and add it to the cart. Select a customer, apply any discount, choose the payment method and complete the sale. BunotiQ generates the invoice automatically.",
+    id: "locked-out",
+    category: "signing-in",
+    question: "support.faq.lockedOut.question",
+    answer: "support.faq.lockedOut.answer",
   },
   {
-    id: "create-po",
-    category: "getting-started",
-    question: "How do I create a purchase order?",
-    answer:
-      "Navigate to Purchases > Purchase Orders and choose New purchase order. Pick a supplier, add the medicines and quantities you need, review the totals and save or send the order to the supplier.",
+    id: "first-login",
+    category: "signing-in",
+    question: "support.faq.firstLogin.question",
+    answer: "support.faq.firstLogin.answer",
   },
   {
-    id: "add-customer",
-    category: "getting-started",
-    question: "How do I add a new customer?",
-    answer:
-      "Open Customers and select Add customer. Add the customer's name, phone number, email and group, then save to make them available at checkout and in customer reports.",
+    id: "sell",
+    category: "the-till",
+    question: "support.faq.sell.question",
+    answer: "support.faq.sell.answer",
   },
   {
-    id: "stock-adjustment",
-    category: "inventory",
-    question: "How do I record a stock adjustment?",
-    answer:
-      "Go to Inventory > Stock Adjustments and select New adjustment. Choose the medicine and batch, enter the quantity change, select a reason and add a note before saving. The adjustment is recorded in the stock history.",
+    id: "discount",
+    category: "the-till",
+    question: "support.faq.discount.question",
+    answer: "support.faq.discount.answer",
   },
   {
-    id: "transfer-stock",
-    category: "inventory",
-    question: "How do I transfer stock between branches?",
-    answer:
-      "Open Inventory > Stock Transfers and create a new transfer. Select the source and destination branches, add the medicines and quantities, then confirm the transfer. Stock levels update when the transfer is completed.",
+    id: "void-return",
+    category: "the-till",
+    question: "support.faq.voidReturn.question",
+    answer: "support.faq.voidReturn.answer",
   },
   {
-    id: "generate-barcode",
-    category: "inventory",
-    question: "How do I generate barcodes for medicines?",
-    answer:
-      "Go to Inventory > Barcode Management, select the medicines you want to label and choose the barcode format. Preview the labels, set the print quantity and send them to your label printer.",
+    id: "provisional",
+    category: "the-till",
+    question: "support.faq.provisional.question",
+    answer: "support.faq.provisional.answer",
   },
   {
-    id: "low-stock-alerts",
-    category: "inventory",
-    question: "How do I set low-stock and expiry alerts?",
-    answer:
-      "Set a reorder level for each medicine under Inventory > Medicines. BunotiQ uses that threshold to raise low-stock alerts and also notifies you before batches reach their expiry date.",
+    id: "offline",
+    category: "offline",
+    question: "support.faq.offline.question",
+    answer: "support.faq.offline.answer",
   },
   {
-    id: "record-expense",
-    category: "financial",
-    question: "How do I record an expense?",
-    answer:
-      "Navigate to Finance > Expenses and select Add expense. Choose a category, enter the amount, date and payment method, attach a receipt if needed and save the entry to your books.",
+    id: "sync",
+    category: "offline",
+    question: "support.faq.sync.question",
+    answer: "support.faq.sync.answer",
   },
   {
-    id: "close-register",
-    category: "financial",
-    question: "How do I close the cash register?",
-    answer:
-      "Open Finance > Cash Register and select Close Register. Count the cash in the drawer, enter the counted amount and confirm. BunotiQ compares it with the expected total and records any variance.",
+    id: "over-sale",
+    category: "offline",
+    question: "support.faq.overSale.question",
+    answer: "support.faq.overSale.answer",
   },
   {
-    id: "profit-loss",
-    category: "financial",
-    question: "How do I view profit and loss reports?",
-    answer:
-      "Go to Reports > Profit & Loss, choose the date range and compare sales, purchases, expenses and returns. Export the report as CSV or print it for your records.",
+    id: "reports",
+    category: "money",
+    question: "support.faq.reports.question",
+    answer: "support.faq.reports.answer",
   },
   {
-    id: "record-payment",
-    category: "financial",
-    question: "How do I record a customer payment?",
-    answer:
-      "Open Finance > Payments and select Record Payment. Choose the customer, enter the amount and payment method, allocate it to an outstanding invoice and save to update their balance.",
+    id: "revenue-vs-due",
+    category: "money",
+    question: "support.faq.revenueVsDue.question",
+    answer: "support.faq.revenueVsDue.answer",
+  },
+  {
+    id: "printer",
+    category: "devices",
+    question: "support.faq.printer.question",
+    answer: "support.faq.printer.answer",
+  },
+  {
+    id: "lost-device",
+    category: "devices",
+    question: "support.faq.lostDevice.question",
+    answer: "support.faq.lostDevice.answer",
   },
 ];
 
 const quickLinks: {
-  title: string;
-  description: string;
+  key: string;
   icon: LucideIcon;
-  href: string;
   tile: string;
 }[] = [
   {
-    title: "Documentation",
-    description: "Detailed user guides",
+    key: "support.link.guide",
     icon: BookOpen,
-    href: "#faqs",
     tile: "bg-brand/12 text-brand-strong ring-brand/15",
   },
   {
-    title: "Video Tutorials",
-    description: "Step-by-step walkthroughs",
-    icon: CirclePlay,
-    href: "#faqs",
+    key: "support.link.manager",
+    icon: MessageSquare,
     tile: "bg-positive/12 text-positive ring-positive/15",
   },
   {
-    title: "Live Chat",
-    description: "Chat with support team",
-    icon: MessageSquare,
-    href: "#contact",
+    key: "support.link.settings",
+    icon: Settings,
     tile: "bg-info/12 text-info ring-info/15",
   },
   {
-    title: "Call Us",
-    description: "+1-555-SUPPORT",
-    icon: Phone,
-    href: "tel:+15557867678",
+    key: "support.link.security",
+    icon: ShieldCheck,
     tile: "bg-warning/12 text-warning ring-warning/15",
   },
 ];
 
 export default function SupportPage() {
+  const { t } = useMessages();
+
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<"all" | FaqCategory>("all");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -171,34 +191,34 @@ export default function SupportPage() {
             category === "all" || faq.category === category;
           const matchesQuery =
             term.length === 0 ||
-            faq.question.toLowerCase().includes(term) ||
-            faq.answer.toLowerCase().includes(term);
+            t(faq.question).toLowerCase().includes(term) ||
+            t(faq.answer).toLowerCase().includes(term);
 
           return faq.category === group.id && matchesCategory && matchesQuery;
         }),
       }))
       .filter((group) => group.items.length > 0);
-  }, [category, query]);
+  }, [category, query, t]);
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Help and support"
-        description="Answers for the counter, plus a direct line to the BunotiQ team."
+        title={t("support.title")}
+        description={t("support.subtitle")}
         actions={
           <a
             href="mailto:support@bunotiq.com"
             className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-line bg-panel px-4 text-[13px] font-semibold whitespace-nowrap text-body transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-foreground"
           >
             <Mail className="size-4" strokeWidth={1.9} />
-            Email support
+            {t("support.emailSupport")}
           </a>
         }
       />
 
       <SectionCard className="p-2.5">
         <label className="relative block">
-          <span className="sr-only">Search help articles and FAQs</span>
+          <span className="sr-only">{t("support.searchLabel")}</span>
           <Search
             className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-faint"
             strokeWidth={1.9}
@@ -207,7 +227,7 @@ export default function SupportPage() {
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search help articles and FAQs..."
+            placeholder={t("support.searchPlaceholder")}
             className="h-11 w-full rounded-md border border-transparent bg-surface-input pr-4 pl-11 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-brand-strong/50 focus:ring-2 focus:ring-brand/12 focus:outline-none"
           />
         </label>
@@ -217,10 +237,9 @@ export default function SupportPage() {
         {quickLinks.map((link) => {
           const Icon = link.icon;
           return (
-            <a
-              key={link.title}
-              href={link.href}
-              className="group flex flex-col items-start gap-3 rounded-lg border border-line bg-panel p-4 transition-colors outline-none hover:border-brand/40 hover:bg-panel-raised focus-visible:ring-2 focus-visible:ring-brand/40"
+            <div
+              key={link.key}
+              className="group flex flex-col items-start gap-3 rounded-lg border border-line bg-panel p-4 transition-colors"
             >
               <span
                 className={cn(
@@ -232,13 +251,13 @@ export default function SupportPage() {
               </span>
               <span>
                 <span className="block text-[13.5px] font-semibold text-strong">
-                  {link.title}
+                  {t(link.key)}
                 </span>
                 <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
-                  {link.description}
+                  {t(`${link.key}.detail`)}
                 </span>
               </span>
-            </a>
+            </div>
           );
         })}
       </div>
@@ -248,7 +267,7 @@ export default function SupportPage() {
           active={category === "all"}
           onClick={() => setCategory("all")}
         >
-          All
+          {t("common.all")}
         </FilterChip>
         {categories.map((item) => (
           <FilterChip
@@ -256,7 +275,7 @@ export default function SupportPage() {
             active={category === item.id}
             onClick={() => setCategory(item.id)}
           >
-            {item.label}
+            {t(item.key)}
           </FilterChip>
         ))}
       </div>
@@ -268,17 +287,17 @@ export default function SupportPage() {
               <Search className="size-6" strokeWidth={1.7} />
             </span>
             <p className="mt-4 text-[14px] font-medium text-strong">
-              No matching articles
+              {t("support.noMatches")}
             </p>
             <p className="mt-1 max-w-xs text-[12.5px] text-muted-foreground">
-              Try a different search term or browse another category.
+              {t("support.noMatches.detail")}
             </p>
           </SectionCard>
         ) : (
           groups.map((group) => (
             <SectionCard key={group.id} className="overflow-hidden">
               <h2 className="border-b border-line px-5 py-4 text-[14px] font-semibold tracking-tight text-strong">
-                {group.label}
+                {t(group.key)}
               </h2>
               <div>
                 {group.items.map((faq) => {
@@ -296,7 +315,7 @@ export default function SupportPage() {
                         className="flex w-full items-center gap-4 px-5 py-4 text-left transition-colors outline-none hover:bg-surface-hover focus-visible:bg-surface-hover"
                       >
                         <span className="flex-1 text-[13px] font-medium text-strong">
-                          {faq.question}
+                          {t(faq.question)}
                         </span>
                         <ChevronDown
                           className={cn(
@@ -316,7 +335,7 @@ export default function SupportPage() {
                       >
                         <div className="overflow-hidden">
                           <p className="px-5 pb-4 text-[12.5px] leading-relaxed text-muted-foreground">
-                            {faq.answer}
+                            {t(faq.answer)}
                           </p>
                         </div>
                       </div>
@@ -336,10 +355,10 @@ export default function SupportPage() {
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="text-[15px] font-semibold tracking-tight text-strong">
-              Still need help?
+              {t("support.stillNeedHelp")}
             </h2>
             <p className="mt-1 text-[12.5px] text-muted-foreground">
-              Our support team is available Monday–Friday, 9AM–6PM EST.
+              {t("support.stillNeedHelp.detail")}
             </p>
           </div>
           <a
@@ -347,7 +366,7 @@ export default function SupportPage() {
             className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
           >
             <MessageSquare className="size-4" strokeWidth={1.9} />
-            Email support
+            {t("support.emailSupport")}
           </a>
         </SectionCard>
       </div>

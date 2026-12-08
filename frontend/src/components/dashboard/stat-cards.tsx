@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useDashboard } from "@/components/dashboard/dashboard-provider";
+import { useMessages } from "@/components/offline/message-provider";
 import { formatCurrency, formatQuantity } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +41,7 @@ const tones: Record<Stat["tone"], string> = {
 };
 
 export function StatCards() {
+  const { t } = useMessages();
   const { data, loading } = useDashboard();
 
   if (!data) {
@@ -54,7 +56,7 @@ export function StatCards() {
         ))}
         {loading ? (
           <p className="sr-only" role="status">
-            Loading the dashboard figures…
+            {t("dashboard.loading")}
           </p>
         ) : null}
       </div>
@@ -63,63 +65,72 @@ export function StatCards() {
 
   const stats = data.stats;
 
+  /** The "3 sales" note. */
+  const saleCount = (count: number) =>
+    t(
+      count === 1 ? "dashboard.stats.salesCount.one" : "dashboard.stats.salesCount.many",
+      { count: formatQuantity(count) },
+    );
+
   const cards: Stat[] = [
     {
-      title: "Today's sales",
+      title: t("dashboard.stats.todaySales"),
       value: formatCurrency(stats.today_sales),
-      note: `${formatQuantity(stats.today_sales_count)} sale${stats.today_sales_count === 1 ? "" : "s"}`,
+      note: saleCount(stats.today_sales_count),
       icon: ShoppingBag,
       tone: "lime",
     },
     {
-      title: "Average sale today",
+      title: t("dashboard.stats.averageSale"),
       value: formatCurrency(stats.today_average_ticket),
-      note: "per transaction",
+      note: t("dashboard.stats.note.perTransaction"),
       icon: ChartNoAxesCombined,
       tone: "green",
     },
     {
-      title: "Revenue this month",
+      title: t("dashboard.stats.revenueThisMonth"),
       value: formatCurrency(stats.month_sales),
-      note: `${formatQuantity(stats.month_sales_count)} sale${stats.month_sales_count === 1 ? "" : "s"}`,
+      note: saleCount(stats.month_sales_count),
       icon: Wallet,
       tone: "green",
     },
     {
-      title: "Outstanding balance",
+      title: t("dashboard.stats.outstandingBalance"),
       value: formatCurrency(stats.outstanding_balance),
-      note: "credit given, not revenue",
+      note: t("dashboard.stats.note.creditNotRevenue"),
       icon: ChartNoAxesCombined,
       tone: "blue",
     },
     {
-      title: "Low stock",
+      title: t("dashboard.stats.lowStock"),
       value: formatQuantity(stats.low_stock_count),
-      note: "at or below reorder level",
+      note: t("dashboard.stats.note.atOrBelowReorder"),
       icon: TriangleAlert,
       tone: "amber",
       attention: stats.low_stock_count > 0,
     },
     {
-      title: "Expiring within 7 days",
+      title: t("dashboard.stats.expiringSoon"),
       value: formatQuantity(stats.expiring_soon),
-      note: `${formatQuantity(stats.expiring_batches)} within 30 days`,
+      note: t("dashboard.stats.note.within30Days", {
+        count: formatQuantity(stats.expiring_batches),
+      }),
       icon: Clock,
       tone: "amber",
       attention: stats.expiring_soon > 0,
     },
     {
-      title: "Out of stock",
+      title: t("dashboard.stats.outOfStock"),
       value: formatQuantity(stats.out_of_stock_count),
-      note: "nothing on the shelf",
+      note: t("dashboard.stats.note.nothingOnShelf"),
       icon: PackageX,
       tone: "rose",
       attention: stats.out_of_stock_count > 0,
     },
     {
-      title: "Pending purchase orders",
+      title: t("dashboard.stats.pendingPurchaseOrders"),
       value: formatQuantity(stats.pending_purchase_orders),
-      note: "waiting for review",
+      note: t("dashboard.stats.note.waitingForReview"),
       icon: ClipboardList,
       tone: "blue",
     },

@@ -40,7 +40,7 @@ import {
   type PrescriptionItemInput,
 } from "@/lib/api/prescriptions";
 import { listCustomers, type Customer } from "@/lib/api/customers";
-import { listMedicines, listUnits, type Medicine, type Unit } from "@/lib/api/sales";
+import { listMedicines, listUnits, type Medicine, type Unit } from "@/lib/api/catalogue";
 
 type AddPrescriptionModalProps = {
   open: boolean;

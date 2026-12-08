@@ -2,6 +2,7 @@ import Link from "next/link";
 import { MoreHorizontal } from "lucide-react";
 import { SectionCard } from "@/components/dashboard/section-card";
 import { useDashboard } from "@/components/dashboard/dashboard-provider";
+import { useMessages } from "@/components/offline/message-provider";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -20,14 +21,8 @@ const statusStyles: Record<string, string> = {
   refunded: "border-info/25 bg-info/10 text-info",
 };
 
-const statusLabels: Record<string, string> = {
-  paid: "Paid",
-  partial: "Partial",
-  unpaid: "Unpaid",
-  refunded: "Refunded",
-};
-
 export function RecentSales() {
+  const { t } = useMessages();
   const { data } = useDashboard();
 
   const sales = data?.recent_sales ?? [];
@@ -36,29 +31,35 @@ export function RecentSales() {
     <SectionCard className="h-full overflow-hidden">
       <div className="px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
         <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
-          Recent sales
+          {t("dashboard.recentSales.title")}
         </h2>
         <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-          The latest transactions across the counter
+          {t("dashboard.recentSales.subtitle")}
         </p>
       </div>
 
       {sales.length === 0 ? (
         <p className="px-5 pb-6 text-[12.5px] text-faint">
-          No sales have been posted yet.
+          {t("dashboard.noRecentSales")}
         </p>
       ) : (
         <div className="scrollbar-thin overflow-x-auto">
           <table className="w-full min-w-[620px] border-collapse">
             <thead>
               <tr className="border-y border-line-soft bg-surface-soft text-left text-[11px] font-medium text-subtle">
-                <th className="py-2.5 pr-2 pl-4 font-medium sm:pl-5">Invoice</th>
-                <th className="px-2 py-2.5 font-medium">Customer</th>
-                <th className="px-2 py-2.5 font-medium">Date</th>
-                <th className="px-2 py-2.5 text-right font-medium">Amount</th>
-                <th className="px-2 py-2.5 text-center font-medium">Status</th>
+                <th className="py-2.5 pr-2 pl-4 font-medium sm:pl-5">
+                  {t("sales.invoice")}
+                </th>
+                <th className="px-2 py-2.5 font-medium">{t("common.customer")}</th>
+                <th className="px-2 py-2.5 font-medium">{t("common.date")}</th>
+                <th className="px-2 py-2.5 text-right font-medium">
+                  {t("common.total")}
+                </th>
+                <th className="px-2 py-2.5 text-center font-medium">
+                  {t("common.status")}
+                </th>
                 <th className="py-2.5 pr-4 pl-2 text-right font-medium sm:pr-5">
-                  Actions
+                  {t("common.actions")}
                 </th>
               </tr>
             </thead>
@@ -72,7 +73,7 @@ export function RecentSales() {
                     {sale.sale_number}
                   </td>
                   <td className="px-2 py-3 text-[12.5px] whitespace-nowrap text-body">
-                    {sale.customer_name ?? "Walk-in"}
+                    {sale.customer_name ?? t("dashboard.walkIn")}
                   </td>
                   <td className="px-2 py-3 text-[12px] whitespace-nowrap text-faint">
                     {formatDateTime(sale.posted_at)}
@@ -88,14 +89,16 @@ export function RecentSales() {
                           "border-line bg-surface-soft text-subtle"
                       )}
                     >
-                      {statusLabels[sale.payment_status] ?? sale.payment_status}
+                      {t(`dashboard.paymentStatus.${sale.payment_status}`)}
                     </span>
                   </td>
                   <td className="py-2.5 pr-4 pl-2 text-right sm:pr-5">
                     <Link
                       href={`/sales/${sale.sale_id}`}
                       className="inline-grid size-8 place-items-center rounded-sm text-faint transition-colors hover:bg-surface-hover hover:text-foreground"
-                      aria-label={`Open sale ${sale.sale_number}`}
+                      aria-label={t("dashboard.recentSales.open", {
+                        number: sale.sale_number,
+                      })}
                     >
                       <MoreHorizontal className="size-4" />
                     </Link>

@@ -141,9 +141,13 @@ async def test_a_signed_in_member_may_not_read_the_permission_catalogue(
     map of who can do what in this pharmacy, so reading it needs
     `settings.view_roles`.
 
-    The frontend does not need the route: its copy of the catalogue is
-    compiled in by `python -m app.core.generate_frontend_catalogue`,
-    which is a build step, not a runtime fetch.
+    The frontend **does** read this route at runtime: the permissions
+    screen fetches `GET /permissions` and the roles screen fetches each
+    role's own keys. There is no compiled-in copy any more — a static
+    mirror would have been a second source of truth that could drift
+    from the server's, and a cashier's browser would have carried the
+    whole management vocabulary whether or not it was allowed to read
+    it.
     """
     email = await _make_staff_with_role("cashier")
     await _sign_in(client, email)

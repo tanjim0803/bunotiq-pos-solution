@@ -31,11 +31,19 @@ import type {
 } from "@/lib/api/settings";
 import { cn } from "@/lib/utils";
 
+/**
+ * The rounding rules the server accepts.
+ *
+ * The server's `CHECK` constraint allows exactly these four. The old
+ * form offered `nearest`, `up` and `down` — **none of which the server
+ * accepts** — so choosing any of them was refused with a constraint
+ * error, and the shop could not round its totals at all.
+ */
 const roundingRules = [
   { value: "none", label: "None — the amount is not rounded" },
-  { value: "nearest", label: "Nearest taka" },
-  { value: "up", label: "Up to the next taka" },
-  { value: "down", label: "Down to the previous taka" },
+  { value: "nearest_0.01", label: "Nearest 0.01" },
+  { value: "nearest_0.05", label: "Nearest 0.05" },
+  { value: "nearest_0.10", label: "Nearest 0.10" },
 ];
 
 const businessTypes = [

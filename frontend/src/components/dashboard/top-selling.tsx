@@ -1,6 +1,7 @@
 import { Pill } from "lucide-react";
 import { SectionCard } from "@/components/dashboard/section-card";
 import { useDashboard } from "@/components/dashboard/dashboard-provider";
+import { useMessages } from "@/components/offline/message-provider";
 import { formatCurrency, formatQuantity } from "@/lib/format";
 
 /**
@@ -12,6 +13,7 @@ import { formatCurrency, formatQuantity } from "@/lib/format";
  */
 
 export function TopSelling() {
+  const { t } = useMessages();
   const { data } = useDashboard();
 
   const medicines = data?.top_medicines ?? [];
@@ -20,16 +22,16 @@ export function TopSelling() {
     <SectionCard className="h-full overflow-hidden">
       <div className="px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
         <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
-          Top selling medicines
+          {t("dashboard.topSelling.title")}
         </h2>
         <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-          Best performers this month
+          {t("dashboard.topSelling.subtitle")}
         </p>
       </div>
 
       {medicines.length === 0 ? (
         <p className="px-5 py-10 text-center text-[12.5px] text-faint">
-          Nothing has been sold this month.
+          {t("dashboard.noTopSelling")}
         </p>
       ) : (
         <ul className="scrollbar-thin max-h-[420px] overflow-y-auto">
@@ -51,7 +53,7 @@ export function TopSelling() {
                   {medicine.name}
                 </p>
                 <p className="truncate text-[10.5px] text-faint">
-                  {medicine.generic_name ?? "No generic name"}
+                  {medicine.generic_name ?? t("dashboard.noGenericName")}
                 </p>
               </div>
 
@@ -60,7 +62,8 @@ export function TopSelling() {
                   {formatCurrency(medicine.total_sales)}
                 </p>
                 <p className="text-[10.5px] whitespace-nowrap text-faint">
-                  {formatQuantity(medicine.quantity_sold)} units
+                  {formatQuantity(medicine.quantity_sold)}{" "}
+                  {t("dashboard.topSelling.units")}
                 </p>
               </div>
             </li>

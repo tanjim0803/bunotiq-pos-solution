@@ -69,6 +69,8 @@ to implement it — it is an open question with a named owner and a deadline.
 | DEC-30 | How a backup is encrypted, kept, and proved | **Decided** — a separate key, bounded retention, and a restore drill | Phase 8 — **shipped** |
 | DEC-31 | What revoking a device actually does | **Decided** — it revokes the sessions bound to the device | Phase 8 — **shipped** |
 | DEC-32 | How the permission catalogue is guarded | **Decided** — read and change are separate rights, and the check is automated | Phase 8 — **shipped** |
+| DEC-33 | What a screen does when the server does not serve it | **Decided** — it stays and names the missing endpoint; no invented data | — |
+| DEC-34 | How the permission catalogue is kept in step with the seeded table | **Decided** — the catalogue is the only source of truth, and the table is checked against it | Phase 8 — **shipped** |
 
 **Two decisions remain provisional.** DEC-2 and DEC-7's rate both require a fact
 only the pilot pharmacy can supply. Neither blocks Phase 1, Phase 2 or the
@@ -78,6 +80,11 @@ architecture of any later phase — see each entry for exactly what it holds up.
 concern contracts that did not exist until the Purchasing and Prescriptions
 groups were built. Each is a decision the schema now encodes, and each is
 revisable on the trigger its entry names.
+
+**DEC-33 was settled while the frontend was wired against the API**, because
+eleven areas turned out to have no endpoint and the question of what a screen
+shows in that case could not be answered screen by screen. It is recorded here
+because it is a rule about the whole system, not about one page.
 
 ---
 
@@ -1377,6 +1384,142 @@ know how to follow it.
 
 ---
 
+### DEC-33 — What a screen does when the server does not serve it
+
+**Decision.** A screen whose endpoint the server does not serve **stays, and
+says so**. It names the endpoint, in the message catalogue, in both
+locales, and it shows **no data at all** rather than data the server did
+not send. Where the feature has a **working part** — a password change
+that posts, a theme that applies, a list that reads — the screen keeps
+that part and reports the gap for the rest.
+
+**Status.** Decided.
+
+**Rationale.** The frontend was being wired against the API, and eleven
+areas turned out to have no endpoint. There were three ways to handle
+each, and the choice mattered more than it looked.
+
+**Hide the screen.** This breaks a link. The navigation has
+`/sales/quotations`, `/notifications`, `/settings/tax` and the rest,
+because the contract specifies them; removing the screen removes the link
+but leaves the contract, and the next person to read the contract builds
+the screen again without knowing the others exist.
+
+**Show it with invented rows.** This is what the screens did, and it is
+the worst of the three. The security screen typed in a minimum password
+length of 8, a session timeout of 30 minutes and 5 login attempts; the
+pharmacy profile typed in a licence number of `PH-2024-NYC-00123` — a
+**New York** licence, on a screen belonging to a pharmacy in Dhaka — and
+an expiry of `2025-12-31`, which was in the past; the payment screen
+typed in a routing number of **`021000021`**, which is a real **United
+States** routing number, for a bank that is not this shop's. The
+notification screen held five preferences whose toggles persisted
+nowhere.
+
+Every one of those was plausible. That is what makes them dangerous: a
+pharmacist reading "Password length 8, session timeout 30 minutes" has
+no way to tell a rule the server enforces from a number someone typed
+into a form. The screen was not obviously broken, so nobody would ask
+whether it was true. **A screen that is confidently wrong is worse than a
+screen that is absent**, because the absence gets investigated.
+
+**Say what is missing.** The screen names the endpoint. That turns the
+gap into a **specification** the backend team can read, from the screen
+itself, and it is legible to the operator: a manager who opens
+`/settings/tax` and reads "not available in this build, `/tax-rules`"
+knows what is happening, where a screen full of zeroes and a `10%` tax
+rate does not.
+
+**The rule that decides the sub-cases.** The question is not "can I fake
+this?" but **"is there a server's answer for this?"**. If there is, the
+screen shows it. If there is not, the screen says the endpoint is
+missing. A **number the server chose** is shown; a number the server
+does not choose is not. That single question settles the awkward cases:
+the theme is shown (the server's bootstrap script and the top bar's
+toggle both write `bunotiq-theme`, so there *is* an answer), the palette
+is not (the colours are compiled into `globals.css`); the tenders are
+shown (`GET /payment-methods` serves them), a switch on them is not
+(`PATCH /payment-methods/{id}` does not exist).
+
+**The awkward case: a filter that does nothing.** `stock_status=low` is
+accepted by both `GET /medicines` and `GET /stock` and **ignored** — the
+service declares the constant and then branches only on `in_stock` and
+`out_of_stock`, so `low` falls through and returns every row. This is
+worse than a missing endpoint, because the endpoint *works*. The caller
+is not refused; the caller is **answered wrongly**. The frontend does
+not offer `low` as a filter option at all, and the dashboard's
+low-stock count comes from `GET /api/v1/dashboard`'s own
+`low_stock_count`, which the server computes.
+
+**Why not a mock?** A mock in the frontend is a promise the server will
+keep, and this server cannot. The moment a real endpoint arrives, the
+mock and the endpoint disagree, and the mock is the one the frontend
+trusts.
+
+**Blocks.** Nothing. This is the rule the frontend's remaining screens
+follow.
+
+**Revisit when.** The backend serves one of these endpoints — then the
+gap panel is replaced by the real screen, and the decision has been
+obeyed rather than revisited.
+
+---
+
+### DEC-34 — The catalogue and the seeded table are checked against each other
+
+**Decision.** The permission catalogue (`app/core/permissions.py`) is the
+**only** source of truth, and the `permissions` table is **seeded from
+it** and **checked against it**. A key that is in the catalogue and not in
+the table is a defect, and a test fails the build when it happens.
+
+**Status.** Decided.
+
+**Rationale.** This was found by counting, not by a test failing. Phase 8's
+security review added two rights to the catalogue:
+
+- `devices.view` — reading the list of terminals;
+- `settings.view_roles` — reading the roles and the permission catalogue.
+
+Both were **enforced** by live routers (`routers/devices.py` guards the
+terminal list; `routers/roles.py` guards the role catalogue) and both were
+already in `ROLE_SEEDS`. But no migration ever **wrote them into the
+`permissions` table**, so the catalogue held 69 keys while the seeded table
+held 67.
+
+**Why it did not crash.** The guards resolve a permission by joining the
+staff member's grants through `permissions.id`, and a grant for a key that
+is not in the table cannot exist — so those two screens were reachable only
+by a member who was granted the key by some other route, and for everyone
+else the guard had no row to match. **The right was documented and
+unenforced.** That is the worst kind of gap: it looks correct.
+
+**Why a seed and not a change to the routers.** The routers were right.
+Reading the terminal list and reading the role catalogue are rights in
+their own right, not side effects of approving a device or changing a role
+— that separation is DEC-32. The catalogue was right too. What was missing
+is the third step: the table the catalogue is supposed to be seeded into.
+Migration `0013_seed_view_permissions` seeds the two keys and the grants
+that follow from `ROLE_SEEDS`, idempotently and validated against the
+catalogue, exactly as `0002`, `0006`, `0007` and `0011` were.
+
+**The check that catches the next one.** The frontend used to mirror the
+catalogue in a TypeScript file and a test compared the two. The frontend no
+longer does that — the permissions screen reads `GET /permissions` and the
+roles screen reads each role's own keys, so a static mirror would have been
+a second copy of the truth that could drift and that nothing reads. The
+test now checks the **seeded table** against the catalogue instead, which
+is the stronger check: the guards read the rows, so the rows are what has
+to be right.
+
+**Blocks.** Nothing. This is a rule about how the catalogue is seeded and
+verified.
+
+**Revisit when.** The catalogue changes shape — for instance if the
+`permissions` table stops being seeded by migration and starts being owned
+by the application, in which case the check moves to the application.
+
+---
+
 ## What this file does not decide
 
 Some open items remain in `docs/database-planning.md` §7. They are **not**
@@ -1404,3 +1547,6 @@ that takes the approval permission.
 | 7 December 2026 | DEC-29 added, settled while Phase 8 hardened the audit trail: the audit log carries a database-computed hash chain, and verifying or rebuilding it is a separate, permission-gated act from reading it. |
 | 7 December 2026 | DEC-30 added, settled while Phase 8 hardened the backups: the generations are sealed with a key that is not the session secret, retention is bounded by both a count and an age, and a restore drill proves the backup by restoring it into a scratch database and checking the result. |
 | 7 December 2026 | DEC-31 added, settled while Phase 8 hardened device revocation: revoking a device revokes the sessions bound to it, the sync endpoints bind a session to the device it talks through, and rotating a credential is a separate operation from revoking a terminal. |
+| 7 December 2026 | DEC-32 added, settled while Phase 8 hardened access: reading the role catalogue and changing it are separate rights, and the rule that every protected route declares a permission became an automated check over the application's own route table. |
+| 8 December 2026 | DEC-33 added, settled while the frontend was wired against the API: a screen whose endpoint the server does not serve **stays and names the missing endpoint**, rather than hiding the screen, showing invented rows, or leaving a control that does nothing. The rule that decides the sub-cases is "is there a server's answer for this?" — a number the server chose is shown; a number it does not choose is not. |
+| 8 December 2026 | DEC-34 added, settled while the frontend was verified against the API: the permission catalogue is the **only** source of truth, the `permissions` table is seeded from it and **checked against it**. Phase 8's `devices.view` and `settings.view_roles` were guarded by live routers but never seeded — documented rights that were unenforced. Migration `0013` seeds them, and the test that compared the catalogue to a frontend mirror now compares it to the **seeded table**, which is what the guards actually read. |

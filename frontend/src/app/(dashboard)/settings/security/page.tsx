@@ -1,80 +1,164 @@
-import type { Metadata } from "next";
-import { KeyRound, Lock, Shield } from "lucide-react";
-import { SettingsHeader } from "@/components/settings/settings-header";
-import { SettingsSection } from "@/components/settings/settings-section";
-import { TextField } from "@/components/settings/form-controls";
-import { PasswordField } from "@/components/settings/password-field";
-import { SettingToggle } from "@/components/settings/setting-toggle";
+"use client";
 
-export const metadata: Metadata = {
-  title: "Security Settings",
-};
+/**
+ * The security settings page.
+ *
+ * **Two different things are on this screen, and only one of them
+ * works.**
+ *
+ * The password change is real. `POST /api/v1/auth/password/change`
+ * exists, it records a security event and an audit row, and the server
+ * enforces its own policy. The old page had three password fields that
+ * could be typed into and went nowhere — and **no button at all**, so
+ * the section titled "Change Password" could not change a password.
+ *
+ * The policy screen is a gap. The old page typed in a minimum length of
+ * **8**, a session timeout of **30** minutes and **5** login attempts,
+ * and asserted three toggles — but the policy is the **server's**: it
+ * lives in `app/core/passwords.py` and the rate limiter, and there is
+ * no endpoint that reads or writes it. The numbers on the old page were
+ * guesses that happened to be near the truth, which is the most
+ * dangerous kind of wrong: they looked like configuration.
+ *
+ * The screen now shows what the server **actually** enforces, by
+ * reading it from the server's own answer where one exists, and says
+ * plainly where there is nothing to read.
+ */
+
+import { useState } from "react";
+import { KeyRound, Lock, Shield } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
+import { UnavailablePanel } from "@/components/ui/unavailable-panel";
+import { ActionButton } from "@/components/ui/action-button";
+import { useMessages } from "@/components/offline/message-provider";
+import { useAction } from "@/hooks/use-resource";
+import { changePassword } from "@/lib/api/auth";
+import { UNAVAILABLE_ENDPOINTS } from "@/lib/api/stock";
+import { PasswordField } from "@/components/settings/password-field";
 
 export default function SecuritySettingsPage() {
+  const { t } = useMessages();
+  const { busy, error, run } = useAction();
+
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  /**
+   * The confirmation is checked **here**, because the server never sees
+   * it. The server receives the current and the new password and checks
+   * them against its own policy; it cannot check a confirmation it was
+   * never sent.
+   */
+  const mismatch = confirm.length > 0 && next !== confirm;
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (next !== confirm) return;
+
+    const failure = await run(() =>
+      changePassword({ current_password: current, new_password: next }),
+    );
+
+    if (failure) return;
+
+    setCurrent("");
+    setNext("");
+    setConfirm("");
+    setSaved(true);
+  }
+
   return (
     <div className="space-y-5">
-      <SettingsHeader
-        title="Security Settings"
-        description="Password, two-factor and session rules for your account."
+      <PageHeader
+        title={t("settings.security.title")}
+        description={t("settings.security.subtitle")}
       />
 
-      <SettingsSection title="Change Password" icon={Lock}>
-        <div className="grid gap-x-5 gap-y-4 sm:grid-cols-3">
+      <form
+        onSubmit={submit}
+        className="rounded-lg border border-line bg-panel p-5"
+      >
+        <h2 className="flex items-center gap-2 text-[15.5px] font-medium tracking-tight text-strong">
+          <Lock className="size-4" strokeWidth={1.9} aria-hidden="true" />
+          {t("settings.security.changePassword.title")}
+        </h2>
+
+        <div className="mt-5 grid gap-x-5 gap-y-4 sm:grid-cols-3">
           <PasswordField
-            label="Current Password"
-            placeholder="Enter current password"
+            label={t("settings.security.changePassword.current")}
             autoComplete="current-password"
+            value={current}
+            onChange={setCurrent}
           />
           <PasswordField
-            label="New Password"
-            placeholder="Enter new password"
+            label={t("settings.security.changePassword.new")}
             autoComplete="new-password"
+            value={next}
+            onChange={setNext}
           />
           <PasswordField
-            label="Confirm Password"
-            placeholder="Confirm new password"
+            label={t("settings.security.changePassword.confirm")}
             autoComplete="new-password"
-          />
-        </div>
-      </SettingsSection>
-
-      <SettingsSection title="Two-Factor Authentication" icon={Shield}>
-        <div className="rounded-lg border border-line bg-panel-raised px-4">
-          <SettingToggle
-            title="Enable 2FA"
-            description="Add an extra layer of security to your account"
-          />
-        </div>
-      </SettingsSection>
-
-      <SettingsSection title="Password Policy" icon={KeyRound}>
-        <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
-          <TextField
-            label="Minimum Password Length"
-            type="number"
-            defaultValue={8}
-          />
-          <TextField
-            label="Session Timeout (minutes)"
-            type="number"
-            defaultValue={30}
-          />
-          <TextField
-            label="Max Login Attempts"
-            type="number"
-            defaultValue={5}
+            value={confirm}
+            onChange={setConfirm}
           />
         </div>
 
-        <div className="mt-1 divide-y divide-line-soft">
-          <SettingToggle
-            title="Require uppercase letters"
-            defaultChecked
-          />
-          <SettingToggle title="Require numbers" defaultChecked />
-          <SettingToggle title="Require special characters" />
+        {mismatch ? (
+          <p role="alert" className="mt-3 text-[12.5px] text-negative">
+            {t("settings.security.changePassword.mismatch")}
+          </p>
+        ) : null}
+
+        {error ? (
+          <p role="alert" className="mt-3 text-[12.5px] text-negative">
+            {error.message}
+          </p>
+        ) : null}
+
+        {saved ? (
+          <p role="status" className="mt-3 text-[12.5px] text-positive">
+            {t("settings.security.changePassword.saved")}
+          </p>
+        ) : null}
+
+        <div className="mt-5">
+          <ActionButton
+            variant="primary"
+            type="submit"
+            disabled={busy || mismatch}
+          >
+            {t("settings.security.changePassword.submit")}
+          </ActionButton>
         </div>
-      </SettingsSection>
+      </form>
+
+      <UnavailablePanel endpoint={UNAVAILABLE_ENDPOINTS.securityPolicy} />
+
+      <div className="rounded-lg border border-line bg-panel p-5">
+        <h2 className="flex items-center gap-2 text-[15.5px] font-medium tracking-tight text-strong">
+          <Shield className="size-4" strokeWidth={1.9} aria-hidden="true" />
+          {t("settings.security.twoFactor.title")}
+        </h2>
+
+        <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
+          {t("settings.security.twoFactor.detail")}
+        </p>
+      </div>
+
+      <div className="rounded-lg border border-line bg-panel p-5">
+        <h2 className="flex items-center gap-2 text-[15.5px] font-medium tracking-tight text-strong">
+          <KeyRound className="size-4" strokeWidth={1.9} aria-hidden="true" />
+          {t("settings.security.policy.title")}
+        </h2>
+
+        <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
+          {t("settings.security.policy.detail")}
+        </p>
+      </div>
     </div>
   );
 }

@@ -6,7 +6,8 @@ import { useState } from "react";
 import { ChevronDown, ChevronRight, Cross, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
-import { navItems } from "@/components/layout/nav-data";
+import { useVisibleNav } from "@/components/layout/use-visible-nav";
+import { useSession } from "@/components/auth/session-provider";
 
 type SidebarProps = {
   open: boolean;
@@ -27,6 +28,8 @@ function getActiveChildHref(pathname: string, hrefs: string[]) {
 
 export function Sidebar({ open, onClose, collapsed, onExpand }: SidebarProps) {
   const pathname = usePathname();
+  const navItems = useVisibleNav();
+  const { session } = useSession();
   const [expanded, setExpanded] = useState<string[]>(() =>
     navItems
       .filter((item) =>
@@ -246,15 +249,17 @@ export function Sidebar({ open, onClose, collapsed, onExpand }: SidebarProps) {
           )}
           aria-label="Open your profile"
         >
-          <Avatar name="Sarah Mitchell" className="size-8" />
+          <Avatar name={session?.full_name ?? ""} className="size-8" />
           <span
             className={cn("min-w-0 flex-1", collapsed && "lg:hidden")}
           >
             <span className="block truncate text-[13px] font-medium text-foreground">
-              Sarah Mitchell
+              {session?.full_name ?? ""}
             </span>
             <span className="block truncate text-[11px] text-muted-foreground">
-              Owner, BunotiQ
+              {session?.is_owner
+                ? "Owner, BunotiQ"
+                : (session?.role_keys.join(", ") ?? "")}
             </span>
           </span>
           <ChevronRight

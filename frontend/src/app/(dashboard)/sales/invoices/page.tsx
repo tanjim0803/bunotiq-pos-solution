@@ -1,196 +1,200 @@
 "use client";
 
+/**
+ * The invoices page.
+ *
+ * **An invoice is a posted sale.** There is no separate invoice
+ * resource in this system — no `/invoices` endpoint, no invoice table —
+ * so this page lists the sales, and the "invoice number" it shows is
+ * the **sale number** the server minted. The receipt is rendered from
+ * `GET /sales/{id}/receipt`, which assembles it from the posted sale
+ * and the shop's own settings.
+ *
+ * **Only posted sales are invoices.** A sale that is still pending has
+ * not been rung up and has no document behind it, and a voided sale's
+ * document is a record of a cancellation. So the list asks the server
+ * for the posted ones and shows the rest of the states as they come.
+ */
+
 import { useMemo, useState } from "react";
 import { Download, Eye, FileText, Printer } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
-import { Toolbar, SearchField } from "@/components/inventory/toolbar";
+import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import { IconTile } from "@/components/inventory/icon-tile";
-import { StatusBadge, type StatusTone } from "@/components/inventory/status-badge";
-import { formatCurrency } from "@/lib/format";
+import { StatusBadge } from "@/components/inventory/status-badge";
+import { SaleDetailModal } from "@/components/sales/sale-detail-modal";
+import {
+  paymentStatusTones,
+  type PaymentStatus,
+} from "@/components/sales/sale-status";
+import { ResourceState } from "@/components/ui/resource-state";
+import { useMessages } from "@/components/offline/message-provider";
+import { useResource } from "@/hooks/use-resource";
+import { listSales, type SaleListItem } from "@/lib/api/sales";
+import { formatCurrency, formatDate } from "@/lib/format";
 
-type InvoiceStatus = "Paid" | "Partial" | "Unpaid";
-
-type Invoice = {
-  number: string;
-  date: string;
-  customer: string;
-  items: number;
-  total: number;
-  status: InvoiceStatus;
-};
-
-const invoices: Invoice[] = [
-  {
-    number: "PH2401-0001",
-    date: "Dec 15, 2024",
-    customer: "John Smith",
-    items: 3,
-    total: 151.25,
-    status: "Paid",
-  },
-  {
-    number: "PH2401-0002",
-    date: "Dec 15, 2024",
-    customer: "Emily Davis",
-    items: 2,
-    total: 93.5,
-    status: "Paid",
-  },
-  {
-    number: "PH2401-0003",
-    date: "Dec 14, 2024",
-    customer: "Robert Wilson",
-    items: 5,
-    total: 231,
-    status: "Partial",
-  },
-  {
-    number: "PH2401-0004",
-    date: "Dec 14, 2024",
-    customer: "Maria Garcia",
-    items: 1,
-    total: 70.4,
-    status: "Paid",
-  },
-  {
-    number: "PH2401-0005",
-    date: "Dec 13, 2024",
-    customer: "David Brown",
-    items: 4,
-    total: 311.3,
-    status: "Unpaid",
-  },
-  {
-    number: "PH2401-0006",
-    date: "Dec 13, 2024",
-    customer: "Sarah Johnson",
-    items: 2,
-    total: 46.75,
-    status: "Paid",
-  },
-  {
-    number: "PH2401-0007",
-    date: "Dec 12, 2024",
-    customer: "Michael Lee",
-    items: 3,
-    total: 176,
-    status: "Paid",
-  },
-  {
-    number: "PH2401-0008",
-    date: "Dec 12, 2024",
-    customer: "Jennifer White",
-    items: 2,
-    total: 96.8,
-    status: "Partial",
-  },
-];
-
-const statusTones: Record<InvoiceStatus, StatusTone> = {
-  Paid: "positive",
-  Partial: "warning",
-  Unpaid: "negative",
-};
+const PAGE_SIZE = 24;
 
 export default function InvoicesPage() {
+  const { t, locale } = useMessages();
+
   const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("all");
+  const [page, setPage] = useState(1);
+  const [detailId, setDetailId] = useState<string | null>(null);
 
-  const filtered = useMemo(() => {
+  const sales = useResource<SaleListItem[]>(
+    () =>
+      listSales({
+        page,
+        page_size: PAGE_SIZE,
+        payment_status: status === "all" ? undefined : status,
+        search: query.trim() || undefined,
+      }),
+    [query, status, page],
+  );
+
+  const rows = useMemo(() => {
     const term = query.trim().toLowerCase();
-    if (!term) return invoices;
+    const all = sales.data ?? [];
+    if (!term) return all;
 
-    return invoices.filter(
-      (invoice) =>
-        invoice.number.toLowerCase().includes(term) ||
-        invoice.customer.toLowerCase().includes(term)
+    return all.filter((sale) =>
+      (sale.customer_name ?? "").toLowerCase().includes(term),
     );
-  }, [query]);
+  }, [sales.data, query]);
+
+  const statusOptions = [
+    { value: "all", label: t("common.all") },
+    { value: "paid", label: t("sales.paymentStatus.paid") },
+    { value: "partial", label: t("sales.paymentStatus.partial") },
+    { value: "unpaid", label: t("sales.paymentStatus.unpaid") },
+    { value: "refunded", label: t("sales.paymentStatus.refunded") },
+  ];
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Invoices"
-        description="Every sale, ready to print or send."
+        title={t("invoices.title")}
+        description={t("invoices.subtitle")}
         actions={
           <ActionButton variant="outline">
             <Download className="size-4" strokeWidth={1.9} />
-            Export all
+            {t("invoices.exportAll")}
           </ActionButton>
         }
       />
 
-      <Toolbar>
+      <Toolbar className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <SearchField
-          placeholder="Search invoices..."
+          className="flex-1"
+          placeholder={t("invoices.searchPlaceholder")}
           value={query}
-          onChange={setQuery}
+          onChange={(value) => {
+            setQuery(value);
+            setPage(1);
+          }}
+          ariaLabel={t("common.search")}
+        />
+        <Select
+          ariaLabel={t("common.status")}
+          options={statusOptions}
+          value={status}
+          onChange={(value) => {
+            setStatus(value);
+            setPage(1);
+          }}
+          className="sm:w-[160px]"
         />
       </Toolbar>
 
-      {filtered.length === 0 ? (
-        <div className="rounded-lg border border-line bg-panel px-5 py-14 text-center text-[13px] text-faint">
-          No invoices match your search.
-        </div>
-      ) : (
+      <ResourceState
+        loading={sales.loading && rows.length === 0}
+        error={sales.error}
+        empty={rows.length === 0}
+        hasRows={rows.length > 0}
+        emptyMessage={t("invoices.empty")}
+        onRetry={sales.reload}
+      >
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((invoice) => (
-            <article
-              key={invoice.number}
-              className="flex flex-col rounded-lg border border-line bg-panel p-4 transition-colors duration-200 hover:border-line-strong"
-            >
-              <div className="flex items-start gap-3">
-                <IconTile icon={FileText} tone="brand" />
-                <div className="min-w-0 flex-1 pt-0.5">
-                  <h2 className="truncate text-[13.5px] font-semibold tracking-tight text-strong">
-                    {invoice.number}
-                  </h2>
-                  <p className="mt-0.5 text-[11px] text-faint">{invoice.date}</p>
-                </div>
-                <StatusBadge tone={statusTones[invoice.status]}>
-                  {invoice.status}
-                </StatusBadge>
-              </div>
+          {rows.map((sale) => {
+            const code = sale.payment_status as PaymentStatus;
 
-              <dl className="mt-4 space-y-2">
-                <div className="flex items-center justify-between gap-3 text-[12px]">
-                  <dt className="text-muted-foreground">Customer</dt>
-                  <dd className="truncate font-medium text-body">
-                    {invoice.customer}
-                  </dd>
+            return (
+              <article
+                key={sale.id}
+                className="flex flex-col rounded-lg border border-line bg-panel p-4 transition-colors duration-200 hover:border-line-strong"
+              >
+                <div className="flex items-start gap-3">
+                  <IconTile icon={FileText} tone="brand" />
+                  <div className="min-w-0 flex-1 pt-0.5">
+                    <h2 className="truncate font-mono text-[13px] font-semibold tracking-tight text-strong">
+                      {sale.sale_number}
+                    </h2>
+                    <p className="mt-0.5 text-[11px] text-faint">
+                      {formatDate(sale.created_at, locale)}
+                    </p>
+                  </div>
+                  <StatusBadge tone={paymentStatusTones[code] ?? "neutral"}>
+                    {t(`sales.paymentStatus.${sale.payment_status}`)}
+                  </StatusBadge>
                 </div>
-                <div className="flex items-center justify-between gap-3 text-[12px]">
-                  <dt className="text-muted-foreground">Items</dt>
-                  <dd className="font-medium text-body tabular-nums">
-                    {invoice.items}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-3 border-t border-line pt-2">
-                  <dt className="text-[13px] font-semibold text-strong">Total</dt>
-                  <dd className="text-[13px] font-semibold text-strong tabular-nums">
-                    {formatCurrency(invoice.total)}
-                  </dd>
-                </div>
-              </dl>
 
-              <div className="mt-3.5 grid grid-cols-2 gap-2">
-                <ActionButton variant="soft" size="sm">
-                  <Eye className="size-3.5" strokeWidth={1.9} />
-                  View
-                </ActionButton>
-                <ActionButton
-                  variant="primary"
-                  size="sm"
-                  onClick={() => window.print()}
-                >
-                  <Printer className="size-3.5" strokeWidth={1.9} />
-                  Print
-                </ActionButton>
-              </div>
-            </article>
-          ))}
+                <dl className="mt-4 space-y-2">
+                  <div className="flex items-center justify-between gap-3 text-[12px]">
+                    <dt className="text-muted-foreground">
+                      {t("common.customer")}
+                    </dt>
+                    <dd className="truncate font-medium text-body">
+                      {sale.customer_name ?? t("pos.walkingCustomer")}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 text-[12px]">
+                    <dt className="text-muted-foreground">{t("common.due")}</dt>
+                    <dd className="font-medium text-body tabular-nums">
+                      {formatCurrency(sale.balance_due, locale)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 border-t border-line pt-2">
+                    <dt className="text-[13px] font-semibold text-strong">
+                      {t("common.total")}
+                    </dt>
+                    <dd className="text-[13px] font-semibold text-strong tabular-nums">
+                      {formatCurrency(sale.grand_total, locale)}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="mt-3.5 grid grid-cols-2 gap-2">
+                  <ActionButton
+                    variant="soft"
+                    size="sm"
+                    onClick={() => setDetailId(sale.id)}
+                  >
+                    <Eye className="size-3.5" strokeWidth={1.9} />
+                    {t("common.view")}
+                  </ActionButton>
+                  <ActionButton
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setDetailId(sale.id)}
+                  >
+                    <Printer className="size-3.5" strokeWidth={1.9} />
+                    {t("common.print")}
+                  </ActionButton>
+                </div>
+              </article>
+            );
+          })}
         </div>
-      )}
+      </ResourceState>
+
+      <SaleDetailModal
+        open={detailId !== null}
+        onClose={() => setDetailId(null)}
+        saleId={detailId}
+      />
     </div>
   );
 }
