@@ -163,6 +163,23 @@ Single-row table holding the identity that appears on receipts and invoices.
 
 **Notes:** Exactly one row, seeded by the migration. nid_number is PII and is excluded from every default response schema.
 
+**Served by** `GET /api/v1/settings/pharmacy` and
+`PATCH /api/v1/settings/pharmacy` (§12.3 of the API contract), under
+`settings.general_settings`. The **response** schema
+(`PharmacyProfileResponse`) names every column above **except
+`nid_number`**, and the **request** schema (`PharmacyProfileUpdate`)
+accepts every editable column **except `nid_number` and the two
+timestamps** — the owner's national ID is not the shop's to type in from a
+settings screen, and the row's own `id`, `created_at` and `updated_at`
+are the server's.
+
+The request schema is `extra="forbid"`, so an unknown field — a **typo**
+like `licence_number` for `license_number`, or `nid_number` itself — is a
+`422 validation.failed` at the edge rather than being silently dropped.
+Pydantic ignores unknown fields by default, and a silently-dropped field
+is the worst outcome available: the caller is told the change was applied
+and it was not.
+
 ---
 
 Single-row table for business identity, currency, timezone and invoice format.

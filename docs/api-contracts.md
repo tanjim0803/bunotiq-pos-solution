@@ -6,21 +6,28 @@ The **finalised** REST contract for `/api/v1`. Every endpoint, its permission,
 its request and response shape, and the machine-readable error codes it can
 return.
 
-**Status:** implemented for Phases 1–8. **164 endpoints** are live under
+**Status:** implemented for Phases 1–8. **167 endpoints** are live under
 `/api/v1`, covering the Access, Catalogue, Stock, Sales, Customers,
 Purchasing, Prescriptions, Finance, Reports, Devices, Sync and Audit groups.
 
 **Four areas are specified but not built**, and every one of them is
 recorded as an explicit gap in §19 below rather than left for someone to
 discover: **quotations** (§5.7), **notifications** (§11.2–§11.4), **stock
-adjustments, transfers and counts** (§4.3–§4.7), and **pharmacy-profile
-CRUD** (§12). The frontend pages for these say so on the screen — they
-report that the endpoint is missing instead of inventing data or showing a
-control that does nothing.
+adjustments, transfers and counts** (§4.3–§4.7), and **notification
+preferences** (§12). The frontend pages for these say so on the screen —
+they report that the endpoint is missing instead of inventing data or
+showing a control that does nothing.
 
 **Tax-rule CRUD** (§12) was one of those gaps. It is now **built** —
 the schema, the service and the five routes — and §12.2 records the
 contract it now serves.
+
+**Pharmacy-profile CRUD and the security-policy read** (§12) were two
+more. They are now **built** — the schema, the service and the three
+routes — and §12.3 records the contract they now serve. The security
+policy is served **read-only**, deliberately: the policy is enforced in
+the server's code, so a setting that does not change the enforcement
+would be a lie about the shop's rules.
 
 **Source of truth:** `docs/product-specifications.md` §7 (rules),
 `docs/database-planning.md` (what a response contains),
@@ -2336,38 +2343,17 @@ Reads and writes `staff_members.notification_preferences`.
 | `GET`/`PUT` | `/api/v1/settings/business` | `settings.general_settings` | **yes** |
 | `GET`/`POST` | `/api/v1/payment-methods` | `settings.payment_settings` | **yes** (`GET` only) |
 | `PATCH` | `/api/v1/payment-methods/{id}` | `settings.payment_settings` | **no** |
-| `GET`/`PATCH` | `/api/v1/settings/pharmacy` | `settings.general_settings` | no |
+| `GET`/`PATCH` | `/api/v1/settings/pharmacy` | `settings.general_settings` | **yes** |
 | `GET`/`POST` | `/api/v1/tax-rules` | `settings.general_settings` | **yes** |
 | `GET`/`PATCH`/`DELETE` | `/api/v1/tax-rules/{id}` | `settings.general_settings` | **yes** |
 | `GET`/`PATCH` | `/api/v1/settings/invoice` | `settings.invoice_settings` | no |
-| `GET`/`PATCH` | `/api/v1/settings/security` | `settings.general_settings` | no |
+| `GET` | `/api/v1/settings/security` | `settings.general_settings` | **yes** (`GET` only) |
 | `GET`/`PATCH` | `/api/v1/settings/notifications` | `settings.general_settings` | no |
 
 `pharmacy_profile.nid_number` is **never** exposed in a response. `tax_rules`
 carries `rate` as a ratio with `CHECK (rate >= 0 AND rate <= 1)`.
 
-> **Four of the "no" rows are gaps the frontend has to report.**
->
-> **`settings/pharmacy` (§12)** — the `pharmacy_profile` **table, model and
-> migration exist** (`0001_initial_schema.py` creates it and seeds one
-> row), but there is **no schema and no route**. Its **only** consumer is
-> `backend/app/services/receipt_service.py`, which prints the pharmacy's
-> name, address, phone, licence and logo on receipts. Note that
-> `business_settings` is a **separate row** with its own `business_name` —
-> it does **not** read `pharmacy_profile`, so there are genuinely two
-> identity rows in the schema and only one of them are editable today.
-> The frontend's `/settings/pharmacy` screen reports the gap and links to
-> the row that **can** be edited, rather than writing to the wrong one.
->
-> **`settings/security` (§12)** — the **password policy** and the **session
-> timeout** are the server's rules. They live in
-> `backend/app/core/passwords.py` and the rate limiter, and there is no
-> endpoint that reads or writes them, so the frontend cannot display them
-> as settings — and any number it typed would not be the rule actually
-> enforced. **The password change itself is real**: the frontend's
-> `/settings/security` screen posts to
-> `POST /api/v1/auth/password/change`, which records the security event
-> and the audit row.
+> **Two of the "no" rows are gaps the frontend has to report.**
 >
 > **`settings/notifications` (§12)** — the preferences are the
 > `staff_members.notification_preferences` **JSONB column**, which the
@@ -2391,6 +2377,13 @@ carries `rate` as a ratio with `CHECK (rate >= 0 AND rate <= 1)`.
 > screen shows the shop's real tenders from `GET /payment-methods` and
 > offers **no switch**, because a switch that cannot be turned off is a
 > lie about the shop's configuration.
+>
+> **One row is served for reading only, and deliberately.**
+> `GET /api/v1/settings/security` reports the policy the server
+> **enforces**, and there is no `PATCH` for it — the policy lives in the
+> server's configuration and in the code that applies it, so a setting
+> that does not change the enforcement would be a lie about the shop's
+> rules. §12.3 has the full contract.
 
 ### 12.1 `GET /api/v1/settings/business` · `PUT /api/v1/settings/business`
 
@@ -2503,6 +2496,107 @@ outright; one that has been used may not.
 | `tax_rule.code_taken` | 409 | An active rule already holds that code |
 | `tax_rule.in_use` | 409 | The rule has been used on a sale — deactivate it instead |
 | `tax_rule.is_default` | 409 | The rule is the default — move the default first |
+
+---
+
+### 12.3 `GET`/`PATCH /api/v1/settings/pharmacy` · `GET /api/v1/settings/security`
+
+**Permission:** `settings.general_settings` (all three). The `PATCH`
+additionally needs the **double-submit CSRF token** in the `X-CSRF-Token`
+header, like every other write.
+
+#### The two identity rows
+
+There are genuinely **two** identity rows in the schema, and neither reads
+the other.
+
+| Row | Carries | Served by |
+|---|---|---|
+| `business_settings` | The shop's **trading** name, the receipt's paper and its six print toggles, the invoice prefix, the rounding rule, the currency, the footer and terms | `GET`/`PUT /api/v1/settings/business` (§12.1) |
+| `pharmacy_profile` | The pharmacy's **registered** identity — the licence, the logo, the owner's name and signature, the postal address | `GET`/`PATCH /api/v1/settings/pharmacy` |
+
+The receipt prints **both**: `receipt_service.py` reads
+`business_settings` for the invoice number and the currency, and
+`pharmacy_profile` for the name, the address, the phone, the licence and
+the logo. The old frontend screen wrote to the wrong row — it typed a
+licence number into a screen whose save button did nothing, and pointed
+at `/settings/business` as the row that could be edited. Now each row has
+its own endpoint and its own screen.
+
+#### `GET /api/v1/settings/pharmacy`
+
+The **whole row**, every field named, in a `DataResponse` envelope. The
+response is the pharmacy's own row and nothing else — the table has
+exactly one row, seeded by migration `0001_initial_schema.py`.
+
+**`nid_number` is never in the answer.** The data dictionary excludes the
+owner's national ID from every response schema, and it is excluded here
+twice over: the response schema does not declare it, and the service
+builds the payload **field by field**, so it has to be *named* to appear.
+A `PATCH` that sends `nid_number` is **refused** with
+`422 validation.failed` — see below.
+
+**An omitted field is left alone.** The `PATCH` body carries only the
+fields being changed, and the server applies only those. A `PATCH` that
+sent `null` for everything would wipe the name printed on every receipt
+because somebody corrected a phone number.
+
+**An empty string clears an optional field.** A browser sends `""` for a
+field the operator emptied, not `null`, so `""` is stored as `NULL` for
+the optional text fields. `pharmacy_name` is **not** nullable and cannot
+be emptied; an empty name is a `422`.
+
+**`country_code` is normalised to upper case.** It is two letters, and
+`bd` and `BD` are the same country — the stored value is upper case so a
+receipt never prints `bd`.
+
+**An unknown field is refused.** The update schema is
+`extra="forbid"`, so a field the server does not have — a **typo** like
+`licence_number` for `license_number`, or the PII field `nid_number` — is
+a `422 validation.failed` at the edge rather than being silently dropped.
+Pydantic ignores unknown fields by default, and a silently-dropped field
+is the worst outcome available: the caller is told the change was applied
+and it was not.
+
+**The write is audited.** The `PATCH` records an audit row with the
+action `pharmacy_profile.updated` and the fields that **actually moved**
+— not the whole row, because this row is a receipt's header and an audit
+row carrying the whole profile on every change would bury the one thing
+an audit row is for.
+
+#### `GET /api/v1/settings/security`
+
+**This endpoint is read-only, and that is the point.** There is no
+`PATCH`, deliberately: the policy is enforced in the server's code and
+configuration, so a setting that does not change the enforcement is a lie
+about the shop's rules.
+
+The nine figures are the **server's own**, read from the same
+`security_settings` the password validator, the rate limiter and the
+session service enforce with:
+
+| Field | Enforced by |
+|---|---|
+| `password_min_length` | `passwords.validate_password_strength` |
+| `password_require_uppercase` | `passwords.validate_password_strength` |
+| `password_require_digit` | `passwords.validate_password_strength` |
+| `password_require_special` | `passwords.validate_password_strength` |
+| `password_reset_ttl_minutes` | the password-reset service |
+| `login_max_attempts` | `rate_limit_service.is_locked_out` |
+| `login_lockout_minutes` | `rate_limit_service.is_locked_out` |
+| `session_idle_timeout_minutes` | `session_service.resolve_session` |
+| `session_absolute_timeout_minutes` | `session_service.resolve_session` |
+
+**The endpoint cannot report a policy the server does not apply.** A test
+compares the reported figures against the constants themselves, and a
+second test feeds the reported minimum length to
+`validate_password_strength` and checks that one character shorter is
+refused and the minimum itself is not — so the number on the screen is
+the number the validator uses, not a copy of it that can drift.
+
+**The password change on the same screen is a separate, real endpoint.**
+`POST /api/v1/auth/password/change` (§2) records the security event and
+the audit row. The screen keeps it; only the policy **read** was missing.
 
 ---
 
@@ -2917,7 +3011,7 @@ and a page that calls an endpoint the server does not serve has only two
 honest outcomes: **say the endpoint is missing**, or **lie**. This
 project does the first.
 
-**164 endpoints are live.** The areas below have **no** endpoint. Each one
+**167 endpoints are live.** The areas below have **no** endpoint. Each one
 is recorded here with what exists, what does not, and what the frontend
 does about it. A gap that has since been **closed** is not left in the
 table — it is written up underneath it, the way the `stock_status=low`
@@ -2930,8 +3024,6 @@ gap is.
 | **Stock adjustments** (§4.3–§4.4) | The permission keys `stock.adjust` and `inventory.stock_adjustments`; the movement types `adjustment_addition` … `adjustment_restock` | Table, model, schema, service, route — **none**. `routers/stock.py` serves **four `GET`s and no writes** | The stock screens report the endpoint is missing |
 | **Stock transfers** (§4.5–§4.6) | The permission keys `stock.transfer` and `inventory.stock_transfers`; the movement types `transfer_out` / `transfer_in` | Table, model, schema, service, route — **none** | The stock screens report the endpoint is missing |
 | **Stock counts** (§4.7) | The permission key `stock.count`; the movement type `stock_count` | Table, model, schema, service, route — **none** | The stock screens report the endpoint is missing |
-| **Pharmacy profile** (§12) | The `pharmacy_profile` table, model and migration, seeded with one row | Schema, route — **none**. Its only consumer is `receipt_service.py`, which prints it on the receipt | `/settings/pharmacy` reports the endpoint is missing and links to `/settings/business`, the row that **can** be edited |
-| **Password policy & session timeout** (§12) | The policy in `backend/app/core/passwords.py` and the rate limiter | Schema, route — **none** | `/settings/security` reports the gap. The **password change** on the same screen is real and posts to `POST /api/v1/auth/password/change` |
 | **Notification preferences** (§12) | The `staff_members.notification_preferences` JSONB column, carried by the staff schemas | Route — **none** | `/settings/notifications` reports the gap and points at the dashboard |
 | **Bank account details** (§12) | Nothing | Table, column, schema, route — **none** | `/settings/payment` reports the gap |
 | **Appearance & theme** (§12) | The palette, compiled into `globals.css`; the theme, in `public/theme-init.js` and `localStorage` | Route — **none** | `/settings/appearance` reports the gap for the colours. The **theme selector works** — it writes the same `bunotiq-theme` key the top bar's toggle writes |
@@ -2966,6 +3058,77 @@ conversion happens at the screen's edge and only there.
 configured a tax rate, and every sale resolves to zero tax — a valid,
 tested configuration rather than an error. Nothing invents a rate to
 fill the gap.
+
+**The pharmacy-profile gap was a missing schema and a missing route, and
+it is now closed.** The `pharmacy_profile` table, model and migration have
+always existed — migration `0001_initial_schema.py` creates it and seeds
+exactly one row — and `receipt_service.py` has always read it to print
+the pharmacy's name, address, phone, licence and logo on the receipt.
+What was missing was the **schema** and the **route**, so there was
+nothing for a screen to read.
+
+**What changed.** `GET /api/v1/settings/pharmacy` and
+`PATCH /api/v1/settings/pharmacy` are served under
+`settings.general_settings`, and §12.3 records the contract in full. The
+frontend's `/settings/pharmacy` screen now **reads the pharmacy's own
+row** and **edits it** — it does not hold a copy of the truth.
+
+**The old screen had invented an entire pharmacy.** It typed in "BunotiQ
+Pharmacy", "Dr. James Taylor", an established year of 2020, a licence
+number of **`PH-2024-NYC-00123`** — a **New York** licence, on a screen
+belonging to a pharmacy in Dhaka — a registration number of
+`REG-NY-2024-0456`, a tax ID of `12-3456789` and a licence expiry of
+**2025-12-31**, which was in the past. Every one of those was invented
+and every one of them was saved nowhere; the "Upload Logo" button had no
+handler at all. Those figures are **gone**, not decorated.
+
+**There are two identity rows, and the screen no longer confuses them.**
+`business_settings` carries the shop's *trading* name and the receipt's
+paper and toggles; `pharmacy_profile` carries the pharmacy's *registered*
+identity — the licence, the logo and the owner's signature. Neither
+reads the other, and each is now served by its own endpoint. The old
+screen pointed at `/settings/business` as "the row that can be edited",
+which was true and also the wrong answer: it was pointing away from the
+row the screen was about.
+
+**The owner's national ID is not editable from a settings screen.**
+`nid_number` is excluded from the response schema, and it is also
+excluded from the **request** schema: a `PATCH` that sends it is a
+`422 validation.failed`, because the update schema refuses unknown
+fields rather than dropping them. A silently-dropped field is the worst
+outcome available — the caller is told the change was applied and it was
+not.
+
+**The password-policy gap was also a missing schema and a missing route,
+and it is now closed.** The policy was never in doubt: it lived in
+`security_settings` and was enforced by `passwords.validate_password_strength`,
+the rate limiter's `is_locked_out` and `session_service.resolve_session`.
+What was missing was a way to **read** it.
+
+**What changed.** `GET /api/v1/settings/security` reports the nine
+figures the server enforces, read from the same constants the enforcers
+use. §12.3 has the table.
+
+**The old screen typed in a policy of its own.** It showed a minimum
+password length of **8**, a session timeout of **30** minutes and **5**
+login attempts, and asserted three toggles. Those numbers were near the
+truth **by accident**, which is the most dangerous kind of wrong,
+because they looked like configuration: a pharmacist reading "Password
+length 8" had no way to tell a rule the server enforces from a number
+someone typed into a form. The screen now reads the server's own answer
+and **offers no switch at all** — the policy is enforced in code, so a
+toggle that did nothing would be a lie.
+
+**The report cannot drift from the enforcement.** A test compares the
+reported figures against the constants, and a second test feeds the
+reported minimum length to the validator and checks that one character
+shorter is refused and the minimum itself is not. The number on the
+screen is the number the validator uses.
+
+**The password change on that screen was always real and still is.**
+`POST /api/v1/auth/password/change` records the security event and the
+audit row. Only the policy **read** was missing, and the screen keeps
+the working part — DEC-33 says so, and it is what the screen does.
 
 **The `stock_status=low` gap was a different kind of gap, and it is now
 closed.** It was never a missing endpoint — the endpoint works. The

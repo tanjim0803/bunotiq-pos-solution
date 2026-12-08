@@ -12,7 +12,7 @@
  * - **Security** typed in a minimum password length of 8, a session
  *   timeout of 30 minutes and 5 login attempts, and asserted three
  *   policy toggles. The policy is the **server's** — it lives in
- *   `app/core/passwords.py` — and there is no endpoint that reads it.
+ *   `app/core/passwords.py` — and there was no endpoint that read it.
  *   Its "Change Password" section had three typeable fields and **no
  *   button**, so it could not change a password.
  * - **Notifications** held five invented preferences with email and
@@ -24,18 +24,25 @@
  * - **Appearance** offered colour pickers that could not be read
  *   back, and a theme selector that changed a border and was gone on
  *   the next visit.
+ * - **Pharmacy** typed in "Dr. James Taylor", a New York licence
+ *   number and a tax ID, and saved none of it.
  *
  * What is worth proving:
  *
- * - Each screen says **which endpoint is missing**, by name.
+ * - Each screen that still has a gap says **which endpoint is missing**,
+ *   by name.
  * - None of the invented values is on screen any more.
  * - The **tax** screen reads the shop's real rules from
  *   `GET /tax-rules`, shows the rate as a **percentage**, and sends the
  *   server's own ratio back unchanged.
  * - The **payment** screen reads the shop's real tenders from
  *   `GET /payment-methods`.
- * - The **security** screen's password change **posts** to the server,
- *   and checks the confirmation before it does.
+ * - The **pharmacy** screen reads the shop's real profile from
+ *   `GET /settings/pharmacy`, and sends back **only** the fields that
+ *   were changed — the row is a receipt's header.
+ * - The **security** screen shows the policy the server actually
+ *   enforces, from `GET /settings/security`, offers **no switch** for
+ *   it, and its password change still **posts** to the server.
  * - The **appearance** screen's theme choice **reaches** the document,
  *   so it is not a highlight that changes nothing.
  */
@@ -48,9 +55,13 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { MessageProvider } from "@/components/offline/message-provider";
 import type { PaymentMethod } from "@/lib/api/sales";
 import type { TaxRule, TaxRuleCreate, TaxRuleUpdate } from "@/lib/api/tax-rules";
+import type {
+  PharmacyProfile,
+  PharmacyProfileUpdate,
+} from "@/lib/api/pharmacy";
+import type { SecurityPolicy } from "@/lib/api/security";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -101,10 +112,19 @@ beforeEach(() => {
   passwords = [];
 });
 
+beforeEach(() => {
+  // The screens import their API module at load time, so the module
+  // registry has to be reset for each test — otherwise the second
+  // test in a block gets the *first* test's stub.
+  vi.resetModules();
+});
+
 afterEach(() => {
   cleanup();
   vi.doUnmock("@/lib/api/sales");
   vi.doUnmock("@/lib/api/auth");
+  vi.doUnmock("@/lib/api/pharmacy");
+  vi.doUnmock("@/lib/api/security");
   vi.restoreAllMocks();
   localStorage.clear();
   document.documentElement.classList.remove("dark");
@@ -137,12 +157,24 @@ async function stubApi() {
   });
 }
 
-/** Render a page inside the message provider. */
-function renderPage(Page: React.ComponentType) {
+/**
+ * Render a page inside the message provider.
+ *
+ * **The provider is imported dynamically**, for the same reason the
+ * page is: `vi.resetModules()` clears the registry between tests, so a
+ * statically-imported `MessageProvider` would be a *different* module
+ * instance from the one the page's `useMessages()` hook reads — and
+ * the two would not share a context.
+ */
+async function renderPage(Page: React.ComponentType) {
+  const { MessageProvider: Provider } = await import(
+    "@/components/offline/message-provider"
+  );
+
   return render(
-    <MessageProvider>
+    <Provider>
       <Page />
-    </MessageProvider>,
+    </Provider>,
   );
 }
 
@@ -197,13 +229,80 @@ async function stubTaxApi(stubbed: TaxRule[] | null = null) {
   });
 }
 
+/** The pharmacy profile the server holds. */
+let profile: PharmacyProfile = {
+  id: "p1",
+  pharmacy_name: "BunotiQ Pharmacy",
+  trade_name: null,
+  address_line1: null,
+  address_line2: null,
+  area: null,
+  city: null,
+  postal_code: null,
+  country_code: "BD",
+  phone: null,
+  email: null,
+  license_number: "LIC-DHK-00123",
+  logo_url: null,
+  owner_name: null,
+  owner_signature_url: null,
+  created_at: "2026-12-08T00:00:00Z",
+  updated_at: "2026-12-08T00:00:00Z",
+};
+
+/** The profile changes the screen saved, recorded. */
+let savedProfiles: PharmacyProfileUpdate[] = [];
+
+async function stubPharmacyApi() {
+  savedProfiles = [];
+
+  vi.doMock("@/lib/api/pharmacy", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/api/pharmacy")>(
+      "@/lib/api/pharmacy"
+    );
+    return {
+      ...actual,
+      fetchPharmacyProfile: vi.fn(async () => profile),
+      savePharmacyProfile: vi.fn(async (changes: PharmacyProfileUpdate) => {
+        savedProfiles.push(changes);
+        return { ...profile, ...changes };
+      }),
+    };
+  });
+}
+
+/** The security policy the server enforces. */
+const policy: SecurityPolicy = {
+  password_min_length: 12,
+  password_require_uppercase: true,
+  password_require_digit: true,
+  password_require_special: false,
+  password_reset_ttl_minutes: 30,
+  login_max_attempts: 4,
+  login_lockout_minutes: 15,
+  session_idle_timeout_minutes: 45,
+  session_absolute_timeout_minutes: 720,
+};
+
+async function stubSecurityApi() {
+  vi.doMock("@/lib/api/security", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/api/security")>(
+      "@/lib/api/security"
+    );
+    return {
+      ...actual,
+      fetchSecurityPolicy: vi.fn(async () => policy),
+    };
+  });
+}
+
 describe("the tax settings screen", () => {
   it("shows the rules the server holds", async () => {
     await stubTaxApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/tax/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("VAT 15%")).toBeTruthy();
@@ -217,7 +316,7 @@ describe("the tax settings screen", () => {
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/tax/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("VAT 15%")).toBeTruthy();
@@ -234,7 +333,7 @@ describe("the tax settings screen", () => {
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/tax/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("VAT 15%")).toBeTruthy();
@@ -250,7 +349,7 @@ describe("the tax settings screen", () => {
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/tax/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText(/No tax rules yet/i)).toBeTruthy();
@@ -262,7 +361,7 @@ describe("the tax settings screen", () => {
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/tax/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText(/No tax rules yet/i)).toBeTruthy();
@@ -279,7 +378,7 @@ describe("the tax settings screen", () => {
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/tax/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText(/No tax rules yet/i)).toBeTruthy();
@@ -312,27 +411,34 @@ describe("the tax settings screen", () => {
 });
 
 describe("the pharmacy profile screen", () => {
-  it("says which endpoint is missing", async () => {
+  it("shows the profile the server holds", async () => {
+    await stubPharmacyApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/pharmacy/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
-      expect(screen.getByText(/not available in this build/i)).toBeTruthy();
+      expect(screen.getByLabelText("Pharmacy name")).toBeTruthy();
     });
 
-    expect(screen.getByText("/settings/pharmacy")).toBeTruthy();
+    expect(
+      (screen.getByLabelText("Pharmacy name") as HTMLInputElement).value,
+    ).toBe("BunotiQ Pharmacy");
+    expect(
+      (screen.getByLabelText("Licence number") as HTMLInputElement).value,
+    ).toBe("LIC-DHK-00123");
   });
 
   it("does not show a New York licence for a pharmacy in Dhaka", async () => {
+    await stubPharmacyApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/pharmacy/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
-      expect(screen.getByText(/not available in this build/i)).toBeTruthy();
+      expect(screen.getByLabelText("Pharmacy name")).toBeTruthy();
     });
 
     expect(screen.queryByText("PH-2024-NYC-00123")).toBeNull();
@@ -341,17 +447,60 @@ describe("the pharmacy profile screen", () => {
     expect(screen.queryByText("Dr. James Taylor")).toBeNull();
   });
 
-  it("points at the row that can be edited", async () => {
+  it("does not report the endpoint as missing", async () => {
+    await stubPharmacyApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/pharmacy/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
-      expect(screen.getByText(/not available in this build/i)).toBeTruthy();
+      expect(screen.getByLabelText("Pharmacy name")).toBeTruthy();
     });
 
-    expect(screen.getByText("Go to the business settings")).toBeTruthy();
+    expect(screen.queryByText(/not available in this build/i)).toBeNull();
+  });
+
+  it("sends only the fields that were changed", async () => {
+    await stubPharmacyApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/pharmacy/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Pharmacy name")).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText("Phone"), {
+      target: { value: "+8801000000000" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => {
+      expect(savedProfiles.length).toBe(1);
+    });
+
+    // The phone, and **only** the phone. The row is a receipt's header,
+    // so a save that sent everything would wipe the fields the form
+    // does not show.
+    expect(savedProfiles[0]).toEqual({ phone: "+8801000000000" });
+  });
+
+  it("never offers a field for the owner's national ID", async () => {
+    await stubPharmacyApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/pharmacy/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Pharmacy name")).toBeTruthy();
+    });
+
+    expect(screen.queryByLabelText(/national id/i)).toBeNull();
+    expect(screen.queryByLabelText(/nid/i)).toBeNull();
   });
 });
 
@@ -361,7 +510,7 @@ describe("the payment settings screen", () => {
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/payment/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("Cash")).toBeTruthy();
@@ -375,7 +524,7 @@ describe("the payment settings screen", () => {
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/payment/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("Cash")).toBeTruthy();
@@ -392,7 +541,7 @@ describe("the payment settings screen", () => {
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/payment/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("Cash")).toBeTruthy();
@@ -409,7 +558,7 @@ describe("the payment settings screen", () => {
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/payment/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("Cash")).toBeTruthy();
@@ -427,7 +576,7 @@ describe("the security settings screen", () => {
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/security/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     fireEvent.change(screen.getByLabelText("Current password"), {
       target: { value: "old-password" },
@@ -453,7 +602,7 @@ describe("the security settings screen", () => {
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/security/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     fireEvent.change(screen.getByLabelText("Current password"), {
       target: { value: "old-password" },
@@ -477,20 +626,97 @@ describe("the security settings screen", () => {
     });
   });
 
-  it("does not show the policy numbers the old screen typed in", async () => {
+  it("shows the policy the server enforces, not the old screen's guesses", async () => {
     await stubApi();
+    await stubSecurityApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/security/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
-      expect(screen.getByText(/not available in this build/i)).toBeTruthy();
+      expect(screen.getByText("Minimum password length")).toBeTruthy();
     });
 
-    expect(screen.queryByLabelText(/minimum password length/i)).toBeNull();
-    expect(screen.queryByLabelText(/session timeout/i)).toBeNull();
-    expect(screen.queryByLabelText(/max login attempts/i)).toBeNull();
+    // The server's own figures. The old screen typed in 8, 30 and 5 —
+    // guesses that happened to be near the truth, which is the most
+    // dangerous kind of wrong, because they looked like configuration.
+    expect(screen.getByText("Minimum password length").parentElement?.textContent)
+      .toContain("12");
+    expect(
+      screen
+        .getByText("Failed sign-in attempts before a lockout")
+        .parentElement?.textContent,
+    ).toContain("4");
+    expect(
+      screen
+        .getByText("A session ends after this much inactivity")
+        .parentElement?.textContent,
+    ).toContain("45 minutes");
+  });
+
+  it("does not report the endpoint as missing", async () => {
+    await stubApi();
+    await stubSecurityApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/security/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Minimum password length")).toBeTruthy();
+    });
+
+    expect(screen.queryByText(/not available in this build/i)).toBeNull();
+  });
+
+  it("offers no switch for a rule the server does not let a client change", async () => {
+    await stubApi();
+    await stubSecurityApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/security/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Minimum password length")).toBeTruthy();
+    });
+
+    // A switch that cannot be turned off is a lie about the shop's
+    // rules. The policy is read, and read-only.
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+  });
+
+  it("keeps the working password change beside the policy read", async () => {
+    await stubApi();
+    await stubSecurityApi();
+    const { default: Page } = await import(
+      "@/app/(dashboard)/settings/security/page"
+    );
+    await renderPage(Page);
+
+    await waitFor(() => {
+      expect(screen.getByText("Minimum password length")).toBeTruthy();
+    });
+
+    // The password change still posts to the server.
+    fireEvent.change(screen.getByLabelText("Current password"), {
+      target: { value: "old-password" },
+    });
+    fireEvent.change(screen.getByLabelText("New password"), {
+      target: { value: "new-password" },
+    });
+    fireEvent.change(screen.getByLabelText("Confirm password"), {
+      target: { value: "new-password" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /change password/i }));
+
+    await waitFor(() => {
+      expect(passwords.length).toBe(1);
+    });
   });
 });
 
@@ -499,7 +725,7 @@ describe("the appearance settings screen", () => {
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/appearance/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("Dark")).toBeTruthy();
@@ -519,7 +745,7 @@ describe("the appearance settings screen", () => {
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/appearance/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText(/not available in this build/i)).toBeTruthy();
@@ -532,7 +758,7 @@ describe("the appearance settings screen", () => {
     const { default: Page } = await import(
       "@/app/(dashboard)/settings/appearance/page"
     );
-    renderPage(Page);
+    await renderPage(Page);
 
     await waitFor(() => {
       expect(screen.getByText("Dark")).toBeTruthy();

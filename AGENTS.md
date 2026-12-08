@@ -38,7 +38,7 @@ Three invariants govern every decision:
 - The **offline sync protocol** is live end to end: the push, the pull, the
   status and the conflicts endpoints, the device trust and revocation, and
   the server-authoritative repricing of an offline sale.
-- **Tests** — 532 backend integration tests against real PostgreSQL, and 32
+- **Tests** — 952 backend integration tests against real PostgreSQL, and 180
   frontend tests. Both suites must pass before a change is done.
 
 Do not assume a feature exists because a screen for it exists.

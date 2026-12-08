@@ -132,14 +132,14 @@ The feature list and the work each one requires. Rules live in
 
 ## 12. Settings
 
-- [ ] **F-89 Pharmacy profile** — B: `pharmacy_profile`. F: wire `settings/pharmacy`; the logo and name appear on receipts.
+- [ ] **F-89 Pharmacy profile** — B: `pharmacy_profile`. F: wire `settings/pharmacy`; the logo and name appear on receipts. **Done**: `GET`/`PATCH /api/v1/settings/pharmacy` are served and `/settings/pharmacy` reads and edits the pharmacy's own row.
 - [ ] **F-90 Business settings** — B: `business_settings` — business identity, invoice prefix, currency, timezone. F: wire `settings/business`.
 - [ ] **F-91 General settings** — F: wire `settings/general`; **the language dropdown lists five languages with no behaviour behind any — reduce it to `en` + `bn`** and wire it to the same source as the header switcher.
 - [ ] **F-92 Tax settings** — B: `tax_rules` CRUD with rate, type and `tax_included_in_price`. F: wire `tax-rules-table.tsx`. **Done**: the five `/api/v1/tax-rules` routes are served and `/settings/tax` lists, creates, deactivates and re-defaults the shop's own rules.
 - [ ] **F-93 Payment settings** — B: payment method configuration, enabled methods, change handling, overpayment policy. F: wire `payment-methods.tsx`.
 - [ ] **F-94 Invoice settings** — B: persisted settings. F: wire `settings/invoice`; the receipt honours logo, tax breakdown, discount lines, pharmacist signature, auto-print, paper size.
 - [ ] **F-95 Notification settings** — B: system-wide defaults. F: wire `settings/notifications`.
-- [ ] **F-96 Security settings** — B: session timeout, login attempts, password policy, 2FA availability — persisted and enforced. F: wire `settings/security`.
+- [ ] **F-96 Security settings** — B: session timeout, login attempts, password policy, 2FA availability — persisted and enforced. F: wire `settings/security`. **Done**: `GET /api/v1/settings/security` reports the policy the server enforces, read from the same constants the password validator, the rate limiter and the session service use. It is **read-only** — the policy is enforced in code, so a toggle that does not change the enforcement would be a lie (DEC-36).
 - [ ] **F-97 Appearance settings** — F: wire `theme-selector.tsx` and `preset-colors.tsx`; theme persists to `localStorage["bunotiq-theme"]`, initialised by `public/theme-init.js`.
 - [ ] **F-98 Profile & password** — B: `GET/PATCH /api/v1/staff/me`; a password change revokes other sessions. F: wire `profile/page.tsx`.
 - [ ] **F-99 Legal & support** — F: wire `privacy`, `terms`, `support` and `legal-doc.tsx`.

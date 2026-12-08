@@ -143,16 +143,16 @@
 - [x] 2. Configure Docker for the Frontend
   - **Done in Phase 8** — `frontend/Dockerfile` builds the Next.js app as a non-root user and `infra/` holds the reverse proxy (Caddy) and the compose stack that puts the API, the database and the frontend behind one hostname. The proxy terminates TLS and the **database is not published to the LAN** — only the API talks to it. The installation guide (§3, §5) and the operations runbook carry the steps
 - [x] 3. Create the Required Files and Folders Based on the Backend API Documentation
-  - **Done across four sprints** — the frontend's structure now mirrors the backend's API groups. `src/lib/api/` holds one client module per group (`auth`, `staff`, `roles`, `catalogue`, `stock`, `sales`, `customers`, `purchases`, `prescriptions`, `finance`, `reports`, `devices`, `sync`, `settings`, `dashboard`, `system`), all over the single typed envelope in `src/lib/offline/api.ts`. `src/hooks/use-resource.ts` holds `useResource` (read) and `useAction` (write); `src/components/ui/resource-state.tsx` holds the loading/empty/error surface every page renders through. **159 endpoints are live** and 62 pages sit on them.
+  - **Done across four sprints** — the frontend's structure now mirrors the backend's API groups. `src/lib/api/` holds one client module per group (`auth`, `staff`, `roles`, `catalogue`, `stock`, `sales`, `customers`, `purchases`, `prescriptions`, `finance`, `reports`, `devices`, `sync`, `settings`, `dashboard`, `system`), all over the single typed envelope in `src/lib/offline/api.ts`. `src/hooks/use-resource.ts` holds `useResource` (read) and `useAction` (write); `src/components/ui/resource-state.tsx` holds the loading/empty/error surface every page renders through. **167 endpoints are live** and 61 pages sit on them.
 - [x] 4. Plan Frontend Sprints
   - **Five sprints, in dependency order** — Sprint 0 (the structure, the API client, the session and auth layer), Sprint 1 (the inventory and catalogue reads), Sprint 2 (sales, the till, invoices, staff, settings), Sprint 3 (the dashboard, the notifications, the support and the profile), Sprint 4 (the tests, the lint, the typecheck, the build and the docs). The order is the order of dependency: nothing could be wired until the client existed, and nothing could be tested until it was wired.
 - [x] 5. Develop the Frontend Sprint by Sprint
-  - **Done.** Every screen that has an endpoint reads it; every screen that does **not** has an endpoint says so on the screen, by name, in both locales (**DEC-33**). The catalogue grew from 957 to **1186 keys** per locale with exact key-set and placeholder parity, enforced by `npm run check:messages`. The suite is **172 tests across 15 files**. `npm run lint`, `npx tsc --noEmit`, `npm run test` and `npm run build` are all clean.
-  - **Eleven areas have no backend endpoint** — quotations, notifications, tax-rule CRUD, stock adjustments, stock transfers, stock counts, the pharmacy profile, the password policy, the notification preferences, the bank account details and the appearance palette. Each is recorded in `docs/api-contracts.md` §19 with what exists, what does not, and what the frontend does about it.
+  - **Done.** Every screen that has an endpoint reads it; every screen that does **not** has an endpoint says so on the screen, by name, in both locales (**DEC-33**). The catalogue grew from 957 to **1251 keys** per locale with exact key-set and placeholder parity, enforced by `npm run check:messages`. The suite is **180 tests across 15 files**. `npm run lint`, `npx tsc --noEmit`, `npm run test` and `npm run build` are all clean.
+  - **Nine areas have no backend endpoint** — quotations, notifications, stock adjustments, stock transfers, stock counts, the notification preferences, the bank account details, the appearance palette and the tender switch. Each is recorded in `docs/api-contracts.md` §19 with what exists, what does not, and what the frontend does about it. **Three of the original eleven have been closed** since: the tax-rule CRUD, the pharmacy profile and the password policy — all three now render the server's own answer.
   - **One filter is silently ignored.** `stock_status=low` is accepted by `GET /medicines` and `GET /stock` and **not applied** — the service declares the constant and branches only on `in_stock` and `out_of_stock`, so `low` falls through and returns every row. The frontend does not offer it as a filter option, and the dashboard's low-stock count comes from `GET /api/v1/dashboard`'s own `low_stock_count`, which the server computes.
   - **Verifying the frontend against the API found a backend gap.** The frontend's own checks all passed, and the numbers did not agree with the server: the catalogue held **69** permission keys and the seeded `permissions` table held **67**. Two rights the routers enforce — `devices.view` and `settings.view_roles` — had never been seeded, so they were documented and unenforced. Migration `0013_seed_view_permissions` seeds them, the check now compares the catalogue to the **seeded table** rather than to a frontend mirror, and the frontend's static mirror and its generator are gone, because the permissions screen reads `GET /permissions` at runtime (**DEC-34**).
 - [x] 6. Perform Frontend Testing Through Test Automation
-  - **Done in Phase 5, extended by the frontend sprints** — `npm run test` runs vitest against jsdom with a faked IndexedDB. What is faked is the network, never the client logic. **172 tests across 15 files**: `tests/offline-sync.test.ts` (the outbox invariants, the exactly-once reconnect, the provisional-to-final receipt, the restart survival), `tests/offline-ui.test.tsx` (the receipt rendering and the offline Bangla rendering), `tests/i18n.test.ts` (the catalogue's key sets and placeholders), `tests/phase6-pages.test.tsx` (the GRN's three distinct numbers, the till's server-computed group discount), `tests/business-settings.test.tsx` (the settings the server holds, only the changed fields sent), `tests/devices-page.test.tsx` (the terminals, the approval and the one-time device key), `tests/sales-pages.test.tsx` (the sales the server returned, the receipt it built), `tests/workspace-pages.test.tsx` (the profile from `GET /staff/me`, the password change, the missing notifications endpoint, the support answers), `tests/settings-pages.test.tsx` (the five settings gaps, the real tenders, the working password change, the working theme) and the format, barcode, print-layout and API-client tests.
+  - **Done in Phase 5, extended by the frontend sprints** — `npm run test` runs vitest against jsdom with a faked IndexedDB. What is faked is the network, never the client logic. **180 tests across 15 files**: `tests/offline-sync.test.ts` (the outbox invariants, the exactly-once reconnect, the provisional-to-final receipt, the restart survival), `tests/offline-ui.test.tsx` (the receipt rendering and the offline Bangla rendering), `tests/i18n.test.ts` (the catalogue's key sets and placeholders), `tests/phase6-pages.test.tsx` (the GRN's three distinct numbers, the till's server-computed group discount), `tests/business-settings.test.tsx` (the settings the server holds, only the changed fields sent), `tests/devices-page.test.tsx` (the terminals, the approval and the one-time device key), `tests/sales-pages.test.tsx` (the sales the server returned, the receipt it built), `tests/workspace-pages.test.tsx` (the profile from `GET /staff/me`, the password change, the missing notifications endpoint, the support answers), `tests/settings-pages.test.tsx` (the settings screens — the tax rules, the pharmacy profile, the real tenders, the working password change beside the policy read, the working theme) and the format, barcode, print-layout and API-client tests.
 
 ### Frontend Integration Sequence (spec §13)
 - [x] 1. Typed API client and common error handler
@@ -218,6 +218,10 @@
 This is the plan for the work recorded in `docs/api-contracts.md` §19. Twelve items:
 the eleven areas with no backend endpoint, plus the one filter that is accepted and
 silently ignored.
+
+**Progress.** Waves 1, 2 and 3 are done. The `stock_status=low` filter works, the
+tax rules are served, and the pharmacy profile and the security policy are served.
+**Nine** of the eleven endpoint gaps remain open.
 
 **The rule this plan keeps.** A gap is closed by **building the endpoint**, never by
 mocking the response. Every screen that currently reports a missing endpoint must,
@@ -417,15 +421,33 @@ session service. Both are read-only views: the policy is code, not configuration
 so the endpoint **reports the policy the server actually enforces** and does not
 let a client change it.
 
-- [ ] 3.1 **Schema** — `backend/app/schemas/pharmacy.py`:
+- [x] 3.1 **Schema** — `backend/app/schemas/pharmacy.py`:
   `PharmacyProfileResponse`, `PharmacyProfileUpdate`. The row's columns are the
   data dictionary's; the money and identifier figures travel as strings.
-- [ ] 3.2 **Router** — `GET /api/v1/settings/pharmacy` and
+  **Done**: `backend/app/schemas/pharmacy.py` (new) with both schemas, and
+  `backend/app/schemas/security.py` (new) with `SecurityPolicyResponse` — the
+  nine figures the policy read reports. `PharmacyProfileUpdate` is
+  **`extra="forbid"`**, so a field the server does not have — a typo like
+  `licence_number`, or the PII field `nid_number` — is a `422
+  validation.failed` at the edge rather than being silently dropped.
+  Pydantic ignores unknown fields by default, and a silently-dropped field is
+  the worst outcome available: the caller is told the change was applied and
+  it was not
+- [x] 3.2 **Router** — `GET /api/v1/settings/pharmacy` and
   `PATCH /api/v1/settings/pharmacy` in `backend/app/api/routers/settings.py`
   (the settings router already holds `settings.general_settings`, so the
   pharmacy profile joins it there rather than in a router of its own). Read and
   write both need `settings.general_settings`; the write needs CSRF.
-- [ ] 3.3 **The security policy read** — `GET /api/v1/settings/security` returns
+  **Done**: both routes join `backend/app/api/routers/settings.py`, under the
+  existing `_manage_settings` guard; the `PATCH` adds `require_csrf`. The
+  service is `backend/app/services/pharmacy_profile_service.py` (new) and the
+  `PATCH` records an audit row, `pharmacy_profile.updated`, carrying **only
+  the fields that actually moved** — this row is a receipt's header, so an
+  audit row carrying the whole profile on every change would bury the one
+  thing an audit row is for. **No migration was needed**: the table, the model
+  and the seeded row have always existed (migration `0001_initial_schema.py`),
+  so `EXPECTED_SCHEMA_REVISION` stays at `0013`
+- [x] 3.3 **The security policy read** — `GET /api/v1/settings/security` returns
   the password policy the server enforces (minimum length, whether uppercase,
   digits and special characters are required, the lockout threshold and the
   backoff window, the idle and absolute session timeouts) — **read-only**. It is
@@ -433,18 +455,55 @@ let a client change it.
   so the screen cannot describe a policy the server does not apply. A write
   endpoint is **not** built: the policy is enforced in code, and a setting that
   does not change the enforcement is a lie.
-- [ ] 3.4 **Tests** — the profile read and update, the validation on the update,
+  **Done**: `GET /api/v1/settings/security` is served, and the service is
+  `backend/app/services/security_policy_service.py` (new) — it reads the same
+  `security_settings` the enforcers read. **There is no `PATCH`, and the
+  contract table was corrected to match**: it had listed `GET`/`PATCH`, and a
+  `PATCH` on a figure the enforcement does not read would accept a number and
+  leave the rule in force exactly as it was. See **DEC-36**
+- [x] 3.4 **Tests** — the profile read and update, the validation on the update,
   the permission and CSRF guards, and that the security policy the endpoint
   reports **matches** the constants `passwords.py` and the session service
   actually enforce (a test that compares the endpoint's answer to the enforcing
   constants, so the two cannot drift).
-- [ ] 3.5 **Frontend** — `frontend/src/app/(dashboard)/settings/pharmacy/page.tsx`
+  **Done**: `backend/tests/test_pharmacy_security_settings_api.py`, 19 tests.
+  The drift-proof test compares the reported figures against the constants
+  **and** feeds the reported minimum length to `validate_password_strength`,
+  checking that one character shorter is refused and the minimum itself is
+  not — so the number on the screen is the number the validator uses
+- [x] 3.5 **Frontend** — `frontend/src/app/(dashboard)/settings/pharmacy/page.tsx`
   and `settings/security/page.tsx` rewritten to read the server's answer. The
   security screen keeps its **working** password change (it already posts to
   `POST /api/v1/auth/password/change`) beside the now-real policy read.
   `UNAVAILABLE_ENDPOINTS.pharmacyProfile` and `.securityPolicy` are deleted.
-- [ ] 3.6 **Docs** — `docs/api-contracts.md` §12 gains the three endpoints;
+  **Done**: `frontend/src/lib/api/pharmacy.ts` and
+  `frontend/src/lib/api/security.ts` (new modules),
+  `frontend/src/components/settings/pharmacy-profile.tsx` and
+  `frontend/src/components/settings/security-policy.tsx` (new components), and
+  both pages rewritten off `UnavailablePanel`. The **old screen's invented
+  pharmacy** is gone — the New York licence `PH-2024-NYC-00123`, the expired
+  `2025-12-31` expiry, the `REG-NY-2024-0456` registration, the `12-3456789`
+  tax ID and the "Upload Logo" button with no handler. The security screen
+  **offers no switch** on the policy, because the policy is read-only. The
+  form sends **only the fields that were changed**. `UNAVAILABLE_ENDPOINTS`
+  loses its two entries. 39 new keys and 1 rewritten in each locale (1251 in
+  each)
+- [x] 3.6 **Docs** — `docs/api-contracts.md` §12 gains the three endpoints;
   §19's pharmacy-profile and password-policy rows are rewritten as closed.
+  **Done**: `docs/api-contracts.md` gains a new **§12.3** documenting all three
+  endpoints, the two identity rows, the `nid_number` exclusion, the
+  `extra="forbid"` unknown-field refusal, the empty-string-clears semantics,
+  the `country_code` normalisation and the read-only policy with the table of
+  which enforcer uses which figure; §12's two "no" rows flip to "yes"; §19's
+  pharmacy-profile and password-policy rows move **out** of the "specified but
+  not built" table into closed-gap paragraphs beneath it, following the
+  `stock_status=low` and tax-rule precedent; the endpoint count goes 164 →
+  **167**. `docs/decisions.md` gains **DEC-36** (the security policy is served
+  read-only; the two identity rows stay separate) with its summary-table row
+  and a change-log row. `docs/data-dictionary.md` §3.1 records the new
+  schema and service. `docs/features-planning.md` F-89 and F-96 are marked
+  done. The stale "eleven areas" and "159 live endpoints" counts are
+  corrected to **nine** and **167**
 
 ### Wave 4 — Stock adjustments, transfers and counts (the three stock writes)
 

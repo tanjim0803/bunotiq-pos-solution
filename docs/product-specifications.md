@@ -42,19 +42,24 @@ them is out of scope.
 
 | Layer | State |
 |---|---|
-| `frontend/` | **Wired against the API.** 62 pages, design system, every screen reading the server's answer. 172 tests. The catalogue holds **1186 keys** in two locales. |
-| `backend/` | **Built.** 159 live endpoints, FastAPI, async SQLAlchemy, Alembic at head `0012`, PostgreSQL 16. |
+| `frontend/` | **Wired against the API.** 61 pages, design system, every screen reading the server's answer. 180 tests. The catalogue holds **1251 keys** in two locales. |
+| `backend/` | **Built.** 167 live endpoints, FastAPI, async SQLAlchemy, Alembic at head `0013`, PostgreSQL 16. |
 | Database | 61 tables, 846 columns, 145 foreign keys, 69 permissions in 15 groups. Migrations run and round-trip against PostgreSQL. |
 | Auth | Opaque server-side sessions, Argon2id, server-enforced RBAC on every route, CSRF, device approval, 2FA. |
-| Tests | 896 backend tests, 172 frontend tests. |
+| Tests | 952 backend tests, 180 frontend tests. |
 | i18n | `en` and `bn`, identical key sets and placeholders, enforced by `npm run check:messages`. |
 | Offline | Dexie with 17 stores, the outbox, the sync engine, the service worker, the PWA shell. |
 
-**What is not done.** Eleven areas have **no endpoint**, and the screens
+**What is not done.** Nine areas have **no endpoint**, and the screens
 for them say so on the screen rather than inventing data — see
-`docs/api-contracts.md` §19 and **DEC-33**. The `stock_status=low` filter
-is **closed** as of Phase 9: it works, and an unrecognised value is a
-`422` rather than a filter that quietly returns everything.
+`docs/api-contracts.md` §19 and **DEC-33**. Two of the original eleven
+gaps were closed in Phase 9 alongside the tax rules: the **pharmacy
+profile** (`GET`/`PATCH /api/v1/settings/pharmacy`) and the **security
+policy** (`GET /api/v1/settings/security`, read-only — the policy is
+enforced in code, so a client toggle would not change it; see DEC-36).
+The `stock_status=low` filter is **closed** as of Phase 9: it works, and
+an unrecognised value is a `422` rather than a filter that quietly returns
+everything.
 
 ---
 
@@ -874,7 +879,8 @@ Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
 - Cookies: `HttpOnly`, `Secure` under HTTPS, `SameSite=Lax`.
 - Session id rotates on login **and** on privilege change.
 - Inactivity timeout and absolute expiry, enforced server-side. Default
-  inactivity timeout **30 minutes** (`/settings/security`).
+  inactivity timeout **30 minutes**. The live figures are **read** by
+  `GET /api/v1/settings/security`.
 - Login rate-limited to **5 attempts** by default. The lockout policy **must
   not** permanently lock the owner out of a local installation.
 - `login_attempts` records identifier, time, outcome, IP and device.
@@ -883,7 +889,10 @@ Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
   their password changes.
 - TOTP 2FA available, disabled by default.
 - Password policy: minimum **8**, require uppercase and numbers; special
-  characters optional. All configurable.
+  characters optional. The policy is enforced in the server's configuration,
+  so it is **reported** by `GET /api/v1/settings/security` and is **not**
+  editable from a client — a setting that does not change the enforcement
+  would be a lie about the shop's rules (DEC-36).
 - Owner-controlled password reset. Reset link TTL **30 minutes**.
 
 > **Resolved in Phase 1.** `backend/app/config.py` no longer holds a JWT

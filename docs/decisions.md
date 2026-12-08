@@ -72,6 +72,7 @@ to implement it — it is an open question with a named owner and a deadline.
 | DEC-33 | What a screen does when the server does not serve it | **Decided** — it stays and names the missing endpoint; no invented data | — |
 | DEC-34 | How the permission catalogue is kept in step with the seeded table | **Decided** — the catalogue is the only source of truth, and the table is checked against it | Phase 8 — **shipped** |
 | DEC-35 | How a tax rule is retired | **Decided** — deactivated, never deleted; the code is immutable | Phase 9 — **shipped** |
+| DEC-36 | How the security policy and the two identity rows are served | **Decided** — the policy is read-only and cannot drift; the two identity rows stay separate | Phase 9 — **shipped** |
 
 **Two decisions remain provisional.** DEC-2 and DEC-7's rate both require a fact
 only the pilot pharmacy can supply. Neither blocks Phase 1, Phase 2 or the
@@ -86,6 +87,10 @@ revisable on the trigger its entry names.
 eleven areas turned out to have no endpoint and the question of what a screen
 shows in that case could not be answered screen by screen. It is recorded here
 because it is a rule about the whole system, not about one page.
+
+**Two of those eleven are now closed** — the pharmacy profile and the
+security policy, both in Phase 9 — so nine remain. The rule still governs
+the nine.
 
 ---
 
@@ -1398,13 +1403,15 @@ that part and reports the gap for the rest.
 
 **Rationale.** The frontend was being wired against the API, and eleven
 areas turned out to have no endpoint. There were three ways to handle
-each, and the choice mattered more than it looked.
+each, and the choice mattered more than it looked. Two of the eleven have
+since been closed — the pharmacy profile and the security policy — and
+the rule is what both of those screens now follow.
 
 **Hide the screen.** This breaks a link. The navigation has
-`/sales/quotations`, `/notifications`, `/settings/pharmacy` and the rest,
-because the contract specifies them; removing the screen removes the link
-but leaves the contract, and the next person to read the contract builds
-the screen again without knowing the others exist.
+`/sales/quotations`, `/notifications` and the rest, because the contract
+specifies them; removing the screen removes the link but leaves the
+contract, and the next person to read the contract builds the screen
+again without knowing the others exist.
 
 **Show it with invented rows.** This is what the screens did, and it is
 the worst of the three. The security screen typed in a minimum password
@@ -1427,8 +1434,8 @@ screen that is absent**, because the absence gets investigated.
 **Say what is missing.** The screen names the endpoint. That turns the
 gap into a **specification** the backend team can read, from the screen
 itself, and it is legible to the operator: a manager who opens
-`/settings/pharmacy` and reads "not available in this build,
-`/settings/pharmacy`" knows what is happening, where a screen full of
+`/settings/notifications` and reads "not available in this build,
+`/settings/notifications`" knows what is happening, where a screen full of
 zeroes and a `10%` tax rate does not.
 
 **And when the endpoint arrives, the screen follows it.** `/settings/tax`
@@ -1438,6 +1445,15 @@ rules. It did not keep the four invented ones it used to show, and it did
 not keep a "Default Tax Rate (%)" field holding `10` — a rate DEC-7
 explicitly leaves provisional until the pilot pharmacy sets it. The
 invented rows were removed, not decorated.
+
+`/settings/pharmacy` and `/settings/security` were two more, and Phase 9
+built their endpoints too. The pharmacy screen now reads and edits the
+pharmacy's own row, and the invented New York licence and the expired
+licence date are **gone**. The security screen now reports the policy the
+server enforces, read from the same constants the validator and the rate
+limiter use — and it still offers **no switch**, because the policy is
+read-only (DEC-36). The working password change on that screen stayed
+working throughout, exactly as this decision says a working part should.
 
 **The rule that decides the sub-cases.** The question is not "can I fake
 this?" but **"is there a server's answer for this?"**. If there is, the
@@ -1593,6 +1609,64 @@ covers it.
 
 ---
 
+### DEC-36 — The security policy is served read-only, and the two identity rows stay separate
+
+**Decision.** `GET /api/v1/settings/security` reports the policy the server
+enforces and there is **no `PATCH`** for it. The two identity rows —
+`business_settings` and `pharmacy_profile` — are served by **two separate
+endpoints**, and neither reads the other.
+
+**Status.** Decided.
+
+**Rationale.** The contract's §12 table had listed `GET`/`PATCH` for
+`/settings/security`, and the table was **wrong**. The policy is enforced in
+the server's code and configuration: `passwords.validate_password_strength`
+uses `password_min_length` and the three `password_require_*` flags,
+`rate_limit_service.is_locked_out` uses `login_max_attempts` and
+`login_lockout_minutes`, and `session_service.resolve_session` uses the two
+session lifetimes. A `PATCH` on those fields would **accept a number and leave
+the enforcement exactly as it was** — the operator would believe a rule was in
+force that was not, which is the same failure as the old screen's typed-in
+figures, only harder to spot because the save would report success.
+
+**A setting that does not change the enforcement is a lie about the shop's
+rules.** So the endpoint is a **report**, not a setting, and the frontend
+offers **no switch** on it at all. The contract table was corrected to match
+the honest implementation rather than the other way round.
+
+**The report cannot drift.** The service reads the same `security_settings`
+the enforcers read, and two tests hold it there: one compares the reported
+figures against the constants, and one feeds the reported minimum length to
+`validate_password_strength` and checks that one character shorter is refused
+and the minimum itself is not. A number on the screen is the number the
+validator uses.
+
+**The two identity rows are genuinely different rows.** `business_settings`
+carries the shop's **trading** name, the invoice prefix, the currency and the
+receipt's six print toggles; `pharmacy_profile` carries the pharmacy's
+**registered** identity — the licence, the logo, the owner's name and
+signature, and the postal address. The receipt prints **both**. The old
+`/settings/pharmacy` screen pointed at `/settings/business` as "the row that
+can be edited" — which was true, and also the wrong answer, because it was
+pointing away from the row the screen was about. Each row now has its own
+endpoint and its own screen.
+
+**`nid_number` is not editable from a settings screen.** It is excluded from
+the response schema, and it is excluded from the **request** schema too. The
+owner's national ID is not the shop's to type in from a settings screen, and
+the update schema refuses unknown fields rather than dropping them — a
+silently-dropped field is the worst outcome available, because the caller is
+told the change was applied and it was not.
+
+**Blocks.** Nothing. This is a rule about how these endpoints behave.
+
+**Revisit when.** The policy becomes **data** rather than configuration — that
+is, when it is stored in a row the server reads at enforcement time. Then a
+`PATCH` would change the enforcement and the read-only rule would no longer
+apply. Nothing in the schema suggests that will change.
+
+---
+
 ## What this file does not decide
 
 Some open items remain in `docs/database-planning.md` §7. They are **not**
@@ -1624,3 +1698,4 @@ that takes the approval permission.
 | 8 December 2026 | DEC-33 added, settled while the frontend was wired against the API: a screen whose endpoint the server does not serve **stays and names the missing endpoint**, rather than hiding the screen, showing invented rows, or leaving a control that does nothing. The rule that decides the sub-cases is "is there a server's answer for this?" — a number the server chose is shown; a number it does not choose is not. |
 | 8 December 2026 | DEC-34 added, settled while the frontend was verified against the API: the permission catalogue is the **only** source of truth, the `permissions` table is seeded from it and **checked against it**. Phase 8's `devices.view` and `settings.view_roles` were guarded by live routers but never seeded — documented rights that were unenforced. Migration `0013` seeds them, and the test that compared the catalogue to a frontend mirror now compares it to the **seeded table**, which is what the guards actually read. |
 | 8 December 2026 | DEC-35 added, settled while Phase 9 closed the tax-rules gap: a tax rule that has been used on a sale is **deactivated**, never deleted, because `sale_items.tax_rule_id` points at it and the receipt must keep its reference. A rule's **code** is immutable for the same reason, and the partial unique index means a deactivated rule **releases** its code. The default rule cannot be retired until another rule has taken over. |
+| 8 December 2026 | DEC-36 added, settled while Phase 9 closed the pharmacy-profile and security-policy gaps: the security policy is served **read-only**, because a `PATCH` on a figure the enforcement does not read would accept a number and leave the rule in force exactly as it was — a setting that does not change the enforcement is a lie about the shop's rules. The report is held against the enforcement by two tests. The two identity rows, `business_settings` and `pharmacy_profile`, are served by two separate endpoints; neither reads the other, and the owner's national ID is not writable from a settings screen at all. |
