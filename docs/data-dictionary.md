@@ -18,7 +18,7 @@ file. The visual companion is `docs/database-erd.html`.
 
 ## 1. Contents
 
-**70 tables · 964 columns · 179 foreign keys** in 11 groups.
+**70 tables · 970 columns · 179 foreign keys** in 11 groups.
 
 ### 1.1 What is built
 
@@ -33,20 +33,21 @@ Not all of it is in the database yet. This table says which is.
 | Purchasing | 9 | 9 | **9** | `0008` — Phase 6 |
 | Stock | 9 | 9 | **9** | `0003`; the 6 adjustment/transfer/count tables are `0014` — Phase 9 Wave 4 |
 | Customers | 3 | 3 | **3** | `0004` |
-| Sales | 7 | 7 | **5** | `0005`; `quotations` and `quotation_items` are Phase 8 |
+| Sales | 7 | 7 | **7** | `0005`; `quotations` and `quotation_items` are `0015` — Phase 9 Wave 5 |
 | Prescriptions | 4 | 4 | **4** | `0008` — Phase 6 |
 | Finance | 6 | 6 | **6** | `0005`, `0009` — Phase 7 |
 | Notifications | 2 | 2 | **0** | Phase 8 |
 | Devices & audit | 7 | 7 | **7** | `0002`, `0007`, `0008` |
-| **Total** | **70** | **70** | **66** | head `0014` |
+| **Total** | **70** | **70** | **68** | head `0015` |
 
-**The 4 tables that are specified but not built** are all Phase 8 work:
-`quotations`, `quotation_items`, `notifications`, `notification_recipients`.
+**The 2 tables that are specified but not built** are both Phase 8 work:
+`notifications` and `notification_recipients`.
 
 The **built** figures, measured from a freshly migrated database at head
-`0014`, are **67 tables · 923 columns · 164 foreign keys**. The 67th
-table is `audit_chain_state` — migration `0011`'s hash-chain anchor, which
-is an internal table and is not part of the contract's 70.
+`0015`, are **68 tables · 957 columns · 172 foreign keys**. The 69th
+table in the database is `audit_chain_state` — migration `0011`'s
+hash-chain anchor, which is an internal table and is not part of the
+contract's 70.
 
 ### 1.2 Groups
 
@@ -58,11 +59,11 @@ is an internal table and is not part of the contract's 70.
 | [Purchasing](#purchasing) | 9 | 155 | 35 |
 | [Stock](#stock) | 9 | 122 | 32 |
 | [Customers](#customers) | 3 | 42 | 4 |
-| [Sales](#sales) | 7 | 140 | 33 |
+| [Sales](#sales) | 7 | 144 | 33 |
 | [Prescriptions](#prescriptions) | 4 | 58 | 14 |
-| [Finance](#finance) | 6 | 87 | 15 |
+| [Finance](#finance) | 6 | 88 | 15 |
 | [Notifications](#notifications) | 2 | 21 | 2 |
-| [Devices & audit](#devices-audit) | 7 | 85 | 15 |
+| [Devices & audit](#devices-audit) | 7 | 88 | 10 |
 | **Total** | **70** | **970** | **179** |
 
 Per-group table index:
@@ -2150,15 +2151,15 @@ Quotation header. A quotation is a **priced draft, not a reservation** (DEC-14).
 
 ### 9.6 `quotations`
 
-18 columns · 4 foreign keys
+21 columns · 4 foreign keys
 
 | Column | Type | Null | Constraints | Values | Purpose |
 |---|---|---|---|---|---|
 | `id` | `UUID` | No | PK |  | Row identity |
 | `quotation_number` | `VARCHAR(30)` | No | UNIQUE · NOT NULL · INDEXED |  | QUO-{YYYY}-{NNNN}. Server-minted |
-| `customer_id` | `UUID` | Yes | REFERENCES `customers`(`id`) · NULLABLE |  | The customer |
-| `location_id` | `UUID` | No | REFERENCES `locations`(`id`) · NOT NULL |  | The location |
-| `status` | `VARCHAR(20)` | No | NOT NULL · INDEXED · DEFAULT 'draft' | `draft` · `sent` · `accepted` · `rejected` · `expired` · `converted` |  |
+| `customer_id` | `UUID` | Yes | REFERENCES `customers`(`id`) · NULLABLE · ON DELETE SET NULL |  | The customer |
+| `location_id` | `UUID` | No | REFERENCES `locations`(`id`) · NOT NULL · ON DELETE RESTRICT |  | The location |
+| `status` | `VARCHAR(20)` | No | NOT NULL · DEFAULT 'draft' | `draft` · `sent` · `accepted` · `rejected` · `expired` · `converted` | The lifecycle position |
 | `quotation_date` | `DATE` | No | NOT NULL |  | Business date |
 | `valid_until` | `DATE` | Yes | NULLABLE |  | Expiry of the quote |
 | `currency_code` | `CHAR(3)` | No | NOT NULL · DEFAULT 'BDT' |  | Currency snapshot |
@@ -2166,16 +2167,20 @@ Quotation header. A quotation is a **priced draft, not a reservation** (DEC-14).
 | `discount_total` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Discount |
 | `tax_total` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Tax |
 | `grand_total` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Total |
-| `converted_sale_id` | `UUID` | Yes | REFERENCES `sales`(`id`) · NULLABLE |  | The sale it became |
+| `converted_sale_id` | `UUID` | Yes | REFERENCES `sales`(`id`) · NULLABLE · ON DELETE SET NULL |  | The sale it became |
 | `notes` | `TEXT` | Yes | NULLABLE |  | Notes |
 | `terms` | `TEXT` | Yes | NULLABLE |  | Terms printed on the quote |
-| `created_by` | `UUID` | No | REFERENCES `staff_members`(`id`) · NOT NULL |  | Author |
+| `rejection_reason` | `TEXT` | Yes | NULLABLE |  | Why the customer declined. **Not** part of the quoted terms, so it has its own column rather than being written into `notes` |
+| `created_by` | `UUID` | No | REFERENCES `staff_members`(`id`) · NOT NULL · ON DELETE RESTRICT |  | Author |
+| `sent_at` | `TIMESTAMPTZ` | Yes | NULLABLE |  | When the quote was sent to the customer |
+| `responded_at` | `TIMESTAMPTZ` | Yes | NULLABLE |  | When the customer answered |
+| `converted_at` | `TIMESTAMPTZ` | Yes | NULLABLE |  | When the quote became a sale |
 | `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
 | `updated_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Last update |
 
-**Constraints:** CHECK (status IN ('draft','sent','accepted','rejected','expired','converted')); CHECK (grand_total >= 0).
+**Constraints:** CHECK (status IN ('draft','sent','accepted','rejected','expired','converted')); CHECK (subtotal >= 0); CHECK (discount_total >= 0); CHECK (tax_total >= 0); CHECK (grand_total >= 0).
 
-**Indexes:** UQ (quotation_number); IDX (customer_id); IDX (status, quotation_date DESC).
+**Indexes:** UQ (quotation_number); IDX (customer_id); IDX (status, quotation_date).
 
 **References**
 
@@ -2184,6 +2189,16 @@ Quotation header. A quotation is a **priced draft, not a reservation** (DEC-14).
 - → `converted_sale_id` references `sales`(`id`)
 - → `created_by` references `staff_members`(`id`)
 - ← `quotation_items`.`quotation_id` references this table
+
+**Guards:** `trg_quotations_immutable` — a **restricted** trigger, not the blanket append-only guard. A quotation's status moves, so `UPDATE` is permitted; what is refused is everything else.
+
+- **The money freezes once the quotation leaves `draft`.** `subtotal`, `discount_total`, `tax_total` and `grand_total` are immutable from `sent` onwards — the customer has been told a price, so a correction is a **new** quotation, not an `UPDATE` of the old one. The same rule the stock documents follow.
+- **The guard fires on the state the row is *leaving*.** While the row is a `draft` it may be updated freely — the service writes the header, writes the lines, learns the totals from the write results, fills the totals in, and only then leaves `draft`. That ordering is what makes the guard work *with* the application.
+- **Only the documented transitions are permitted**, and the update must change the status: `draft → sent`, `draft → rejected`, `draft → expired`, `sent → accepted`, `sent → rejected`, `sent → expired`, `accepted → converted`.
+- **A no-op `UPDATE` is refused** — an update that changes nothing is a mistake, and mistakes in a priced document are what the guard is for.
+- **The lifecycle columns are exempt.** `sent_at`, `responded_at` and `converted_at` say *when* the quotation moved and are written by the very transition that moves it, so freezing them would freeze the transition that sets them.
+- **`converted_sale_id` is not exempt.** It is written by the `accepted → converted` transition and may be set by no other; a conversion that does not name its sale is refused.
+- **`DELETE` is refused.**
 
 **Notes:** A quotation reserves no stock. There is no quantity_reserved effect from a quotation.
 
@@ -2200,24 +2215,24 @@ Quotation lines.
 | `id` | `UUID` | No | PK |  | Row identity |
 | `quotation_id` | `UUID` | No | REFERENCES `quotations`(`id`) · NOT NULL |  | Parent quotation |
 | `medicine_id` | `UUID` | No | REFERENCES `medicines`(`id`) · NOT NULL |  | The medicine quoted |
-| `batch_id` | `UUID` | Yes | REFERENCES `medicine_batches`(`id`) · NULLABLE |  | The batch quoted, if specified |
+| `batch_id` | `UUID` | Yes | REFERENCES `medicine_batches`(`id`) · NULLABLE · ON DELETE RESTRICT |  | The batch quoted, if specified |
 | `quantity` | `NUMERIC(14,3)` | No | NOT NULL |  | Quantity quoted |
-| `unit_id` | `UUID` | No | REFERENCES `units`(`id`) · NOT NULL |  | The unit |
+| `unit_id` | `UUID` | No | REFERENCES `units`(`id`) · NOT NULL · ON DELETE RESTRICT |  | The unit |
 | `unit_price` | `NUMERIC(14,2)` | No | NOT NULL |  | The quoted price |
-| `discount_percent` | `NUMERIC(7,4)` | No | NOT NULL · DEFAULT 0 |  | Discount rate |
+| `discount_percent` | `NUMERIC(7,4)` | No | NOT NULL · DEFAULT 0 |  | The discount, as a **percentage number** — `10.0000` is 10% |
 | `discount_amount` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Discount amount |
-| `tax_rate` | `NUMERIC(7,4)` | No | NOT NULL · DEFAULT 0 |  | Tax rate |
+| `tax_rate` | `NUMERIC(7,4)` | No | NOT NULL · DEFAULT 0 |  | The rate, as a **ratio** — `0.1500` is 15%. A snapshot of the rule at quote time |
 | `tax_amount` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Tax amount |
 | `line_total` | `NUMERIC(14,2)` | No | NOT NULL |  | Line total |
-| `medicine_name_snapshot` | `VARCHAR(250)` | No | NOT NULL |  | Name as quoted |
+| `medicine_name_snapshot` | `VARCHAR(250)` | No | NOT NULL |  | Name as quoted. A later rename does not rewrite the quote |
 | `available_quantity` | `NUMERIC(14,3)` | Yes | NULLABLE · DEFAULT 0 |  | Stock snapshot at quote time. Informational only |
 | `notes` | `TEXT` | Yes | NULLABLE |  | Line notes |
 | `sort_order` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Display order |
 | `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
 
-**Constraints:** CHECK (quantity > 0); CHECK (unit_price >= 0).
+**Constraints:** CHECK (quantity > 0); CHECK (unit_price >= 0); CHECK (discount_percent >= 0 AND discount_percent <= 100); CHECK (discount_amount >= 0); CHECK (tax_rate >= 0 AND tax_rate <= 1); CHECK (tax_amount >= 0); CHECK (line_total >= 0).
 
-**Indexes:** IDX (quotation_id); IDX (medicine_id).
+**Indexes:** IDX (quotation_id); IDX (medicine_id); IDX (batch_id).
 
 **References**
 
@@ -2225,6 +2240,11 @@ Quotation lines.
 - → `medicine_id` references `medicines`(`id`)
 - → `batch_id` references `medicine_batches`(`id`)
 - → `unit_id` references `units`(`id`)
+
+**Guards:** `trg_quotation_items_append_only` — a **parent-aware** guard. A line records what one quote offered; it is written once and never edited, so a mistake in it is corrected by a **new** quotation rather than by editing the old one.
+
+- **The guard fires on the *parent's* state, not the line's own.** The line is not finished when it is inserted — the totals are only known once the lines are in — so while the quotation is still `draft` the lines may still change, and editing a draft replaces its lines wholesale. Once the quotation has left `draft`, the lines are frozen and any `UPDATE` or `DELETE` of one is refused.
+- **The parent is read with `SELECT … FOR UPDATE`** inside the trigger, so the decision is made against a locked row rather than a snapshot that might have moved. The read happens **before** the `DELETE` refusal, because a draft's lines are deleted when the draft is edited — refusing the delete first would make a draft uneditable.
 
 **Notes:** available_quantity is a display snapshot, not a reservation and not a live figure. A quotation never reserves stock.
 
@@ -3042,7 +3062,7 @@ Extension table. Prescription file metadata. The file bytes live **outside the p
 | 46 | `sale_payments` | Sales | 14 | 3 | 0 |
 | 47 | `sale_returns` | Sales | 22 | 6 | 1 |
 | 48 | `sale_return_items` | Sales | 16 | 5 | 0 |
-| 49 | `quotations` | Sales | 18 | 4 | 1 |
+| 49 | `quotations` | Sales | 21 | 4 | 1 |
 | 50 | `quotation_items` | Sales | 17 | 4 | 0 |
 | 51 | `prescriptions` | Prescriptions | 22 | 2 | 4 |
 | 52 | `prescription_items` | Prescriptions | 15 | 3 | 1 |

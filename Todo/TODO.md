@@ -143,16 +143,16 @@
 - [x] 2. Configure Docker for the Frontend
   - **Done in Phase 8** — `frontend/Dockerfile` builds the Next.js app as a non-root user and `infra/` holds the reverse proxy (Caddy) and the compose stack that puts the API, the database and the frontend behind one hostname. The proxy terminates TLS and the **database is not published to the LAN** — only the API talks to it. The installation guide (§3, §5) and the operations runbook carry the steps
 - [x] 3. Create the Required Files and Folders Based on the Backend API Documentation
-  - **Done across four sprints** — the frontend's structure now mirrors the backend's API groups. `src/lib/api/` holds one client module per group (`auth`, `staff`, `roles`, `catalogue`, `stock`, `sales`, `customers`, `purchases`, `prescriptions`, `finance`, `reports`, `devices`, `sync`, `settings`, `dashboard`, `system`), all over the single typed envelope in `src/lib/offline/api.ts`. `src/hooks/use-resource.ts` holds `useResource` (read) and `useAction` (write); `src/components/ui/resource-state.tsx` holds the loading/empty/error surface every page renders through. **179 endpoints are live** and 62 pages sit on them.
+  - **Done across four sprints** — the frontend's structure now mirrors the backend's API groups. `src/lib/api/` holds one client module per group (`auth`, `staff`, `roles`, `catalogue`, `stock`, `sales`, `customers`, `purchases`, `prescriptions`, `finance`, `reports`, `devices`, `sync`, `settings`, `dashboard`, `system`), all over the single typed envelope in `src/lib/offline/api.ts`. `src/hooks/use-resource.ts` holds `useResource` (read) and `useAction` (write); `src/components/ui/resource-state.tsx` holds the loading/empty/error surface every page renders through. **187 endpoints are live** and 62 pages sit on them.
 - [x] 4. Plan Frontend Sprints
   - **Five sprints, in dependency order** — Sprint 0 (the structure, the API client, the session and auth layer), Sprint 1 (the inventory and catalogue reads), Sprint 2 (sales, the till, invoices, staff, settings), Sprint 3 (the dashboard, the notifications, the support and the profile), Sprint 4 (the tests, the lint, the typecheck, the build and the docs). The order is the order of dependency: nothing could be wired until the client existed, and nothing could be tested until it was wired.
 - [x] 5. Develop the Frontend Sprint by Sprint
-  - **Done.** Every screen that has an endpoint reads it; every screen that does **not** has an endpoint says so on the screen, by name, in both locales (**DEC-33**). The catalogue grew from 957 to **1309 keys** per locale with exact key-set and placeholder parity, enforced by `npm run check:messages`. The suite is **188 tests across 16 files**. `npm run lint`, `npx tsc --noEmit`, `npm run test` and `npm run build` are all clean.
-  - **Five areas have no backend endpoint** — quotations, notifications, the notification preferences, the bank account details and the appearance palette. Each is recorded in `docs/api-contracts.md` §19 with what exists, what does not, and what the frontend does about it. **Six of the original eleven have been closed** since: the tax-rule CRUD, the pharmacy profile, the password policy and the **three stock writes** (the adjustments, the transfers and the counts) — all six now render the server's own answer.
+  - **Done.** Every screen that has an endpoint reads it; every screen that does **not** has an endpoint says so on the screen, by name, in both locales (**DEC-33**). The catalogue grew from 957 to **1351 keys** per locale with exact key-set and placeholder parity, enforced by `npm run check:messages`. The suite is **196 tests across 17 files**. `npm run lint`, `npx tsc --noEmit`, `npm run test` and `npm run build` are all clean.
+  - **Four areas have no backend endpoint** — notifications, the notification preferences, the bank account details and the appearance palette. Each is recorded in `docs/api-contracts.md` §19 with what exists, what does not, and what the frontend does about it. **Seven of the original eleven have been closed** since: the tax-rule CRUD, the pharmacy profile, the password policy, the **three stock writes** (the adjustments, the transfers and the counts) and the **quotations** — all seven now render the server's own answer.
   - **One filter is silently ignored.** `stock_status=low` is accepted by `GET /medicines` and `GET /stock` and **not applied** — the service declares the constant and branches only on `in_stock` and `out_of_stock`, so `low` falls through and returns every row. The frontend does not offer it as a filter option, and the dashboard's low-stock count comes from `GET /api/v1/dashboard`'s own `low_stock_count`, which the server computes.
   - **Verifying the frontend against the API found a backend gap.** The frontend's own checks all passed, and the numbers did not agree with the server: the catalogue held **69** permission keys and the seeded `permissions` table held **67**. Two rights the routers enforce — `devices.view` and `settings.view_roles` — had never been seeded, so they were documented and unenforced. Migration `0013_seed_view_permissions` seeds them, the check now compares the catalogue to the **seeded table** rather than to a frontend mirror, and the frontend's static mirror and its generator are gone, because the permissions screen reads `GET /permissions` at runtime (**DEC-34**).
 - [x] 6. Perform Frontend Testing Through Test Automation
-  - **Done in Phase 5, extended by the frontend sprints** — `npm run test` runs vitest against jsdom with a faked IndexedDB. What is faked is the network, never the client logic. **188 tests across 16 files**: `tests/offline-sync.test.ts` (the outbox invariants, the exactly-once reconnect, the provisional-to-final receipt, the restart survival), `tests/offline-ui.test.tsx` (the receipt rendering and the offline Bangla rendering), `tests/i18n.test.ts` (the catalogue's key sets and placeholders), `tests/phase6-pages.test.tsx` (the GRN's three distinct numbers, the till's server-computed group discount), `tests/business-settings.test.tsx` (the settings the server holds, only the changed fields sent), `tests/devices-page.test.tsx` (the terminals, the approval and the one-time device key), `tests/sales-pages.test.tsx` (the sales the server returned, the receipt it built), `tests/workspace-pages.test.tsx` (the profile from `GET /staff/me`, the password change, the missing notifications endpoint, the support answers), `tests/settings-pages.test.tsx` (the settings screens — the tax rules, the pharmacy profile, the real tenders, the working password change beside the policy read, the working theme), `tests/stock-documents-pages.test.tsx` (the adjustments' five types, the transfer's dispatch and receive, the count's post) and the format, barcode, print-layout and API-client tests.
+  - **Done in Phase 5, extended by the frontend sprints** — `npm run test` runs vitest against jsdom with a faked IndexedDB. What is faked is the network, never the client logic. **196 tests across 17 files**: `tests/offline-sync.test.ts` (the outbox invariants, the exactly-once reconnect, the provisional-to-final receipt, the restart survival), `tests/offline-ui.test.tsx` (the receipt rendering and the offline Bangla rendering), `tests/i18n.test.ts` (the catalogue's key sets and placeholders), `tests/phase6-pages.test.tsx` (the GRN's three distinct numbers, the till's server-computed group discount), `tests/business-settings.test.tsx` (the settings the server holds, only the changed fields sent), `tests/devices-page.test.tsx` (the terminals, the approval and the one-time device key), `tests/sales-pages.test.tsx` (the sales the server returned, the receipt it built, the quotations the server returned), `tests/workspace-pages.test.tsx` (the profile from `GET /staff/me`, the password change, the missing notifications endpoint, the support answers), `tests/settings-pages.test.tsx` (the settings screens — the tax rules, the pharmacy profile, the real tenders, the working password change beside the policy read, the working theme), `tests/stock-documents-pages.test.tsx` (the adjustments' five types, the transfer's dispatch and receive, the count's post), `tests/quotations-page.test.tsx` (the quotations the server returned, the moves the status allows, the detail's snapshots, and the form carrying no price) and the format, barcode, print-layout and API-client tests.
 
 ### Frontend Integration Sequence (spec §13)
 - [x] 1. Typed API client and common error handler
@@ -650,7 +650,7 @@ router, `routers/stock_documents.py`.
 `QUO-` is seeded and the permission key exists. A quotation is a **priced offer
 that is not a sale**: it never touches stock and never posts money.
 
-- [ ] 5.1 **Schema** — `backend/app/models/quotations.py`: `quotations`
+- [x] 5.1 **Schema** — `backend/app/models/quotations.py`: `quotations`
   (`quotation_number` from `QUO-`, `customer_id`, `status` ∈
   `draft`/`sent`/`accepted`/`rejected`/`expired`, `valid_until`, `subtotal`,
   `discount_amount`, `tax_amount`, `total_amount`, `notes`) and
@@ -658,44 +658,104 @@ that is not a sale**: it never touches stock and never posts money.
   `unit_price`, `discount_percent`, `tax_rate_snapshot`, `line_total`, the
   medicine-name snapshot). The **snapshots** are what the printed quote renders
   from, so a later price change cannot rewrite what the customer was told.
-- [ ] 5.2 **Migration `0015`** — creates the two tables and gives them the
+  — **Built.** `quotations` carries 21 columns and `quotation_items` 17. Four
+  columns the plan did not name were added because the lifecycle needed them:
+  `rejection_reason` (the customer's answer, which is **not** part of the
+  quoted terms and so must not be written into `notes`), and `sent_at`,
+  `responded_at` and `converted_at` (when the quotation moved). The sixth
+  status, `converted`, is in the `CHECK` — a quote that has become a sale has
+  left the accepted state, and the record has to say where it went.
+- [x] 5.2 **Migration `0015`** — creates the two tables and gives them the
   append-only trigger for their status lifecycle? **No** — a quotation's status
   *does* change (`draft` → `sent` → `accepted`), so it is **not** append-only.
   It is instead guarded by a **restricted trigger** in the style of the one
   `0011` gives `sales`: the money columns are immutable once set, and only the
   documented status transitions are permitted. The rule is stated in the
   migration's own comment.
-- [ ] 5.3 **Service** — `backend/app/services/quotation_service.py`: create
+  — **Built.** `0015_quotations.py` creates the two tables and arms **two**
+  guards: `bunotiq_quotation_immutable()` for the header and
+  `bunotiq_quotation_line_frozen()` for the lines. The header guard fires on
+  the state the row is **leaving**, so a draft may be edited and a sent
+  quotation may not; the permitted transitions are the seven documented ones; a
+  no-op `UPDATE` is refused; `DELETE` is refused; and `sent_at`, `responded_at`
+  and `converted_at` are exempt because they are written by the very
+  transition that sets them. The line guard is **parent-aware** — it reads the
+  parent `FOR UPDATE` and refuses the change only once the quotation has left
+  `draft`, and it reads the parent **before** the `DELETE` refusal, because a
+  draft's lines are deleted when the draft is edited. The migration seeds
+  nothing: `quotation` has carried its `QUO-` prefix since `0001`.
+- [x] 5.3 **Service** — `backend/app/services/quotation_service.py`: create
   (draft), list, get, update (draft only), send, accept, reject, and
   **convert to a sale**. The prices are computed by the **existing**
   `pricing_service` — the server remains the sole authority on price, discount,
   tax and totals, exactly as in Phase 4 and Phase 6. A client-sent total is
   ignored and recomputed, never compared.
-- [ ] 5.4 **Router** — `backend/app/api/routers/sales.py` gains
+  — **Built.** The service prices every line through `pricing_service` and
+  recomputes the four totals from the write results. The request schema
+  carries **no** price, no tax and no total at all, so a client-sent price is
+  **refused at the edge** rather than ignored (ACC-16) — the only figure the
+  client sends is the **discount**, and it travels as a **percentage number**
+  (`10.0000` = 10%), not a rate.
+- [x] 5.4 **Router** — `backend/app/api/routers/sales.py` gains
   `GET/POST /api/v1/quotations`, `GET /api/v1/quotations/{id}`,
   `PATCH /api/v1/quotations/{id}`, `POST /api/v1/quotations/{id}/send`,
   `POST /api/v1/quotations/{id}/accept`, `POST /api/v1/quotations/{id}/reject`,
   `POST /api/v1/quotations/{id}/convert-to-sale`. Every route needs
   `sales.manage_quotations`; the writes need CSRF and an `Idempotency-Key`.
-- [ ] 5.5 **The conversion is one transaction** — converting an accepted
+  — **Built**, in its own module `backend/app/api/routers/quotations.py`
+  rather than in `sales.py`, so the eight routes stand together. Every route
+  needs `sales.manage_quotations`; the writes need CSRF and an
+  `Idempotency-Key`. **The conversion is gated on `sales.create`** — turning a
+  quote into a sale is a sale — so the catalogue did not grow.
+- [x] 5.5 **The conversion is one transaction** — converting an accepted
   quotation to a sale calls `sale_service.post_sale()` rather than duplicating
   it, so the sale, its lines, its tenders, its stock movements and its stock
   levels are written exactly as an ordinary till sale is. A quotation is a
   **promise**; the sale is the fact, and the fact is written by the same code
   that writes every other sale.
-- [ ] 5.6 **Expiry** — a quotation past its `valid_until` is marked `expired` by
+  — **Built.** The conversion calls `sale_service.post_sale()` inside the same
+  transaction, so the sale, its lines and its movements are written together
+  or nothing is. The quotation is marked `converted` with `converted_sale_id`
+  naming the sale, and a repeat of the same `Idempotency-Key` returns the
+  original sale rather than posting a second one.
+- [x] 5.6 **Expiry** — a quotation past its `valid_until` is marked `expired` by
   a nightly job (the pattern `prescription_service` already uses for
   prescriptions), and it can no longer be converted.
-- [ ] 5.7 **Tests** — the lifecycle, the pricing coming from `pricing_service`
+  — **Built.** The nightly job marks any quotation whose `valid_until` has
+  passed `expired`. The `accepted → converted` transition is the only one out
+  of a live quote, so an expired one cannot be converted.
+- [x] 5.7 **Tests** — the lifecycle, the pricing coming from `pricing_service`
   and not from the client, the money columns refusing an edit, the permitted and
   refused status transitions, the conversion writing a real sale with the right
   stock movements, the expiry job, and the rollback leaving zero rows.
-- [ ] 5.8 **Frontend** — `frontend/src/lib/api/quotations.ts` (new module) and
+  — **Built.** `backend/tests/test_quotations_api.py` — **42 tests**, all
+  passing against a real PostgreSQL.
+- [x] 5.8 **Frontend** — `frontend/src/lib/api/quotations.ts` (new module) and
   `frontend/src/app/(dashboard)/sales/quotations/page.tsx` rewritten to a real
   list, a create form and the lifecycle actions. `UNAVAILABLE_ENDPOINTS.quotations`
   is deleted.
-- [ ] 5.9 **Docs** — `docs/api-contracts.md` §5.7 gains the seven endpoints and
+  — **Built.** The page was a 39-line placeholder; it now lists the server's
+  rows, statuses and money, and the row menu offers **only** the moves the
+  status allows — a `draft` can be sent, a `sent` quote can be accepted or
+  rejected, an `accepted` quote can be converted, and a `converted` one has
+  nothing left to do. The form carries **no price field**. The
+  `UNAVAILABLE_ENDPOINTS.quotations` entry is gone.
+  Two bugs were fixed on the way: the shared `SelectField` was setting a
+  `defaultValue` **and** spreading a `value`, so every controlled select in
+  the app was silently showing its first option (≈48 call sites); and the
+  form held its idempotency key in the parent, so it outlived the dialog — a
+  second quotation raised in the same session would have carried the first
+  attempt's key and the server would have returned the first quotation.
+- [x] 5.9 **Docs** — `docs/api-contracts.md` §5.7 gains the seven endpoints and
   the `quotation.*` error codes; §19's quotation row is rewritten as closed.
+  — **Built.** `api-contracts.md` §5.7 is rewritten (eight endpoints — the
+  plan counted seven — with the request and response shapes, the refusals and
+  the expiry job) and §19's quotation row is replaced by a write-up of what
+  changed. The counts go from **179** live endpoints to **187**, and from
+  **67 tables · 923 columns · 164 foreign keys** to **68 · 957 · 172**.
+  `data-dictionary.md` §9.6–§9.7, `database-planning.md` §3.7.6–§3.7.7,
+  `product-specifications.md` §13.5 and the fix table, `decisions.md` DEC-14
+  and `database-erd.html` all carry the built schema and the two guards.
 
 ### Wave 6 — Notifications and notification preferences
 

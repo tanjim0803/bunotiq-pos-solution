@@ -193,10 +193,11 @@ export type AdjustmentReasonCode = (typeof ADJUSTMENT_REASON_CODES)[number];
  * from when the endpoints arrive.
  *
  * The three stock documents are **not** in this list — they were built
- * in Wave 4, and their pages call the real endpoints.
+ * in Wave 4, and their pages call the real endpoints. Neither are the
+ * **quotations** — they were built in Wave 5, and the quotations page
+ * calls the real `/quotations` endpoints.
  */
 export const UNAVAILABLE_ENDPOINTS = {
-  quotations: "/quotations",
   notifications: "/notifications",
   bankAccount: "/settings/payment/bank-account",
   notificationPreferences: "/settings/notifications",

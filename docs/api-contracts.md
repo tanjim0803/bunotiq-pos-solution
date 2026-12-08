@@ -6,18 +6,21 @@ The **finalised** REST contract for `/api/v1`. Every endpoint, its permission,
 its request and response shape, and the machine-readable error codes it can
 return.
 
-**Status:** implemented for Phases 1–8. **179 endpoints** are live under
+**Status:** implemented for Phases 1–8. **187 endpoints** are live under
 `/api/v1`, covering the Access, Catalogue, Stock, Sales, Customers,
 Purchasing, Prescriptions, Finance, Reports, Devices, Sync and Audit groups.
 
-**Six areas are specified but not built**, and every one of them is
+**Five areas are specified but not built**, and every one of them is
 recorded as an explicit gap in §19 below rather than left for someone to
-discover: **quotations** (§5.7), **notifications** (§11.2–§11.4),
-**notification preferences** (§12), the **bank account details** (§12),
-the **appearance palette** (§12) and **changing a tender** (§12). The
-frontend pages for these say so on the screen — they report that the
-endpoint is missing instead of inventing data or showing a control that
-does nothing.
+discover: **notifications** (§11.2–§11.4), **notification preferences**
+(§12), the **bank account details** (§12), the **appearance palette**
+(§12) and **changing a tender** (§12). The frontend pages for these say
+so on the screen — they report that the endpoint is missing instead of
+inventing data or showing a control that does nothing.
+
+**The quotations** (§5.7) were one of those gaps. They are now **built** —
+the two tables, the service and the eight routes — and §19 records what
+changed.
 
 **The three stock documents** (§4.3–§4.7) were one of those gaps. They
 are now **built** — the six tables, the three services and the twelve
@@ -1493,13 +1496,22 @@ original return with `200`.
 
 ### 5.7 Quotations
 
-> **Not built.** There is **no** `quotations` table, no model, no schema,
-> no service and no route. The only trace of the feature in the backend is
-> the permission key `sales.manage_quotations` in
-> `backend/app/core/permissions.py` and a `QUO-` number-sequence prefix
-> seeded in `0001_initial_schema.py`. The table below is the contract; it
-> is not what the server answers. The frontend's `/sales/quotations` page
-> says the endpoint is missing on the screen. See §19.
+A quotation is a **priced draft**. It reserves no stock and posts nothing to
+the ledger. `available_quantity` on a line is a **display snapshot**, not a
+reservation. Conversion creates a **new sale** with the prices re-resolved
+server-side — the quotation is never mutated into a sale (DEC-14).
+
+**The server prices the quotation.** The request carries no price, no tax
+rate and no total: the schema does not have those fields, so a client-sent
+price is **refused at the edge** rather than ignored (ACC-16). The only
+figure the client sends is the **discount**, and it is an *intent* the
+operator applies, not a price — it travels as a **percentage number**
+(`10.0000` is 10%), because a discount is not a rate.
+
+**The statuses** are `draft`, `sent`, `accepted`, `rejected`, `expired` and
+`converted`. A quotation's money is **frozen** the moment it leaves
+`draft`: the database refuses to change it afterwards, so a correction is a
+**new** quotation and never an edit of a sent one.
 
 | Method | Path | Permission |
 |---|---|---|
@@ -1507,12 +1519,150 @@ original return with `200`.
 | `POST` | `/api/v1/quotations` | `sales.manage_quotations` |
 | `GET` | `/api/v1/quotations/{id}` | `sales.manage_quotations` |
 | `PATCH` | `/api/v1/quotations/{id}` | `sales.manage_quotations` |
-| `POST` | `/api/v1/quotations/{id}/convert` | `sales.create` |
+| `POST` | `/api/v1/quotations/{id}/send` | `sales.manage_quotations` |
+| `POST` | `/api/v1/quotations/{id}/accept` | `sales.manage_quotations` |
+| `POST` | `/api/v1/quotations/{id}/reject` | `sales.manage_quotations` |
+| `POST` | `/api/v1/quotations/{id}/convert-to-sale` | `sales.create` |
 
-A quotation is a **priced draft**. It reserves no stock and posts nothing to
-the ledger. `available_quantity` on a line is a **display snapshot**, not a
-reservation. Conversion creates a **new sale** with the prices re-resolved
-server-side — the quotation is never mutated into a sale.
+Every write requires the CSRF token, and the two that create a document —
+`POST /quotations` and the conversion — require an **`Idempotency-Key`**.
+
+#### 5.7a `GET /api/v1/quotations`
+
+**Permission:** `sales.manage_quotations`
+
+**Query:** `status`, `customer_id`, `location_id`, `from`, `to`, `search`,
+`page`, `page_size`.
+
+`from` and `to` are **business dates** in the pharmacy's timezone
+(`Asia/Dhaka`), so a quotation raised at 09:00 local belongs to that day
+however the UTC clock falls. `search` matches the **quotation number only**.
+
+The response is a **bare array** of rows — `quotation_number`, `status`,
+`customer_name`, `location_id`, the four totals, `quotation_date`,
+`valid_until`, `converted_sale_id` and `item_count`. Every amount is a
+**string** at the column's own scale.
+
+#### 5.7b `POST /api/v1/quotations`
+
+**Permission:** `sales.manage_quotations` · **`Idempotency-Key` required**
+
+Raises a quotation in `draft`. **No stock is touched** — a quotation
+reserves no stock and posts nothing to the ledger.
+
+**Request**
+
+```json
+{
+  "customer_id": "…",
+  "valid_until": "2026-12-21",
+  "notes": "Deliver before Friday.",
+  "terms": "Payable on delivery.",
+  "items": [
+    {
+      "medicine_id": "…",
+      "batch_id": null,
+      "quantity": "10.000",
+      "unit_id": "…",
+      "discount_percent": "10.0000",
+      "notes": null
+    }
+  ]
+}
+```
+
+`customer_id` is optional: a **walk-in** quote needs no customer record. So
+is `valid_until` — a quotation with no `valid_until` does not expire, and
+the server enforces the date on the conversion path, so a lapsed quote
+cannot become a sale even before the nightly job has marked it.
+
+`batch_id` may be null: the quote is then for the medicine, without pinning
+a batch. A quotation does **not** run the FEFO selection, because a quote
+that silently picked a batch would be promising a batch the customer never
+agreed to.
+
+**Response `201`** returns the quotation with its lines. A repeat of the
+same `Idempotency-Key` returns the original with `200`.
+
+#### 5.7c `GET /api/v1/quotations/{id}` · `PATCH /api/v1/quotations/{id}`
+
+**Permission:** `sales.manage_quotations`
+
+The detail returns the quotation with its lines, each carrying the
+**snapshot** of what the customer was told — the medicine name as quoted,
+the unit price, the discount and the tax rate. A later price change cannot
+rewrite them.
+
+The `PATCH` changes a quotation that is still a **draft**. A quotation that
+has been sent has told the customer a price, so it is not editable — the
+refusal is `quotation.not_editable`. When `items` is present the lines are
+**replaced** and the totals are recomputed by the server; the request still
+carries no total.
+
+#### 5.7d `POST /api/v1/quotations/{id}/send` · `/accept` · `/reject`
+
+**Permission:** `sales.manage_quotations`
+
+The three moves of the lifecycle, and only the three the status allows:
+
+- **`send`** — the quote leaves `draft`, and from that moment its money is
+  frozen. Only a `draft` can be sent (`quotation.not_sendable`).
+- **`accept`** — the customer said yes. Only a **sent** quote can be
+  accepted (`quotation.not_acceptable`); a draft has not been offered yet,
+  so accepting it would record a conversation that never happened.
+- **`reject`** — the customer declined. The **reason** has its own column
+  and is **not** written into `notes`: `notes` is one of the things the
+  customer was told and is frozen once the quotation leaves `draft`, while
+  the reason is what the customer said afterwards. An **accepted** quote
+  cannot be rejected (`quotation.not_rejectable`) — the customer said yes,
+  and the correction is a new quotation.
+
+#### 5.7e `POST /api/v1/quotations/{id}/convert-to-sale`
+
+**Permission:** `sales.create` · **`Idempotency-Key` required`
+
+Turns an **accepted** quotation into a sale. Turning a quote into a sale is
+raising a sale, so it needs the right to raise one — `sales.create`, not
+`sales.manage_quotations`.
+
+**The conversion is one transaction.** The sale is written by
+`sale_service.post_sale()` — the same code that writes every other sale — so
+the sale, its lines, its tenders, its stock movements and its stock levels
+are written exactly as an ordinary till sale is. A failure part-way through
+leaves **zero** rows behind: no sale, no stock movement, and the quotation
+still `accepted`.
+
+**A quotation is a promise; the sale is the fact.** The sale is a **new**
+document. The quotation is not mutated into one — it is marked `converted`
+and `converted_sale_id` names the sale.
+
+**Request**
+
+```json
+{
+  "payment_method_id": null,
+  "tender_amount": null,
+  "cash_register_session_id": null
+}
+```
+
+The tender is optional: agreeing to a price is not the same as paying, so
+a converted quotation is usually **unpaid** and the till settles it at the
+counter. A conversion that takes **cash** must name an open cash register
+session (DEC-15) — `sale.register_session_required`; one that takes no
+tender names none and needs none.
+
+A repeat of the same `Idempotency-Key` returns the **original** sale with
+`200`, not a second sale.
+
+**Response `201`** returns both documents: the quotation that became a sale,
+and the sale it became — `quotation`, `sale_id` and `sale_number`.
+
+#### 5.7f The expiry job
+
+A quotation whose `valid_until` has passed is marked `expired` by the
+nightly job. Expiry is a **status**, not a deletion, and it does not affect
+stock either way (DEC-14).
 
 ### 5.8 `GET /api/v1/payment-methods`
 
@@ -3079,7 +3229,7 @@ and a page that calls an endpoint the server does not serve has only two
 honest outcomes: **say the endpoint is missing**, or **lie**. This
 project does the first.
 
-**179 endpoints are live.** The areas below have **no** endpoint. Each one
+**187 endpoints are live.** The areas below have **no** endpoint. Each one
 is recorded here with what exists, what does not, and what the frontend
 does about it. A gap that has since been **closed** is not left in the
 table — it is written up underneath it, the way the `stock_status=low`
@@ -3087,12 +3237,62 @@ gap is.
 
 | Area | What exists | What does not | The frontend |
 |---|---|---|---|
-| **Quotations** (§5.7) | The permission key `sales.manage_quotations`; a `QUO-` number-sequence prefix | Table, model, schema, service, route — **none** | `/sales/quotations` reports the endpoint is missing |
 | **Notifications** (§11.2–§11.4) | The permission key `notifications.manage`; a `notification_preferences` JSONB column on `staff_members` | Router, model, table, `notification_recipients` — **none** | `/notifications` reports the endpoint is missing **and points at the dashboard**, where the real expiry, low-stock and pending-work alerts are computed by `GET /api/v1/dashboard` |
 | **Notification preferences** (§12) | The `staff_members.notification_preferences` JSONB column, carried by the staff schemas | Route — **none** | `/settings/notifications` reports the gap and points at the dashboard |
 | **Bank account details** (§12) | Nothing | Table, column, schema, route — **none** | `/settings/payment` reports the gap |
 | **Appearance & theme** (§12) | The palette, compiled into `globals.css`; the theme, in `public/theme-init.js` and `localStorage` | Route — **none** | `/settings/appearance` reports the gap for the colours. The **theme selector works** — it writes the same `bunotiq-theme` key the top bar's toggle writes |
 | **Changing a tender** (§12) | `PATCH /payment-methods/{id}` in the contract | Route — **not served** | `/settings/payment` shows the shop's real tenders and offers **no switch**, because a switch that cannot be turned off is a lie |
+
+**The quotations gap was a missing endpoint, and it is now closed.** The
+permission key `sales.manage_quotations` and the `QUO-` number-sequence
+prefix had always existed — the prefix was seeded in
+`0001_initial_schema.py` — and DEC-14 had always settled what a quotation
+*means*. What did not exist was the **table, the model, the schema, the
+service and the route**, so there was nothing for a screen to read. The
+frontend's `/sales/quotations` page said so on the screen.
+
+**What changed.** `backend/app/api/routers/quotations.py` now serves
+**eight** endpoints: the list, the detail, the create, the patch and the
+four lifecycle moves (`/send`, `/accept`, `/reject` and
+`/convert-to-sale`). The two tables were created by migration
+`0015_quotations.py`, which also installs the **restricted triggers** that
+freeze a quotation's money the moment it leaves `draft`. The frontend's
+`/sales/quotations` screen now lists the **server's** quotations, raises
+real ones, and offers the lifecycle moves the status allows.
+
+**The server prices the quotation, and the request cannot even try.**
+The request schema has no price field, no tax-rate field and no total
+field, so a client-sent price is refused at the edge (`extra="forbid"`)
+rather than ignored and recomputed. The **discount** is the one figure
+the client sends, and it is an *intent* the operator applies rather than a
+price — it travels as a **percentage number** (`10.0000` is 10%), because a
+discount is not a rate.
+
+**A quotation reserves no stock.** It writes no `stock_movements` row and
+touches no `stock_levels`. The `available_quantity` on a line is a
+**display snapshot** of what the shelf held when the quote was raised — not
+a reservation, and not a live figure — and the screen labels it as such so
+nobody reads it as a promise that the stock is still there (DEC-14).
+
+**The money is frozen the moment the quote is sent.** The database
+refuses to change it afterwards, so a correction is a **new** quotation and
+never an edit of a sent one. The refusal is `quotation.not_editable`, and
+it is enforced by a trigger as well as by the service — the service is the
+friendly error, the trigger is the truth.
+
+**The conversion is one transaction.** The sale is written by
+`sale_service.post_sale()` — the same code that writes every other sale —
+so the sale, its lines, its tenders, its stock movements and its stock
+levels are written exactly as an ordinary till sale is. A failure part-way
+through leaves **zero** rows behind: no sale, no stock movement, and the
+quotation still `accepted`. The sale is a **new** document; the quotation
+is marked `converted` and `converted_sale_id` names the sale.
+
+**The conversion needs the right to raise a sale.** Turning a quote into a
+sale is raising a sale, so it is gated on `sales.create` rather than
+`sales.manage_quotations`. A staff member who may work a quotation but
+may not ring one up can read the quote and cannot convert it — and the
+test proves both halves.
 
 **The three stock documents were a missing endpoint, and it is now closed.**
 The tables, the models, the schemas, the services and the routes all

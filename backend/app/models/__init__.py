@@ -18,7 +18,8 @@ Finance group's remaining three tables — `expenses`, `income_entries` and
 `financial_transactions` — the register sessions, movements and the
 financial ledger the reports read. Phase 9 adds the **three stock write
 documents** — `stock_adjustments`, `stock_transfers` and `stock_counts`,
-with their line tables.
+with their line tables — and, in Wave 5, the **quotations** —
+`quotations` and `quotation_items`, a priced draft that reserves no stock.
 """
 
 from app.models.audit_chain_state import AuditChainState
@@ -69,6 +70,7 @@ from app.models.purchase_orders import PurchaseOrder
 from app.models.purchase_return_items import PurchaseReturnItem
 from app.models.purchase_returns import PurchaseReturn
 from app.models.purchases import Purchase
+from app.models.quotations import Quotation, QuotationItem
 from app.models.role_permissions import RolePermission
 from app.models.roles import Role
 from app.models.sale_items import SaleItem
@@ -140,6 +142,8 @@ __all__ = [
     "PurchaseOrderItem",
     "PurchaseReturn",
     "PurchaseReturnItem",
+    "Quotation",
+    "QuotationItem",
     "Role",
     "RolePermission",
     "Sale",

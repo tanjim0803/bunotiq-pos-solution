@@ -44,7 +44,7 @@ APP_VERSION = "1.0.0"
 #: Every migration that is added must bump this. A forgotten bump is
 #: the failure the check exists to catch, so the check is written to
 #: be exact rather than forgiving.
-EXPECTED_SCHEMA_REVISION = "0014_stock_write_documents"
+EXPECTED_SCHEMA_REVISION = "0015_quotations"
 
 
 @dataclass(frozen=True)

@@ -108,11 +108,19 @@ export function SelectField({
   placeholder,
   className,
   id,
+  value,
   defaultValue = "",
   ...props
 }: SelectFieldProps) {
   const autoId = useId();
   const fieldId = id ?? autoId;
+
+  // A **controlled** select must not also carry a `defaultValue`.
+  // React warns about the two together, and the `defaultValue` wins —
+  // so the field would silently ignore the value it was given and show
+  // its first option instead. A caller that passes `value` gets a
+  // controlled select and nothing else.
+  const controlProps = value !== undefined ? { value } : { defaultValue };
 
   return (
     <div className={cn("min-w-0", className)}>
@@ -120,8 +128,8 @@ export function SelectField({
       <div className="relative">
         <select
           id={fieldId}
-          defaultValue={defaultValue}
           className={selectClass}
+          {...controlProps}
           {...props}
         >
           {placeholder ? (

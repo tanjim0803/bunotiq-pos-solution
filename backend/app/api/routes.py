@@ -20,6 +20,7 @@ from app.api.routers import (
     health,
     prescriptions,
     purchasing,
+    quotations,
     reports,
     roles,
     sales,
@@ -43,6 +44,7 @@ master_router.include_router(catalogue.router)
 master_router.include_router(stock.router)
 master_router.include_router(stock_documents.router)
 master_router.include_router(sales.router)
+master_router.include_router(quotations.router)
 master_router.include_router(customers.router)
 master_router.include_router(purchasing.router)
 master_router.include_router(prescriptions.router)

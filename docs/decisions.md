@@ -99,6 +99,10 @@ notifications, the bank account, the notification preferences and the
 appearance settings. These are the five entries still listed in the
 frontend's `UNAVAILABLE_ENDPOINTS`.
 
+**A fourth is now closed** — the **quotations**, in Phase 9 Wave 5 — so
+**four remain**: notifications, the bank account, the notification
+preferences and the appearance settings. The rule still governs the four.
+
 ---
 
 ## The decisions
@@ -611,8 +615,12 @@ an invoice, the books would show revenue that never existed.
 
 **Blocks.** Phase 6 (customers, purchases, prescriptions) — F-69 in
 `docs/features-planning.md`, and the quotation table work.
-**Shipped** in Phase 6 for the purchasing side: quotations are Phase 8, and
-the purchase-order line editor is built.
+**Shipped** in Phase 6 for the purchasing side, and **in Phase 9 Wave 5**
+for the sell side: the two tables (migration `0015_quotations`), the
+service, the eight routes and the `/sales/quotations` screen are built.
+The conversion is one transaction — it calls `sale_service.post_sale()`
+inside the same transaction — and is gated on `sales.create`, because
+turning a quote into a sale is a sale.
 
 **Revisit when.** The pilot wants quotations to hold a price for a period
 long enough to be honoured at conversion.

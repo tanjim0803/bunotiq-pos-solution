@@ -42,15 +42,15 @@ them is out of scope.
 
 | Layer | State |
 |---|---|
-| `frontend/` | **Wired against the API.** 62 pages, design system, every screen reading the server's answer. 188 tests. The catalogue holds **1309 keys** in two locales. |
-| `backend/` | **Built.** 179 live endpoints, FastAPI, async SQLAlchemy, Alembic at head `0014`, PostgreSQL 16. |
-| Database | 67 tables, 923 columns, 164 foreign keys, 69 permissions in 15 groups. Migrations run and round-trip against PostgreSQL. |
+| `frontend/` | **Wired against the API.** 62 pages, design system, every screen reading the server's answer. 196 tests. The catalogue holds **1351 keys** in two locales. |
+| `backend/` | **Built.** 187 live endpoints, FastAPI, async SQLAlchemy, Alembic at head `0015`, PostgreSQL 16. |
+| Database | 68 tables, 957 columns, 172 foreign keys, 69 permissions in 15 groups. Migrations run and round-trip against PostgreSQL. |
 | Auth | Opaque server-side sessions, Argon2id, server-enforced RBAC on every route, CSRF, device approval, 2FA. |
-| Tests | 1000 backend tests, 188 frontend tests. |
+| Tests | 1042 backend tests, 196 frontend tests. |
 | i18n | `en` and `bn`, identical key sets and placeholders, enforced by `npm run check:messages`. |
 | Offline | Dexie with 17 stores, the outbox, the sync engine, the service worker, the PWA shell. |
 
-**What is not done.** Five areas have **no endpoint**, and the screens
+**What is not done.** Four areas have **no endpoint**, and the screens
 for them say so on the screen rather than inventing data — see
 `docs/api-contracts.md` §19 and **DEC-33**. Two of the original eleven
 gaps were closed in Phase 9 alongside the tax rules: the **pharmacy
@@ -59,7 +59,8 @@ policy** (`GET /api/v1/settings/security`, read-only — the policy is
 enforced in code, so a client toggle would not change it; see DEC-36).
 The **three stock writes** were closed in Phase 9 Wave 4 — the adjustments,
 the transfers and the counts now have their endpoints and their screens
-(DEC-37).
+(DEC-37). The **quotations** were closed in Phase 9 Wave 5 — the priced
+draft now has its eight routes, its two tables and its screen (DEC-14).
 The `stock_status=low` filter is **closed** as of Phase 9: it works, and
 an unrecognised value is a `422` rather than a filter that quietly returns
 everything.
@@ -177,11 +178,12 @@ bunotiq-pos-solution/
 > `docs/data-dictionary.md`; the relationships are drawn in
 > `docs/database-erd.html`.
 >
-> **66 of the 70 are built.** Phases 1–7 are migrated, and the three stock
-> documents came with the Phase 9 Wave 4 migration `0014`. The 4 remaining
-> tables are the Phase 8 Notification and quotation tables.
-> The live schema at head `0014` carries
-> **67 tables · 923 columns · 164 foreign keys** — the 67th is
+> **68 of the 70 are built.** Phases 1–7 are migrated, the three stock
+> documents came with the Phase 9 Wave 4 migration `0014`, and the two
+> quotation tables came with the Phase 9 Wave 5 migration `0015`. The 2
+> remaining tables are the Phase 8 Notification tables.
+> The live schema at head `0015` carries
+> **68 tables · 957 columns · 172 foreign keys** — the 69th is
 > `audit_chain_state`, an internal table from migration `0011` that is not
 > part of this contract.
 
@@ -1412,6 +1414,69 @@ transfer actually has. The counts page offers **post**, which is what
 snapshots the quantity and writes the movements. The three
 `UNAVAILABLE_ENDPOINTS` entries are gone.
 
+### 13.5 What shipped in Phase 9 — Wave 5: the quotations
+
+Wave 5 is the **quotation** — the priced offer that is not a sale. The
+contract had specified it in detail (§5.7) and the data dictionary had
+specified its columns (§9.6–§9.7), but there was no table, no model, no
+service and no route. The two pieces that *were* already in place are the
+permission key `sales.manage_quotations` and the `QUO-` number-sequence
+prefix, seeded in migration `0001` — so the rights and the number were
+there and the document was not.
+
+**The schema.** Migration `0015_quotations` creates `quotations` (21
+columns) and `quotation_items` (17 columns) and seeds nothing, because the
+`QUO-` sequence was already seeded. The live schema at head `0015` is
+**68 tables · 957 columns · 172 foreign keys · 69 permissions in 15 groups ·
+19 number sequences · 5 roles · 6 customer groups**.
+
+**A quotation is a priced draft (DEC-14).** It reserves **no** stock and
+posts **nothing** to the ledger. It writes no `stock_movements` row and
+changes no `stock_levels` row. The line's `available_quantity` is a
+**display snapshot** taken at quote time — not a reservation, and not a live
+figure. A month of unanswered quotations must not hold the shop's shelves.
+
+**The server prices the quotation, and the request cannot even try.** The
+request schema carries no price, no tax and no total, so a client-sent price
+is **refused at the edge** rather than ignored (ACC-16). The only figure the
+client sends is the **discount**, and it travels as an *intent* — a
+**percentage number** (`10.0000` = 10%), not a rate. The price, the tax and
+the four totals are computed by `pricing_service` from the batch's price and
+the resolved tax rule.
+
+**The money freezes the moment the quote leaves `draft`.** The customer has
+been told a price, so a correction is a **new** quotation, never an `UPDATE`
+of the old one. Migration `0015` adds `bunotiq_quotation_immutable()` for the
+header and `bunotiq_quotation_line_frozen()` for the lines; the header
+trigger fires on the state the row is **leaving**, so a draft may be edited
+and a sent quotation may not. Only the documented transitions are permitted
+(`draft → sent` / `rejected` / `expired`, `sent → accepted` / `rejected` /
+`expired`, `accepted → converted`), a no-op `UPDATE` is refused, and
+`sent_at`, `responded_at` and `converted_at` are exempt because they are
+written by the very transition that sets them.
+
+**The conversion is one transaction.** `POST /quotations/{id}/convert-to-sale`
+turns an **accepted** quotation into a sale by calling `sale_service.post_sale()`
+inside the same transaction — the sale, its lines and its movements are
+written together, or nothing is. A quotation is a promise; the sale is the
+fact, so the sale is a **new** document and the quotation is marked
+`converted` with `converted_sale_id` naming it. The conversion is gated on
+`sales.create` — turning a quote into a sale is a sale — and a repeat of the
+same `Idempotency-Key` returns the original sale rather than posting a
+second one.
+
+**An unsent quote still lapses.** A nightly job marks any quotation whose
+`valid_until` has passed `expired`, so a quote left open does not sit
+looking live forever.
+
+**The frontend now lists the server's quotations.** The `/sales/quotations`
+page was a placeholder that said the endpoint did not exist; it now shows the
+server's rows, the server's statuses and the server's money, and the row
+menu offers **only** the moves the status allows — a `draft` can be sent, a
+`sent` quote can be accepted or rejected, an `accepted` quote can be
+converted, and a `converted` one has nothing left to do. The
+`UNAVAILABLE_ENDPOINTS.quotations` entry is gone.
+
 ### Frontend integration sequence
 
 1. Typed API client and common error handler.
@@ -1561,6 +1626,8 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 31 | ~~The three stock writes had no endpoint, so the adjustments, transfers and counts pages were `UnavailablePanel``s~~ — **fixed in Phase 9 Wave 4**: the six tables, the services, the router and the three pages are built; the transfer page can move the stock (dispatch **and** receive) and the count page can post the count | `app/api/routers/stock_documents.py`, `inventory/adjustments`, `inventory/transfers`, `inventory/counts` |
 | 32 | ~~The transfers page had no way to move stock at all~~ — **fixed in Phase 9 Wave 4**: a transfer has two acts and the page now offers both — *dispatch* takes the quantity out of the source, *receive* puts it into the destination | `inventory/transfers` |
 | 33 | ~~The counts page could not post the count, and posting is what snapshots the system's quantity and writes the movements~~ — **fixed in Phase 9 Wave 4**: a draft count offers **post**, and the count's variance is signed — a shortfall is negative | `inventory/counts` |
+| 34 | ~~The quotations had no endpoint, so `/sales/quotations` was an `UnavailablePanel`~~ — **fixed in Phase 9 Wave 5**: the two tables, the service, the eight routes and the page are built; the screen lists the server's quotations and the row menu offers only the moves the status allows | `app/api/routers/quotations.py`, `sales/quotations` |
+| 35 | ~~The quotations page had no way to raise a quote, and a quote the customer took had no way to become a sale~~ — **fixed in Phase 9 Wave 5**: the form raises a **draft** with no price field (the server prices it, ACC-16), and an **accepted** quotation converts to a sale in **one transaction** | `components/quotations`, `app/services/quotation_service.py` |
 
 ---
 

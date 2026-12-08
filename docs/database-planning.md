@@ -147,11 +147,11 @@ second record.
 require. Every table is listed here; §3 details each one. The additions are
 marked ▲ and each is justified in its own section.
 
-**Built so far:** 66 of the 70. The 4 that are specified but not yet in
-the database are the remaining Phase 8 tables — `quotations`,
-`quotation_items`, `notifications` and `notification_recipients`. The live
-figures at head `0014` are **67 tables · 923 columns · 164 foreign keys** —
-the 67th table is `audit_chain_state`, an internal table from migration
+**Built so far:** 68 of the 70. The 2 that are specified but not yet in
+the database are the remaining Phase 8 tables — `notifications` and
+`notification_recipients`. The live
+figures at head `0015` are **68 tables · 957 columns · 172 foreign keys** —
+the 69th table is `audit_chain_state`, an internal table from migration
 `0011` that is not part of this contract.
 
 | # | Group | Table | Purpose | Key relationships |
@@ -1726,13 +1726,26 @@ Quotation header. A quotation is a **priced draft, not a reservation**
 | `converted_sale_id` | `UUID` | NULL, FK → `sales.id` | The sale it became |
 | `notes` | `TEXT` | NULL | Notes |
 | `terms` | `TEXT` | NULL | Terms printed on the quote |
+| `rejection_reason` | `TEXT` | NULL | Why the customer declined. Not part of the quoted terms, so it has its own column rather than being written into `notes` |
 | `created_by` | `UUID` | NN, FK → `staff_members.id` | Author |
+| `sent_at` | `TIMESTAMPTZ` | NULL | When the quote was sent to the customer |
+| `responded_at` | `TIMESTAMPTZ` | NULL | When the customer answered |
+| `converted_at` | `TIMESTAMPTZ` | NULL | When the quote became a sale |
 | `created_at` | `TIMESTAMPTZ` | NN | Insert time |
 | `updated_at` | `TIMESTAMPTZ` | NN | Last update |
 
 **Constraints:** `CHECK (status IN ('draft','sent','accepted','rejected','expired','converted'))`;
+`CHECK (subtotal >= 0)`; `CHECK (discount_total >= 0)`; `CHECK (tax_total >= 0)`;
 `CHECK (grand_total >= 0)`.
-**Indexes:** `UQ (quotation_number)`; `IDX (customer_id)`; `IDX (status, quotation_date DESC)`.
+**Indexes:** `UQ (quotation_number)`; `IDX (customer_id)`; `IDX (status, quotation_date)`.
+**Guards:** `trg_quotations_immutable` — a **restricted** trigger, not the blanket
+append-only guard. A quotation's status moves, so `UPDATE` is permitted; what is
+refused is everything else. The money freezes the moment the row leaves `draft`;
+only the documented transitions are allowed (`draft → sent` / `rejected` /
+`expired`, `sent → accepted` / `rejected` / `expired`, `accepted → converted`);
+a no-op `UPDATE` is refused; `DELETE` is refused; and `sent_at`, `responded_at`
+and `converted_at` are exempt because they are written by the very transition
+that sets them.
 **Notes:** A quotation **reserves no stock**. There is no `quantity_reserved`
 effect from a quotation.
 
@@ -1749,19 +1762,28 @@ Quotation lines.
 | `quantity` | `NUMERIC(14,3)` | NN | Quantity quoted |
 | `unit_id` | `UUID` | NN, FK → `units.id` | The unit |
 | `unit_price` | `NUMERIC(14,2)` | NN | The quoted price |
-| `discount_percent` | `NUMERIC(7,4)` | NN, DEFAULT `0` | Discount rate |
+| `discount_percent` | `NUMERIC(7,4)` | NN, DEFAULT `0` | The discount, as a **percentage number** — `10.0000` is 10% |
 | `discount_amount` | `NUMERIC(14,2)` | NN, DEFAULT `0` | Discount amount |
-| `tax_rate` | `NUMERIC(7,4)` | NN, DEFAULT `0` | Tax rate |
+| `tax_rate` | `NUMERIC(7,4)` | NN, DEFAULT `0` | The rate, as a **ratio** — `0.1500` is 15%. A snapshot of the rule at quote time |
 | `tax_amount` | `NUMERIC(14,2)` | NN, DEFAULT `0` | Tax amount |
 | `line_total` | `NUMERIC(14,2)` | NN | Line total |
-| `medicine_name_snapshot` | `VARCHAR(250)` | NN | Name as quoted |
+| `medicine_name_snapshot` | `VARCHAR(250)` | NN | Name as quoted. A later rename does not rewrite the quote |
 | `available_quantity` | `NUMERIC(14,3)` | NULL, DEFAULT `0` | Stock snapshot at quote time. Informational only |
 | `notes` | `TEXT` | NULL | Line notes |
 | `sort_order` | `INTEGER` | NN, DEFAULT `0` | Display order |
 | `created_at` | `TIMESTAMPTZ` | NN | Insert time |
 
-**Constraints:** `CHECK (quantity > 0)`; `CHECK (unit_price >= 0)`.
-**Indexes:** `IDX (quotation_id)`; `IDX (medicine_id)`.
+**Constraints:** `CHECK (quantity > 0)`; `CHECK (unit_price >= 0)`;
+`CHECK (discount_percent >= 0 AND discount_percent <= 100)`;
+`CHECK (discount_amount >= 0)`; `CHECK (tax_rate >= 0 AND tax_rate <= 1)`;
+`CHECK (tax_amount >= 0)`; `CHECK (line_total >= 0)`.
+**Indexes:** `IDX (quotation_id)`; `IDX (medicine_id)`; `IDX (batch_id)`.
+**Guards:** `trg_quotation_items_append_only` — a **parent-aware** guard. The
+lines are frozen once the quotation leaves `draft`; while it is a draft they may
+still change, because editing a draft replaces its lines wholesale. The parent
+is read with `SELECT … FOR UPDATE` inside the trigger, and the read happens
+**before** the `DELETE` refusal — refusing the delete first would make a draft
+uneditable.
 **Notes:** `available_quantity` is a **display snapshot**, not a reservation and
 not a live figure. A quotation never reserves stock.
 
@@ -2547,10 +2569,10 @@ silently misses it.
 
 ## 9. Index and constraint summary
 
-Measured from a freshly migrated database at head `0014` — the 66 contract
-tables carry **271 indexes, 164 foreign keys, 827 check constraints and 17
-unique constraints**. The remaining 4 tables will add roughly 20 more indexes
-and 20 more check constraints when they are built. (A 68th table,
+Measured from a freshly migrated database at head `0015` — the 68 contract
+tables carry **277 indexes, 172 foreign keys, 861 check constraints and 17
+unique constraints**. The remaining 2 tables will add roughly 10 more indexes
+and 10 more check constraints when they are built. (A 69th table,
 `audit_chain_state`, comes from migration `0011` and is not part of this
 contract; `alembic_version` is Alembic's own.)
 
@@ -2558,13 +2580,13 @@ The categories are:
 
 | Kind | Count | Purpose |
 |---|---|---|
-| Primary keys | 67 | `id UUID` on every table, plus `alembic_version` |
-| Foreign keys | 164 | Every FK is indexed; unindexed FKs slow joins and cascade checks |
+| Primary keys | 68 | `id UUID` on every table, plus `alembic_version` |
+| Foreign keys | 172 | Every FK is indexed; unindexed FKs slow joins and cascade checks |
 | Unique constraints | 17 | Business codes, idempotency keys, natural keys |
 | Reporting indexes | ~30 | `created_at DESC`, `business_date DESC`, category+date composites |
 | Search indexes | ~8 | GIN trigram on `medicines`, GIN on `search_text`, barcode exact lookup |
 | Partial indexes | ~12 | Active/undeleted rows, open sessions, active batches by expiry |
-| Check constraints | 827 | Enumerations, non-negative amounts, positive quantities, date ordering, `include_phi` |
+| Check constraints | 861 | Enumerations, non-negative amounts, positive quantities, date ordering, `include_phi` |
 
 **Every check constraint that encodes a domain rule is listed in its table's
 notes.** The ones that matter most:
@@ -2689,7 +2711,7 @@ describe it:
 
 | Document | What it is | How it is kept in step |
 |---|---|---|
-| `docs/database-erd.html` | The interactive entity relationship diagram — 70 tables, 964 columns, 179 foreign keys | Hand-maintained; the figures are the contract's |
+| `docs/database-erd.html` | The interactive entity relationship diagram — 70 tables, 970 columns, 179 foreign keys | Hand-maintained; the figures are the contract's |
 | `docs/data-dictionary.md` | Every column, typed, constrained and described | Hand-maintained |
 
 > **There is no generator.** An earlier revision of this plan described a

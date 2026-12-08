@@ -5,8 +5,9 @@
  *
  * **A screen that lies is worse than a screen that admits it.** The
  * contract specifies stock adjustments, transfers, counts, quotations,
- * notifications and tax rules, and the backend tables are marked
- * "Phase 8+, specified but not built" — there is no endpoint to call.
+ * notifications and tax rules, and each of those was at some point
+ * marked "Phase 8+, specified but not built" — there was no endpoint
+ * to call.
  *
  * The three honest options were: hide the screen, show it with fake
  * rows, or show it and say what is missing. Hiding the screen breaks a
@@ -16,6 +17,13 @@
  *
  * The panel names the endpoint, because "it is not built yet" is a
  * vague thing to hear and `POST /stock-adjustments` is a precise one.
+ *
+ * **Most of what this panel was for is now built.** The tax rules, the
+ * stock adjustments, the transfers, the counts and the quotations each
+ * have their endpoint and their real screen. What is left is the
+ * notifications and the notification preferences — the panel is still
+ * the honest answer for those, and still the one the contract asks
+ * for (DEC-33).
  */
 
 import { Wrench } from "lucide-react";

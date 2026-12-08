@@ -15,8 +15,8 @@
  *   server's figures.
  * - A sale with a **balance due** shows the due, and the totals are
  *   never recomputed here.
- * - The **quotations page says the endpoint is missing** rather than
- *   showing invented quotes.
+ * - The **quotations page lists the server's quotations** — the
+ *   endpoint was built in Wave 5, so the placeholder is gone.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +24,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MessageProvider } from "@/components/offline/message-provider";
 import type { SaleListItem } from "@/lib/api/sales";
 import type { SaleReceipt } from "@/lib/api/sales";
+import type { QuotationListItem } from "@/lib/api/quotations";
 
 // The sales screen links elsewhere (to the invoice), so it reaches for
 // the app router. There is no router in a unit test, and the router is
@@ -39,6 +40,9 @@ let sales: SaleListItem[] = [];
 
 /** The receipt the server returns. */
 let receipt: SaleReceipt | null = null;
+
+/** The quotations the server returns. */
+let quotations: QuotationListItem[] = [];
 
 /** The query the list was called with. */
 let lastQuery: Record<string, unknown> = {};
@@ -138,6 +142,32 @@ function receiptPayload(overrides: Partial<SaleReceipt> = {}): SaleReceipt {
   };
 }
 
+/** A quotation, as the server returns it in the list. */
+function quotation(
+  overrides: Partial<QuotationListItem> = {},
+): QuotationListItem {
+  return {
+    id: "88888888-8888-8888-8888-888888888888",
+    quotation_number: "QUO-2026-0001",
+    status: "draft",
+    customer_id: "22222222-2222-2222-2222-222222222222",
+    customer_name: "Rupa Begum",
+    location_id: "33333333-3333-3333-3333-333333333333",
+    currency_code: "BDT",
+    subtotal: "500.00",
+    discount_total: "0.00",
+    tax_total: "0.00",
+    grand_total: "500.00",
+    quotation_date: "2026-12-07",
+    valid_until: "2026-12-21",
+    converted_sale_id: null,
+    created_by: "44444444-4444-4444-4444-444444444444",
+    created_at: "2026-12-07T10:30:00Z",
+    item_count: 2,
+    ...overrides,
+  };
+}
+
 beforeEach(() => {
   sales = [
     sale(),
@@ -155,6 +185,16 @@ beforeEach(() => {
       sale_number: "INV-2026-0003",
       status: "voided",
       payment_status: "refunded",
+    }),
+  ];
+  quotations = [
+    quotation(),
+    quotation({
+      id: "77777777-7777-7777-7777-777777777777",
+      quotation_number: "QUO-2026-0002",
+      status: "sent",
+      customer_name: null,
+      grand_total: "250.00",
     }),
   ];
   receipt = receiptPayload();
@@ -196,6 +236,19 @@ async function stubApi() {  vi.doMock("@/lib/api/sales", async () => {
       getSaleReceipt: vi.fn(async () => {
         if (receiptFails) throw new Error("sale.not_found");
         return { data: receipt };
+      }),
+    };
+  });
+
+  vi.doMock("@/lib/api/quotations", async () => {
+    const actual = await vi.importActual<
+      typeof import("@/lib/api/quotations")
+    >("@/lib/api/quotations");
+    return {
+      ...actual,
+      listQuotations: vi.fn(async (query?: Record<string, unknown>) => {
+        lastQuery = query ?? {};
+        return quotations;
       }),
     };
   });
@@ -359,24 +412,21 @@ describe("the invoices page", () => {
 });
 
 describe("the quotations page", () => {
-  it("says the endpoint is missing rather than showing invented quotes", async () => {
+  it("lists the quotations the server returned", async () => {
+    await stubApi();
     const { default: Page } = await import(
       "@/app/(dashboard)/sales/quotations/page"
     );
     renderPage(Page);
 
     await waitFor(() => {
-      expect(
-        screen.getByText(/not available in this build/i),
-      ).toBeTruthy();
+      expect(screen.getByText("QUO-2026-0001")).toBeTruthy();
     });
 
-    // The missing endpoint is named, so whoever picks this up knows
-    // exactly what to build.
-    expect(screen.getByText("/quotations")).toBeTruthy();
+    expect(screen.getByText("QUO-2026-0002")).toBeTruthy();
 
-    // And no invented quotation is shown.
-    expect(screen.queryByText(/QUO-001/)).toBeNull();
-    expect(screen.queryByText(/City Hospital/)).toBeNull();
+    // A walk-in quotation names no customer, and says so rather than
+    // showing an empty cell.
+    expect(screen.getByText("Walk-in customer")).toBeTruthy();
   });
 });

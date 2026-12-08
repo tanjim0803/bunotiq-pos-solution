@@ -560,16 +560,16 @@
           truth for column detail.
         </p>
         <p class="lede">
-          <strong>60 of the 70 are built.</strong> This diagram is the full
-          contract; the 10 tables still to come are the Phase 8 Notification,
-          quotation and stock-counting tables. The live schema at
-          head <code>0010</code> carries 61 tables, 835 columns and 145 foreign
+          <strong>68 of the 70 are built.</strong> This diagram is the full
+          contract; the 2 tables still to come are the Phase 8 Notification
+          tables. The live schema at
+          head <code>0015</code> carries 68 tables, 957 columns and 172 foreign
           keys.
         </p>
       </div>
       <div class="stats">
         <div class="stat"><b id="sTables">70</b><span>Tables</span></div>
-        <div class="stat"><b id="sCols">964</b><span>Columns</span></div>
+        <div class="stat"><b id="sCols">970</b><span>Columns</span></div>
         <div class="stat"><b id="sFks">179</b><span>Foreign keys</span></div>
         <div class="stat"><b id="sGroups">11</b><span>Groups</span></div>
       </div>
@@ -9571,6 +9571,15 @@
      "enum": []
     },
     {
+     "name": "rejection_reason",
+     "type": "TEXT",
+     "attrs": [],
+     "raw_attrs": "NULL",
+     "purpose": "Why the customer declined. Not part of the quoted terms, so it has its own column rather than being written into `notes`",
+     "raw_purpose": "Why the customer declined. Not part of the quoted terms, so it has its own column rather than being written into `notes`",
+     "enum": []
+    },
+    {
      "name": "created_by",
      "type": "UUID",
      "attrs": [
@@ -9580,6 +9589,33 @@
      "raw_attrs": "NN, FK → `staff_members.id`",
      "purpose": "Author",
      "raw_purpose": "Author",
+     "enum": []
+    },
+    {
+     "name": "sent_at",
+     "type": "TIMESTAMPTZ",
+     "attrs": [],
+     "raw_attrs": "NULL",
+     "purpose": "When the quote was sent to the customer",
+     "raw_purpose": "When the quote was sent to the customer",
+     "enum": []
+    },
+    {
+     "name": "responded_at",
+     "type": "TIMESTAMPTZ",
+     "attrs": [],
+     "raw_attrs": "NULL",
+     "purpose": "When the customer answered",
+     "raw_purpose": "When the customer answered",
+     "enum": []
+    },
+    {
+     "name": "converted_at",
+     "type": "TIMESTAMPTZ",
+     "attrs": [],
+     "raw_attrs": "NULL",
+     "purpose": "When the quote became a sale",
+     "raw_purpose": "When the quote became a sale",
      "enum": []
     },
     {
@@ -9605,9 +9641,9 @@
      "enum": []
     }
    ],
-   "notes": "A quotation reserves no stock. There is no quantity_reserved effect from a quotation.",
-   "indexes": "UQ (quotation_number); IDX (customer_id); IDX (status, quotation_date DESC).",
-   "constraints": "CHECK (status IN ('draft','sent','accepted','rejected','expired','converted')); CHECK (grand_total >= 0).",
+   "notes": "A quotation reserves no stock. There is no quantity_reserved effect from a quotation. The restricted trigger `trg_quotations_immutable` freezes the money the moment the row leaves `draft`, permits only the documented status transitions, refuses a no-op UPDATE and refuses DELETE; `sent_at`, `responded_at` and `converted_at` are exempt because they are written by the very transition that sets them.",
+   "indexes": "UQ (quotation_number); IDX (customer_id); IDX (status, quotation_date).",
+   "constraints": "CHECK (status IN ('draft','sent','accepted','rejected','expired','converted')); CHECK (subtotal >= 0); CHECK (discount_total >= 0); CHECK (tax_total >= 0); CHECK (grand_total >= 0).",
    "relationships": "",
    "fks": [
     {
@@ -9723,8 +9759,8 @@
       "NN"
      ],
      "raw_attrs": "NN, DEFAULT `0`",
-     "purpose": "Discount rate",
-     "raw_purpose": "Discount rate",
+     "purpose": "The discount, as a percentage number — 10.0000 is 10%",
+     "raw_purpose": "The discount, as a **percentage number** — `10.0000` is 10%",
      "enum": []
     },
     {
@@ -9745,8 +9781,8 @@
       "NN"
      ],
      "raw_attrs": "NN, DEFAULT `0`",
-     "purpose": "Tax rate",
-     "raw_purpose": "Tax rate",
+     "purpose": "The rate, as a ratio — 0.1500 is 15%. A snapshot of the rule at quote time",
+     "raw_purpose": "The rate, as a **ratio** — `0.1500` is 15%. A snapshot of the rule at quote time",
      "enum": []
     },
     {
@@ -9778,8 +9814,8 @@
       "NN"
      ],
      "raw_attrs": "NN",
-     "purpose": "Name as quoted",
-     "raw_purpose": "Name as quoted",
+     "purpose": "Name as quoted. A later rename does not rewrite the quote",
+     "raw_purpose": "Name as quoted. A later rename does not rewrite the quote",
      "enum": []
     },
     {
@@ -9823,9 +9859,9 @@
      "enum": []
     }
    ],
-   "notes": "available_quantity is a display snapshot, not a reservation and not a live figure. A quotation never reserves stock.",
-   "indexes": "IDX (quotation_id); IDX (medicine_id).",
-   "constraints": "CHECK (quantity > 0); CHECK (unit_price >= 0).",
+   "notes": "available_quantity is a display snapshot, not a reservation and not a live figure. A quotation never reserves stock. The parent-aware trigger `trg_quotation_items_append_only` freezes the lines once the quotation leaves `draft`; while it is a draft they may still change, because editing a draft replaces its lines wholesale.",
+   "indexes": "IDX (quotation_id); IDX (medicine_id); IDX (batch_id).",
+   "constraints": "CHECK (quantity > 0); CHECK (unit_price >= 0); CHECK (discount_percent >= 0 AND discount_percent <= 100); CHECK (discount_amount >= 0); CHECK (tax_rate >= 0 AND tax_rate <= 1); CHECK (tax_amount >= 0); CHECK (line_total >= 0).",
    "relationships": "",
    "fks": [
     {

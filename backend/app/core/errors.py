@@ -108,6 +108,14 @@ ERROR_CODES: dict[str, int] = {
     "prescription.attachment_too_large": 422,
     "prescription.attachment_type_rejected": 422,
     "prescription.attachment_not_found": 404,
+    # Quotation
+    "quotation.not_found": 404,
+    "quotation.not_editable": 409,
+    "quotation.not_sendable": 409,
+    "quotation.not_acceptable": 409,
+    "quotation.not_rejectable": 409,
+    "quotation.not_convertible": 409,
+    "quotation.expired": 409,
     # Purchase and supplier
     "purchase.not_found": 404,
     "purchase.not_posted": 422,
