@@ -3,7 +3,8 @@
 **The quantities and the money travel as strings**, the way every other
 figure in this API travels. A money-shaped number that goes through
 `JSON.parse` is a float, and a float does not survive the round trip
-through a database that holds `NUMERIC(14,3)`.
+through a database that holds `NUMERIC(14,2)`. A quantity is a whole
+number of units — `10`, never `10.000`.
 
 **The request bodies are `extra="forbid"`.** A request naming a field the
 server does not have — a typo like `batch` instead of `batch_id`, or a
@@ -20,7 +21,6 @@ it can check (api-contracts §4.3).
 
 import uuid
 from datetime import date
-from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -45,7 +45,7 @@ class StockAdjustmentItemCreate(BaseModel):
 
     medicine_id: uuid.UUID
     batch_id: uuid.UUID
-    quantity: Decimal = Field(gt=0, description="The magnitude of the change.")
+    quantity: int = Field(gt=0, description="The magnitude of the change.")
     reason_note: str | None = Field(default=None, max_length=500)
 
 
@@ -121,7 +121,7 @@ class StockTransferItemCreate(BaseModel):
 
     medicine_id: uuid.UUID
     batch_id: uuid.UUID
-    quantity: Decimal = Field(gt=0)
+    quantity: int = Field(gt=0)
     unit_id: uuid.UUID
 
 
@@ -195,7 +195,7 @@ class StockCountItemCreate(BaseModel):
 
     medicine_id: uuid.UUID
     batch_id: uuid.UUID
-    counted_quantity: Decimal | None = Field(
+    counted_quantity: int | None = Field(
         default=None,
         ge=0,
         description="What was physically counted. Null means not counted.",

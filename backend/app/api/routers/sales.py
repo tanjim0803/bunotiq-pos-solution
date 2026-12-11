@@ -276,12 +276,17 @@ async def validate_sale(
 
     **Line-level problems are returned in the body, not as an HTTP error**,
     so the cart can show all of them at once (api-contracts §5.1).
+
+    The answer is wrapped in the `{"data": ...}` envelope, like every
+    other endpoint. The till reads `data.totals` and `data.items`; a bare
+    object here left the cart showing zero for every figure.
     """
-    return await sale_service.validate_cart(
+    payload = await sale_service.validate_cart(
         session,
         body,
         may_override=user.has_permission(BATCH_OVERRIDE_PERMISSION),
     )
+    return {"data": payload}
 
 
 @router.post(

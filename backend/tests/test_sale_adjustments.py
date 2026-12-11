@@ -39,7 +39,7 @@ from app.models.sale_returns import SaleReturn
 from app.models.stock_movements import StockMovement
 
 
-async def _cart(medicine_id: str, *, quantity: str = "10.000") -> dict:
+async def _cart(medicine_id: str, *, quantity: str = "10") -> dict:
     """A cart body for one line."""
     units = await unit_ids()
     return {
@@ -58,7 +58,7 @@ async def _cart(medicine_id: str, *, quantity: str = "10.000") -> dict:
 async def _cash_body(
     medicine_id: str,
     *,
-    quantity: str = "10.000",
+    quantity: str = "10",
     amount: str = "125.00",
     owner_id: str,
 ) -> dict:
@@ -81,7 +81,7 @@ async def _post_sale(client, headers, body) -> dict:
     return response.json()["data"]
 
 
-async def _a_sale(client, headers, owner, *, quantity="10.000", amount="125.00"):
+async def _a_sale(client, headers, owner, *, quantity="10", amount="125.00"):
     """A posted sale of ten boxes at 12.50, and the batch it came from."""
     medicine_id = await seed_medicine(selling_price="12.50")
     batch_id = await seed_batch(medicine_id)
@@ -113,7 +113,7 @@ async def _part_paid_sale(client, headers, owner, *, tendered="25.00") -> dict:
     await seed_stock(batch_id, on_hand="100")
 
     methods = await payment_method_ids()
-    body = await _cart(medicine_id, quantity="10.000")
+    body = await _cart(medicine_id, quantity="10")
     body["cash_register_session_id"] = await open_register_session(
         staff_member_id=str(owner["staff_member_id"])
     )
@@ -309,7 +309,7 @@ async def test_a_void_puts_the_stock_back(client, owner_client, owner) -> None:
 
     level = await stock_level_for(batch_id)
     assert level is not None
-    assert level.quantity_on_hand == Decimal("90.000")
+    assert level.quantity_on_hand == Decimal("90")
 
     response = await http_client.post(
         f"/api/v1/sales/{posted['id']}/void",
@@ -322,15 +322,15 @@ async def test_a_void_puts_the_stock_back(client, owner_client, owner) -> None:
 
     # The stock is back.
     level = await stock_level_for(batch_id)
-    assert level.quantity_on_hand == Decimal("100.000")
-    assert level.quantity_available == Decimal("100.000")
+    assert level.quantity_on_hand == Decimal("100")
+    assert level.quantity_available == Decimal("100")
 
     # The reversal is a **new** movement — the ledger is append-only.
     movements = await _movements_for(batch_id)
     assert len(movements) == 2
-    assert movements[0].quantity_delta == Decimal("-10.000")
-    assert movements[1].quantity_delta == Decimal("10.000")
-    assert movements[1].quantity_after == Decimal("100.000")
+    assert movements[0].quantity_delta == Decimal("-10")
+    assert movements[1].quantity_delta == Decimal("10")
+    assert movements[1].quantity_after == Decimal("100")
 
 
 @pytest.mark.asyncio
@@ -420,8 +420,8 @@ async def test_a_sale_with_returns_cannot_be_voided(
             "items": [
                 {
                     "sale_item_id": str(item.id),
-                    "quantity": "1.000",
-                    "restock_quantity": "0.000",
+                    "quantity": "1",
+                    "restock_quantity": "0",
                     "disposition": "dispose",
                 }
             ],
@@ -498,8 +498,8 @@ async def test_a_return_refunds_from_the_original_line(
             "items": [
                 {
                     "sale_item_id": str(line.id),
-                    "quantity": "2.000",
-                    "restock_quantity": "0.000",
+                    "quantity": "2",
+                    "restock_quantity": "0",
                     "disposition": "dispose",
                 }
             ],
@@ -517,7 +517,7 @@ async def test_a_return_refunds_from_the_original_line(
     assert len(data["items"]) == 1
     assert data["items"][0]["unit_price"] == "12.50"
     assert data["items"][0]["line_total"] == "25.00"
-    assert data["items"][0]["quantity"] == "2.000"
+    assert data["items"][0]["quantity"] == "2"
 
 
 @pytest.mark.asyncio
@@ -539,8 +539,8 @@ async def test_an_approved_item_goes_back_on_the_shelf(
             "items": [
                 {
                     "sale_item_id": str(line.id),
-                    "quantity": "2.000",
-                    "restock_quantity": "2.000",
+                    "quantity": "2",
+                    "restock_quantity": "2",
                     "disposition": "return_to_stock",
                 }
             ],
@@ -552,12 +552,12 @@ async def test_an_approved_item_goes_back_on_the_shelf(
     assert response.status_code == 201, response.text
 
     level = await stock_level_for(batch_id)
-    assert level.quantity_on_hand == Decimal("92.000")
-    assert level.quantity_available == Decimal("92.000")
+    assert level.quantity_on_hand == Decimal("92")
+    assert level.quantity_available == Decimal("92")
 
     movements = await _movements_for(batch_id)
     assert len(movements) == 2
-    assert movements[1].quantity_delta == Decimal("2.000")
+    assert movements[1].quantity_delta == Decimal("2")
 
 
 @pytest.mark.asyncio
@@ -578,8 +578,8 @@ async def test_an_unapproved_item_changes_the_money_not_the_stock(
             "items": [
                 {
                     "sale_item_id": str(line.id),
-                    "quantity": "2.000",
-                    "restock_quantity": "0.000",
+                    "quantity": "2",
+                    "restock_quantity": "0",
                     "disposition": "quarantine",
                 }
             ],
@@ -592,7 +592,7 @@ async def test_an_unapproved_item_changes_the_money_not_the_stock(
 
     # The money moved; the shelf did not.
     level = await stock_level_for(batch_id)
-    assert level.quantity_on_hand == Decimal("90.000")
+    assert level.quantity_on_hand == Decimal("90")
 
     movements = await _movements_for(batch_id)
     assert len(movements) == 1
@@ -616,8 +616,8 @@ async def test_a_partial_return_leaves_the_sale_partially_returned(
             "items": [
                 {
                     "sale_item_id": str(line.id),
-                    "quantity": "2.000",
-                    "restock_quantity": "0.000",
+                    "quantity": "2",
+                    "restock_quantity": "0",
                     "disposition": "dispose",
                 }
             ],
@@ -651,8 +651,8 @@ async def test_a_full_return_marks_the_sale_returned(
             "items": [
                 {
                     "sale_item_id": str(line.id),
-                    "quantity": "10.000",
-                    "restock_quantity": "0.000",
+                    "quantity": "10",
+                    "restock_quantity": "0",
                     "disposition": "dispose",
                 }
             ],
@@ -687,8 +687,8 @@ async def test_more_than_was_sold_cannot_be_returned(
             "items": [
                 {
                     "sale_item_id": str(line.id),
-                    "quantity": "11.000",
-                    "restock_quantity": "0.000",
+                    "quantity": "11",
+                    "restock_quantity": "0",
                     "disposition": "dispose",
                 }
             ],
@@ -718,8 +718,8 @@ async def test_a_refund_above_what_was_paid_is_refused(
             "items": [
                 {
                     "sale_item_id": str(line.id),
-                    "quantity": "1.000",
-                    "restock_quantity": "0.000",
+                    "quantity": "1",
+                    "restock_quantity": "0",
                     "disposition": "dispose",
                 }
             ],
@@ -748,8 +748,8 @@ async def test_a_cash_refund_needs_approval(client, owner_client, owner) -> None
             "items": [
                 {
                     "sale_item_id": str(line.id),
-                    "quantity": "1.000",
-                    "restock_quantity": "0.000",
+                    "quantity": "1",
+                    "restock_quantity": "0",
                     "disposition": "dispose",
                 }
             ],
@@ -770,8 +770,8 @@ async def test_a_cash_refund_needs_approval(client, owner_client, owner) -> None
             "items": [
                 {
                     "sale_item_id": str(line.id),
-                    "quantity": "1.000",
-                    "restock_quantity": "0.000",
+                    "quantity": "1",
+                    "restock_quantity": "0",
                     "disposition": "dispose",
                 }
             ],
@@ -802,8 +802,8 @@ async def test_a_repeated_return_is_not_processed_twice(
         "items": [
             {
                 "sale_item_id": str(line.id),
-                "quantity": "2.000",
-                "restock_quantity": "0.000",
+                "quantity": "2",
+                "restock_quantity": "0",
                 "disposition": "dispose",
             }
         ],
@@ -857,8 +857,8 @@ async def test_a_return_against_an_unknown_sale_is_a_404(client, owner_client) -
             "items": [
                 {
                     "sale_item_id": str(uuid.uuid4()),
-                    "quantity": "1.000",
-                    "restock_quantity": "0.000",
+                    "quantity": "1",
+                    "restock_quantity": "0",
                     "disposition": "dispose",
                 }
             ],
@@ -890,8 +890,8 @@ async def test_a_return_against_a_line_of_another_sale_is_refused(
             "items": [
                 {
                     "sale_item_id": str(foreign_line.id),
-                    "quantity": "1.000",
-                    "restock_quantity": "0.000",
+                    "quantity": "1",
+                    "restock_quantity": "0",
                     "disposition": "dispose",
                 }
             ],
@@ -917,8 +917,8 @@ async def test_a_return_without_the_key_is_refused(client, owner_client, owner) 
             "items": [
                 {
                     "sale_item_id": str(line.id),
-                    "quantity": "1.000",
-                    "restock_quantity": "0.000",
+                    "quantity": "1",
+                    "restock_quantity": "0",
                     "disposition": "dispose",
                 }
             ],

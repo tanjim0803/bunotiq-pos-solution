@@ -400,7 +400,7 @@ permission key was invented, and no write was left without CSRF. Two
   with no stock at all is the lowest there is.
 
 The migration round-trip was run again: upgrade to head → downgrade to base →
-upgrade to head again, all **OK**, back at `0018_bank_and_appearance`.
+upgrade to head again, all **OK**, back at `0019_integer_quantities`.
 
 The permission catalogue is checked against the **seeded table**, not
 against a frontend mirror:

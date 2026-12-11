@@ -76,7 +76,7 @@ const ADJUSTMENT = {
   location_id: "l1",
   location_name: "Main Pharmacy",
   business_date: "2026-12-08",
-  total_quantity: "-5.000",
+  total_quantity: "-5",
   total_value: "-125.00",
   created_by: "s1",
   approved_by: null,
@@ -95,7 +95,7 @@ const TRANSFER = {
   transfer_date: "2026-12-08",
   dispatched_at: null,
   received_at: null,
-  total_quantity: "20.000",
+  total_quantity: "20",
   total_value: "500.00",
   notes: null,
   created_by: "s1",
@@ -113,7 +113,7 @@ const COUNT = {
   counted_by: "s1",
   posted_by: null,
   posted_at: null,
-  total_variance_quantity: "-3.000",
+  total_variance_quantity: "-3",
   total_variance_value: "-75.00",
   notes: null,
   created_at: "2026-12-08T04:00:00Z",
@@ -170,7 +170,7 @@ describe("the stock adjustments page", () => {
 
     // A damage of 5 is **negative** — the direction is the point of
     // the row, and the page shows the sign.
-    expect(screen.getByText("-5.000")).toBeTruthy();
+    expect(screen.getByText("-5")).toBeTruthy();
   });
 });
 
@@ -280,7 +280,7 @@ describe("the stock counts page", () => {
 
     // A count that came up **short** is negative, and the page says
     // so rather than showing the magnitude.
-    expect(screen.getByText("-3.000")).toBeTruthy();
+    expect(screen.getByText("-3")).toBeTruthy();
   });
 
   it("posts the count when the action is pressed", async () => {

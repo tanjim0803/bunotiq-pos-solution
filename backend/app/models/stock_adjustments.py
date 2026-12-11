@@ -30,6 +30,7 @@ from sqlalchemy import (
     Date,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
@@ -156,8 +157,8 @@ class StockAdjustment(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
     business_date: Mapped[date] = mapped_column(Date, nullable=False)
 
     #: The net quantity change across every line. Recomputed from the lines.
-    total_quantity: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="0"
+    total_quantity: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
     )
 
     #: The value of the change across every line. Recomputed from the lines.

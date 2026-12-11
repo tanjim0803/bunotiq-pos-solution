@@ -154,7 +154,7 @@ class PricedQuotationLine:
 
     medicine_id: uuid.UUID
     batch_id: uuid.UUID | None
-    quantity: Decimal
+    quantity: int
     unit_id: uuid.UUID
     unit_price: Decimal
     discount_percent: Decimal
@@ -163,7 +163,7 @@ class PricedQuotationLine:
     tax_amount: Decimal
     line_total: Decimal
     medicine_name: str
-    available_quantity: Decimal
+    available_quantity: int
     sort_order: int
     notes: str | None = None
 
@@ -278,7 +278,7 @@ async def _price_line(
         )
 
     batch: MedicineBatch | None = None
-    available_quantity = Decimal("0.000")
+    available_quantity = 0
 
     if item.batch_id is not None:
         batch = await batch_selection_service.get_batch(session, item.batch_id)
@@ -342,7 +342,7 @@ async def _available_for(
     session: AsyncSession,
     batch_id: uuid.UUID,
     location_id: uuid.UUID,
-) -> Decimal:
+) -> int:
     """What is available of one batch at one location.
 
     **This is a snapshot, not a reservation.** It is read to show the
@@ -358,7 +358,7 @@ async def _available_for(
         )
     ).scalar_one_or_none()
     if level is None:
-        return Decimal("0.000")
+        return 0
     return pricing_service.quantity(level.quantity_available)
 
 
@@ -366,7 +366,7 @@ async def _available_for_medicine(
     session: AsyncSession,
     medicine_id: uuid.UUID,
     location_id: uuid.UUID,
-) -> Decimal:
+) -> int:
     """What is available of one medicine at one location, across batches.
 
     **The same sum the low-stock filter uses** — the medicine's total
@@ -389,7 +389,7 @@ async def _available_for_medicine(
         )
     ).scalar_one()
 
-    return pricing_service.quantity(Decimal(str(value)))
+    return pricing_service.quantity(value)
 
 
 async def _price_quotation(

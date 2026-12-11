@@ -529,5 +529,5 @@ export const CASH_MOVEMENT_TYPES = [
   "closing_adjustment",
 ] as const;
 
-/** A quantity, at the server's own scale. */
+/** A whole-unit quantity, as an integer string. */
 export type { Quantity };

@@ -46,7 +46,7 @@ class PurchaseOrderItem(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
     medicine_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("medicines.id", ondelete="RESTRICT"), nullable=False
     )
-    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("units.id", ondelete="RESTRICT"), nullable=False
     )
@@ -68,8 +68,8 @@ class PurchaseOrderItem(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
         Numeric(14, 2), nullable=False, server_default="0"
     )
 
-    received_quantity: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="0"
+    received_quantity: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
     )
     notes: Mapped[str | None] = mapped_column(Text)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")

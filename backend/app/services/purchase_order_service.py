@@ -107,11 +107,12 @@ def _parse_decimal(value: Any, field: str) -> Decimal:
         ) from exc
 
 
-def _parse_quantity(value: Any, field: str) -> Decimal:
+def _parse_quantity(value: Any, field: str) -> int:
     """A quantity from a request field.
 
-    A quantity must be **positive**: a purchase order line for zero units
-    is a data-entry error, not an order.
+    A quantity is a **whole number of units** and must be **positive**: a
+    purchase order line for zero units is a data-entry error, not an
+    order, and a fractional unit is not a quantity this system records.
     """
     parsed = _parse_decimal(value, field)
     quantity = pricing_service.quantity(parsed)

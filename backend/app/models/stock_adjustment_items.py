@@ -19,6 +19,7 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     Text,
 )
@@ -55,13 +56,13 @@ class StockAdjustmentItem(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     )
 
     #: The signed quantity change.
-    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
 
     #: What the level held before the adjustment. Server-recomputed.
-    quantity_before: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    quantity_before: Mapped[int] = mapped_column(Integer, nullable=False)
 
     #: What the level holds after the adjustment. Server-recomputed.
-    quantity_after: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    quantity_after: Mapped[int] = mapped_column(Integer, nullable=False)
 
     #: The batch's unit cost, snapshotted.
     unit_cost: Mapped[Decimal] = mapped_column(

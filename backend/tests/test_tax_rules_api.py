@@ -69,7 +69,7 @@ async def _seed_medicine() -> str:
             default_purchase_price=8.20,
             default_selling_price=12.50,
             default_mrp=15.00,
-            reorder_level="10",
+            reorder_level=10,
         )
         session.add(medicine)
         await session.commit()
@@ -627,7 +627,7 @@ async def test_a_referenced_rule_cannot_be_deleted(owner_client):
                 medicine_id=uuid.UUID(medicine_id),
                 batch_id=uuid.UUID(batch_id),
                 unit_id=uuid.UUID(units["BOX"]),
-                quantity=Decimal("1.000"),
+                quantity=Decimal("1"),
                 unit_price=Decimal("12.50"),
                 unit_cost_snapshot=Decimal("8.20"),
                 discount_percent=Decimal("0"),

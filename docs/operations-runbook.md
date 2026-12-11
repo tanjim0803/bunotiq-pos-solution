@@ -720,6 +720,11 @@ The command is idempotent: it reports the existing owner and exits `0`.
 # Create the owner (idempotent).
 python -m app.cli create-owner --email <email>
 
+# Fill a development database with a demo pharmacy — staff, catalogue,
+# stock, customers, purchases, sales, prescriptions and finance.
+# Development only: it refuses to run when APP_ENV=production.
+python -m app.cli seed-demo
+
 # Mint a password-reset token.
 python -m app.cli issue-reset-token <identifier>
 

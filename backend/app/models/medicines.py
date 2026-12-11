@@ -27,6 +27,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     text,
@@ -93,8 +94,8 @@ class Medicine(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
         ForeignKey("units.id", ondelete="RESTRICT"), nullable=False
     )
 
-    pack_size: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="1"
+    pack_size: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="1"
     )
     requires_prescription: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default="false"
@@ -106,8 +107,8 @@ class Medicine(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
         Boolean, nullable=False, server_default="false"
     )
 
-    reorder_level: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="0"
+    reorder_level: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
     )
     default_purchase_price: Mapped[Decimal] = mapped_column(
         Numeric(14, 2), nullable=False, server_default="0"

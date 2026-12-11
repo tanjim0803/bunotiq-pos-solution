@@ -268,8 +268,9 @@ const PurchaseOrderForm = forwardRef<
               <div className="sm:col-span-2">
                 <TextField
                   label={t("purchaseOrders.modal.quantity")}
-                  type="text"
-                  inputMode="decimal"
+                  type="number"
+                  step="1"
+                  min="0"
                   value={line.quantity}
                   onChange={(event) =>
                     updateLine(index, { quantity: event.target.value })

@@ -19,6 +19,7 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -57,7 +58,7 @@ class DispensingItem(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     sale_item_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("sale_items.id", ondelete="SET NULL"), nullable=True
     )
-    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("units.id", ondelete="RESTRICT"), nullable=False
     )

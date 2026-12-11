@@ -22,7 +22,7 @@ So there is **one** writer, here, and the three services call it.
 
 - **The ledger's arithmetic holds by construction.** `quantity_after` is
   computed as `quantity_before + quantity_delta` and all three are
-  quantised to `NUMERIC(14,3)` before they are written, so the table's
+  whole numbers before they are written, so the table's
   `CHECK (quantity_after = quantity_before + quantity_delta)` can never
   fire because of a rounding artefact.
 
@@ -72,8 +72,8 @@ class StockWrite:
     #: The location whose stock changes.
     location_id: uuid.UUID
 
-    #: The signed change.
-    delta: Decimal
+    #: The signed change, in whole units.
+    delta: int
 
     #: The cost per unit, snapshotted onto the movement.
     unit_cost: Decimal
@@ -110,13 +110,13 @@ class StockWriteResult:
     level: StockLevel
 
     #: What the level held before.
-    quantity_before: Decimal
+    quantity_before: int
 
     #: What the level holds after.
-    quantity_after: Decimal
+    quantity_after: int
 
     #: The signed change that was applied.
-    delta: Decimal
+    delta: int
 
     #: The movement that was appended.
     movement: StockMovement
@@ -220,7 +220,7 @@ async def apply_stock_writes(
                     params={
                         "batch_id": str(write.batch_id),
                         "location_id": str(write.location_id),
-                        "available": "0.000",
+                        "available": "0",
                         "requested": pricing_service.quantity_str(-delta),
                     },
                 )

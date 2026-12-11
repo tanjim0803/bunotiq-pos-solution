@@ -626,7 +626,7 @@
 
     <div class="foot">
       <div>Generated from <code>docs/database-planning.md</code> §2 (table inventory) and §3 (table detail). Regenerate with <code>python docs/_extract_erd.py</code>.</div>
-      <div>Money is <code>NUMERIC(14,2)</code>, rates <code>NUMERIC(7,4)</code>, quantities <code>NUMERIC(14,3)</code> — never <code>float</code>. Primary keys are <code>UUID</code>. Reference numbers are server-minted from <code>number_sequences</code>.</div>
+      <div>Money is <code>NUMERIC(14,2)</code>, rates <code>NUMERIC(7,4)</code>, quantities <code>INTEGER</code> — whole units, never <code>float</code>. Primary keys are <code>UUID</code>. Reference numbers are server-minted from <code>number_sequences</code>.</div>
     </div>
   </main>
 </div>
@@ -3612,7 +3612,7 @@
     },
     {
      "name": "pack_size",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -3656,7 +3656,7 @@
     },
     {
      "name": "reorder_level",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -3997,7 +3997,7 @@
     },
     {
      "name": "factor",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -4515,7 +4515,7 @@
     },
     {
      "name": "quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -4593,7 +4593,7 @@
     },
     {
      "name": "received_quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -5050,7 +5050,7 @@
     },
     {
      "name": "quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -5061,7 +5061,7 @@
     },
     {
      "name": "received_quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -5347,7 +5347,7 @@
     },
     {
      "name": "total_quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -5551,7 +5551,7 @@
     },
     {
      "name": "quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -5618,7 +5618,7 @@
     },
     {
      "name": "rejection_quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -5966,7 +5966,7 @@
     },
     {
      "name": "quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -6011,7 +6011,7 @@
     },
     {
      "name": "restock_quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -6366,7 +6366,7 @@
     },
     {
      "name": "quantity_on_hand",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -6377,7 +6377,7 @@
     },
     {
      "name": "quantity_reserved",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -6388,7 +6388,7 @@
     },
     {
      "name": "quantity_available",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -6541,7 +6541,7 @@
     },
     {
      "name": "quantity_delta",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -6552,7 +6552,7 @@
     },
     {
      "name": "quantity_before",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -6563,7 +6563,7 @@
     },
     {
      "name": "quantity_after",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -6824,7 +6824,7 @@
     },
     {
      "name": "total_quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -6976,7 +6976,7 @@
     },
     {
      "name": "quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -6987,7 +6987,7 @@
     },
     {
      "name": "quantity_before",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -6998,7 +6998,7 @@
     },
     {
      "name": "quantity_after",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -7173,7 +7173,7 @@
     },
     {
      "name": "total_quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -7323,7 +7323,7 @@
     },
     {
      "name": "quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -7334,7 +7334,7 @@
     },
     {
      "name": "quantity_received",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -7517,7 +7517,7 @@
     },
     {
      "name": "total_variance_quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -7655,7 +7655,7 @@
     },
     {
      "name": "expected_quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -7666,7 +7666,7 @@
     },
     {
      "name": "counted_quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [],
      "raw_attrs": "NULL",
      "purpose": "What was physically counted. NULL = not counted",
@@ -7675,7 +7675,7 @@
     },
     {
      "name": "variance_quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -8717,7 +8717,7 @@
     },
     {
      "name": "quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -9497,7 +9497,7 @@
     },
     {
      "name": "quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -9575,7 +9575,7 @@
     },
     {
      "name": "restock_quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -9976,7 +9976,7 @@
     },
     {
      "name": "quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -10076,7 +10076,7 @@
     },
     {
      "name": "available_quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [],
      "raw_attrs": "NULL, DEFAULT `0`",
      "purpose": "Stock snapshot at quote time. Informational only",
@@ -10445,7 +10445,7 @@
     },
     {
      "name": "quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -10504,7 +10504,7 @@
     },
     {
      "name": "dispensed_quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],
@@ -10791,7 +10791,7 @@
     },
     {
      "name": "quantity",
-     "type": "NUMERIC(14,3)",
+     "type": "INTEGER",
      "attrs": [
       "NN"
      ],

@@ -30,6 +30,7 @@ import { ActionButton } from "@/components/ui/action-button";
 import { TextField } from "@/components/inventory/modal-fields";
 import { useMessages } from "@/components/offline/message-provider";
 import { useResource } from "@/hooks/use-resource";
+import { isWholeQuantity } from "@/lib/validators";
 import {
   listMedicines,
   listMedicineBatches,
@@ -72,7 +73,7 @@ export function newQuotationLine(): QuotationLine {
 /** Whether a line is complete enough to send. */
 export function lineIsComplete(line: QuotationLine): boolean {
   return Boolean(
-    line.medicine_id && line.unit_id && line.quantity.trim(),
+    line.medicine_id && line.unit_id && isWholeQuantity(line.quantity),
   );
 }
 
@@ -275,7 +276,7 @@ function LineRow({
           <TextField
             id={`${line.key}-quantity`}
             type="number"
-            step="0.001"
+            step="1"
             min="0"
             placeholder="0"
             value={line.quantity}

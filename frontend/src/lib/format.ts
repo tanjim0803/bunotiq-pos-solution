@@ -142,9 +142,10 @@ export function formatSignedCurrency(
 /**
  * A plain number.
  *
- * Counts, quantities and page numbers. A **quantity** is a `NUMERIC(14,3)`
- * string from the server, so it keeps three fraction digits — a box of
- * 20.500 is not 21.
+ * Counts, quantities and page numbers. A **quantity** is a whole
+ * number of units, so it renders with no fraction digits — the
+ * three-digit default only affects a value that already carries them
+ * (a chart figure, say), and never pads an integer.
  */
 export function formatNumber(
   value: string | number | null | undefined,
@@ -162,11 +163,11 @@ export function formatNumber(
 }
 
 /**
- * A quantity, at the server's own scale.
+ * A quantity — a whole number of units.
  *
- * `20.000` stays `20.000` — the trailing zeros are the column's scale,
- * and hiding them would make `20.000` and `20.500` look alike on a
- * receipt.
+ * A quantity is an **integer count of whole units** (`"10"`), never a
+ * fraction: the column is `INTEGER`, so there is no scale to preserve
+ * and `10` must never render as `10.000`.
  */
 export function formatQuantity(
   value: string | number | null | undefined,
@@ -175,11 +176,10 @@ export function formatQuantity(
   const amount = parseAmount(value);
   if (amount === null) return "";
 
-  const [, fraction = ""] = String(value).split(".");
   return new Intl.NumberFormat(intlLocale(locale), {
     ...numberOptions(),
-    minimumFractionDigits: fraction.length,
-    maximumFractionDigits: fraction.length,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   }).format(amount);
 }
 

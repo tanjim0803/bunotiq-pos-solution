@@ -8,7 +8,7 @@ Every table in the schema follows the same rules (data-dictionary §2.3):
 | Timestamps | `created_at`, `updated_at` — `TIMESTAMPTZ`, UTC |
 | Money | `NUMERIC(14,2)` — never `float` |
 | Rates | `NUMERIC(7,4)` — a ratio, so `0.1500` is 15% |
-| Quantities | `NUMERIC(14,3)` — fractional stock units |
+| Quantities | `INTEGER` — whole units, never fractional |
 | Business dates | `DATE` — an Asia/Dhaka calendar day |
 | Enumerations | `VARCHAR(n)` plus a `CHECK`, never a native enum |
 

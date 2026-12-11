@@ -58,9 +58,9 @@ class PurchaseItem(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     #: The batch the supplier shipped, as declared on the invoice.
     batch_number: Mapped[str | None] = mapped_column(String(80))
     expiry_date: Mapped[date | None] = mapped_column(Date)
-    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
-    received_quantity: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="0"
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    received_quantity: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
     )
     unit_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("units.id", ondelete="RESTRICT"), nullable=False

@@ -14,14 +14,12 @@ that has been dispensed against is a record of what happened.
 """
 
 import uuid
-from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     Index,
     Integer,
-    Numeric,
     String,
     Text,
 )
@@ -67,7 +65,7 @@ class PrescriptionItem(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
     medicine_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("medicines.id", ondelete="RESTRICT"), nullable=False
     )
-    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("units.id", ondelete="RESTRICT"), nullable=False
     )
@@ -82,8 +80,8 @@ class PrescriptionItem(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
     instructions: Mapped[str | None] = mapped_column(Text)
 
     #: Quantity dispensed so far. Never client-writable.
-    dispensed_quantity: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="0"
+    dispensed_quantity: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
     )
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, server_default=ITEM_STATUS_PENDING

@@ -287,8 +287,8 @@ async def test_the_line_editor_carries_the_clinical_detail(owner_client):
 
     line = created["items"][0]
     assert line["medicine_id"] == medicine_id
-    assert line["quantity"] == "20.000"
-    assert line["dispensed_quantity"] == "0.000"
+    assert line["quantity"] == "20"
+    assert line["dispensed_quantity"] == "0"
     assert line["dosage"] == "1 tablet"
     assert line["frequency"] == "twice daily"
     assert line["duration"] == "7 days"
@@ -325,7 +325,7 @@ async def test_a_prescription_can_be_edited_before_a_dispense(owner_client):
 
     body = response.json()["data"]
     assert body["patient_name"] == "Corrected Name"
-    assert body["items"][0]["quantity"] == "30.000"
+    assert body["items"][0]["quantity"] == "30"
     assert body["items"][0]["dosage"] == "2 tablets"
 
 
@@ -406,7 +406,7 @@ async def test_a_dispensed_quantity_is_never_client_writable(owner_client):
     assert response.status_code == 201, response.text
 
     line = response.json()["data"]["items"][0]
-    assert line["dispensed_quantity"] == "0.000"
+    assert line["dispensed_quantity"] == "0"
 
 
 # --- the PHI gate ------------------------------------------------------------
@@ -734,7 +734,7 @@ async def test_a_whole_dispense_moves_the_stock(owner_client):
     assert body["sale_id"]
     assert len(body["items"]) == 1
     assert body["items"][0]["batch_id"] == batch_id
-    assert body["items"][0]["quantity"] == "20.000"
+    assert body["items"][0]["quantity"] == "20"
 
     async with AsyncSessionLocal() as session:
         sales = (
@@ -787,12 +787,12 @@ async def test_a_whole_dispense_moves_the_stock(owner_client):
             .all()
         )
         assert len(movements) == 1
-        assert movements[0].quantity_delta == Decimal("-20.000")
+        assert movements[0].quantity_delta == Decimal("-20")
 
     # The prescription is now fully dispensed.
     detail = await client.get(f"/api/v1/prescriptions/{created['id']}", headers=headers)
     assert detail.json()["data"]["status"] == "dispensed"
-    assert detail.json()["data"]["items"][0]["dispensed_quantity"] == "20.000"
+    assert detail.json()["data"]["items"][0]["dispensed_quantity"] == "20"
 
 
 async def test_a_partial_dispense_leaves_the_remainder_owed(owner_client):
@@ -816,7 +816,7 @@ async def test_a_partial_dispense_leaves_the_remainder_owed(owner_client):
     detail = await client.get(f"/api/v1/prescriptions/{created['id']}", headers=headers)
     body = detail.json()["data"]
     assert body["status"] == "partially_dispensed"
-    assert body["items"][0]["dispensed_quantity"] == "10.000"
+    assert body["items"][0]["dispensed_quantity"] == "10"
 
     # Only the 10 that left the shelf is deducted.
     async with AsyncSessionLocal() as session:
@@ -832,7 +832,7 @@ async def test_a_partial_dispense_leaves_the_remainder_owed(owner_client):
             .all()
         )
         assert len(movements) == 1
-        assert movements[0].quantity_delta == Decimal("-10.000")
+        assert movements[0].quantity_delta == Decimal("-10")
 
 
 async def test_the_rest_of_a_prescription_can_be_dispensed(owner_client):
@@ -863,7 +863,7 @@ async def test_the_rest_of_a_prescription_can_be_dispensed(owner_client):
     detail = await client.get(f"/api/v1/prescriptions/{created['id']}", headers=headers)
     body = detail.json()["data"]
     assert body["status"] == "dispensed"
-    assert body["items"][0]["dispensed_quantity"] == "20.000"
+    assert body["items"][0]["dispensed_quantity"] == "20"
 
 
 async def test_a_third_dispense_is_refused(owner_client):
@@ -1018,7 +1018,7 @@ async def test_a_dispense_rolls_back_completely_on_insufficient_stock(owner_clie
 
     # The prescription is untouched.
     detail = await client.get(f"/api/v1/prescriptions/{created['id']}", headers=headers)
-    assert detail.json()["data"]["items"][0]["dispensed_quantity"] == "0.000"
+    assert detail.json()["data"]["items"][0]["dispensed_quantity"] == "0"
     assert detail.json()["data"]["status"] == "received"
 
 
@@ -1078,7 +1078,7 @@ async def test_a_prescription_required_medicine_needs_a_prescription(owner_clien
 
     problems = [
         problem
-        for item in response.json()["items"]
+        for item in response.json()["data"]["items"]
         for problem in item.get("problems", [])
     ]
     assert any(p["code"] == "sale.prescription_required" for p in problems)
@@ -1118,7 +1118,7 @@ async def test_a_prescription_that_does_not_list_the_medicine_does_not_help(
 
     problems = [
         problem
-        for item in response.json()["items"]
+        for item in response.json()["data"]["items"]
         for problem in item.get("problems", [])
     ]
     assert any(p["code"] == "sale.prescription_required" for p in problems)
@@ -1159,7 +1159,7 @@ async def test_a_covering_prescription_lets_the_till_sell(owner_client):
 
     problems = [
         problem
-        for item in response.json()["items"]
+        for item in response.json()["data"]["items"]
         for problem in item.get("problems", [])
     ]
     assert not any(p["code"] == "sale.prescription_required" for p in problems)

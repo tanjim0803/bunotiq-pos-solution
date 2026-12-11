@@ -32,6 +32,7 @@ import {
 import { useMessages } from "@/components/offline/message-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
 import { useFormReset } from "@/hooks/use-form-reset";
+import { isWholeQuantity } from "@/lib/validators";
 import { createStockTransfer, listLocations, type Location } from "@/lib/api/stock";
 
 type NewTransferModalProps = {
@@ -73,7 +74,7 @@ export function NewTransferModal({
           line.medicine_id &&
           line.batch_id &&
           line.unit_id &&
-          line.quantity.trim(),
+          isWholeQuantity(line.quantity),
       )
       .map((line) => ({
         medicine_id: line.medicine_id,
@@ -111,7 +112,7 @@ export function NewTransferModal({
         line.medicine_id &&
         line.batch_id &&
         line.unit_id &&
-        line.quantity.trim(),
+        isWholeQuantity(line.quantity),
     );
 
   return (

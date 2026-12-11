@@ -10,7 +10,8 @@ constraints it carries, the stable codes it accepts, and what it is for.
 the Phase 8 audit-integrity work, and Phase 9's Waves 4, 5, 6 and 7 — the
 stock documents, the quotations, the notifications, the bank accounts and
 the appearance settings — are all in the database at head
-`0018_bank_and_appearance`.
+`0018_bank_and_appearance`; migration `0019_integer_quantities` then made
+every quantity column an `INTEGER`.
 
 **Source of truth:** `docs/database-planning.md` §3. This file is
 **hand-maintained** — the generator it once described is not in the
@@ -43,14 +44,14 @@ built each group.
 | Finance | 6 | 6 | **6** | `0005`, `0009` — Phase 7 |
 | Notifications | 2 | 2 | **2** | `0016` — Phase 9 Wave 6 |
 | Devices & audit | 7 | 7 | **7** | `0002`, `0007`, `0008` |
-| **Total** | **72** | **72** | **72** | head `0018` |
+| **Total** | **72** | **72** | **72** | head `0019` |
 
 **Every contracted table is now built.** The last pair — `bank_accounts`
 and `appearance_settings` — arrived with migration
 `0018_bank_and_appearance.py` in Phase 9 Wave 7.
 
 The **built** figures, measured from a freshly migrated database at head
-`0018_bank_and_appearance`, are **74 tables · 998 columns · 174 foreign
+`0019_integer_quantities`, are **74 tables · 998 columns · 174 foreign
 keys**. The two tables that are in the database but not in the contract's
 72 are `audit_chain_state` — migration `0011`'s hash-chain anchor, which is
 internal — and `alembic_version`, which is Alembic's own bookkeeping.
@@ -126,7 +127,7 @@ These are not repeated per table.
 | Timestamps | `created_at`, `updated_at` — `TIMESTAMPTZ`, UTC, `now()` at insert |
 | Money | `NUMERIC(14,2)` — never `float`, in the database, Python or TypeScript |
 | Rates | `NUMERIC(7,4)` — ratios, so `0.1500` is 15% |
-| Quantities | `NUMERIC(14,3)` — fractional stock units |
+| Quantities | `INTEGER` — whole units |
 | Business dates | `DATE` — an `Asia/Dhaka` calendar day, never a timestamp |
 | Enumerations | `VARCHAR(n)` plus `CHECK (col IN (...))` — stable lowercase codes |
 | Booleans | `BOOLEAN NOT NULL` with an explicit default — never `NULL` |
@@ -937,11 +938,11 @@ The medicine master record. The centre of the catalogue.
 | `manufacturer_id` | `UUID` | Yes | REFERENCES `manufacturers`(`id`) · NULLABLE |  | Default manufacturer |
 | `base_unit_id` | `UUID` | No | REFERENCES `units`(`id`) · NOT NULL |  | The countable base unit |
 | `sale_unit_id` | `UUID` | No | REFERENCES `units`(`id`) · NOT NULL |  | The unit sold at the counter |
-| `pack_size` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 1 |  | How many base units per sale unit |
+| `pack_size` | `INTEGER` | No | NOT NULL · DEFAULT 1 |  | How many base units per sale unit |
 | `requires_prescription` | `BOOLEAN` | No | NOT NULL · DEFAULT false |  | Gate: cannot be sold without an attached prescription |
 | `is_controlled` | `BOOLEAN` | No | NOT NULL · DEFAULT false |  | Controlled substance flag |
 | `is_narcotic` | `BOOLEAN` | No | NOT NULL · DEFAULT false |  | Narcotic flag |
-| `reorder_level` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | Threshold for the low-stock alert. See the note below — this column **is** the definition of "low stock" |
+| `reorder_level` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Threshold for the low-stock alert. See the note below — this column **is** the definition of "low stock" |
 | `default_purchase_price` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Fallback unit cost when a batch has none |
 | `default_selling_price` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Fallback unit price when a batch has none |
 | `default_mrp` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Maximum retail price |
@@ -1051,7 +1052,7 @@ Conversion factors between units, **per medicine**. Never a global table.
 | `medicine_id` | `UUID` | No | REFERENCES `medicines`(`id`) · NOT NULL |  | The medicine |
 | `from_unit_id` | `UUID` | No | REFERENCES `units`(`id`) · NOT NULL |  | The unit being converted from |
 | `to_unit_id` | `UUID` | No | REFERENCES `units`(`id`) · NOT NULL |  | The unit being converted to |
-| `factor` | `NUMERIC(14,3)` | No | NOT NULL |  | How many to_unit per one from_unit |
+| `factor` | `INTEGER` | No | NOT NULL |  | How many to_unit per one from_unit |
 | `is_purchase_unit` | `BOOLEAN` | No | NOT NULL · DEFAULT false |  | The unit suppliers sell in |
 | `is_sale_unit` | `BOOLEAN` | No | NOT NULL · DEFAULT false |  | The unit the counter sells in |
 | `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
@@ -1170,14 +1171,14 @@ PO lines. Editable while the PO is a draft.
 | `id` | `UUID` | No | PK |  | Row identity |
 | `purchase_order_id` | `UUID` | No | REFERENCES `purchase_orders`(`id`) · NOT NULL |  | Parent PO |
 | `medicine_id` | `UUID` | No | REFERENCES `medicines`(`id`) · NOT NULL |  | The medicine ordered |
-| `quantity` | `NUMERIC(14,3)` | No | NOT NULL |  | Quantity ordered |
+| `quantity` | `INTEGER` | No | NOT NULL |  | Quantity ordered |
 | `unit_id` | `UUID` | No | REFERENCES `units`(`id`) · NOT NULL |  | Purchase unit |
 | `unit_cost` | `NUMERIC(14,2)` | No | NOT NULL |  | Cost per unit |
 | `discount_percent` | `NUMERIC(7,4)` | No | NOT NULL · DEFAULT 0 |  | Line discount rate |
 | `tax_rate` | `NUMERIC(7,4)` | No | NOT NULL · DEFAULT 0 |  | Tax rate applied |
 | `tax_amount` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Tax amount |
 | `line_total` | `NUMERIC(14,2)` | No | NOT NULL |  | quantity × unit_cost after discount, plus tax |
-| `received_quantity` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | Quantity already received against this line |
+| `received_quantity` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Quantity already received against this line |
 | `notes` | `TEXT` | Yes | NULLABLE |  | Line notes |
 | `sort_order` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Display order |
 | `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
@@ -1263,8 +1264,8 @@ Purchase lines.
 | `medicine_id` | `UUID` | No | REFERENCES `medicines`(`id`) · NOT NULL |  | The medicine |
 | `batch_number` | `VARCHAR(80)` | Yes | NULLABLE |  | The batch the supplier shipped |
 | `expiry_date` | `DATE` | Yes | NULLABLE |  | The expiry the supplier declared |
-| `quantity` | `NUMERIC(14,3)` | No | NOT NULL |  | Quantity purchased |
-| `received_quantity` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | Quantity actually received |
+| `quantity` | `INTEGER` | No | NOT NULL |  | Quantity purchased |
+| `received_quantity` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Quantity actually received |
 | `unit_id` | `UUID` | No | REFERENCES `units`(`id`) · NOT NULL |  | Purchase unit |
 | `unit_cost` | `NUMERIC(14,2)` | No | NOT NULL |  | Cost per unit |
 | `selling_price` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Price to list the batch at |
@@ -1312,7 +1313,7 @@ GRN header. Posting a GRN **creates the `medicine_batches` rows**.
 | `status` | `VARCHAR(20)` | No | NOT NULL · INDEXED · DEFAULT 'draft' | `draft` · `posted` · `cancelled` |  |
 | `receipt_date` | `DATE` | No | NOT NULL |  | Business date of receipt |
 | `supplier_delivery_note_number` | `VARCHAR(60)` | Yes | NULLABLE |  | The supplier's delivery note reference |
-| `total_quantity` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | Sum of received quantities |
+| `total_quantity` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Sum of received quantities |
 | `total_value` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Sum of received value |
 | `notes` | `TEXT` | Yes | NULLABLE |  | Notes |
 | `posted_at` | `TIMESTAMPTZ` | Yes | NULLABLE |  | When the GRN was posted |
@@ -1354,13 +1355,13 @@ GRN lines. Each posted line produces exactly one batch.
 | `batch_number` | `VARCHAR(80)` | No | NOT NULL |  | The batch number on the pack |
 | `manufacture_date` | `DATE` | Yes | NULLABLE |  | Manufacture date |
 | `expiry_date` | `DATE` | No | NOT NULL |  | Expiry date. Drives FEFO ordering |
-| `quantity` | `NUMERIC(14,3)` | No | NOT NULL |  | Quantity received |
+| `quantity` | `INTEGER` | No | NOT NULL |  | Quantity received |
 | `unit_id` | `UUID` | No | REFERENCES `units`(`id`) · NOT NULL |  | The unit received in |
 | `unit_cost` | `NUMERIC(14,2)` | No | NOT NULL |  | Cost per unit, becomes the batch cost |
 | `selling_price` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Batch selling price |
 | `mrp` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Batch MRP |
 | `manufactured_batch_id` | `UUID` | Yes | REFERENCES `medicine_batches`(`id`) · NULLABLE |  | The batch created on posting |
-| `rejection_quantity` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | Quantity rejected on receipt |
+| `rejection_quantity` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Quantity rejected on receipt |
 | `notes` | `TEXT` | Yes | NULLABLE |  | Line notes |
 | `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
 
@@ -1436,11 +1437,11 @@ Purchase return lines. Tied to a specific batch.
 | `purchase_item_id` | `UUID` | Yes | REFERENCES `purchase_items`(`id`) · NULLABLE |  | The purchase line |
 | `medicine_id` | `UUID` | No | REFERENCES `medicines`(`id`) · NOT NULL |  | The medicine |
 | `batch_id` | `UUID` | No | REFERENCES `medicine_batches`(`id`) · NOT NULL |  | The batch returned |
-| `quantity` | `NUMERIC(14,3)` | No | NOT NULL |  | Quantity returned |
+| `quantity` | `INTEGER` | No | NOT NULL |  | Quantity returned |
 | `unit_id` | `UUID` | No | REFERENCES `units`(`id`) · NOT NULL |  | The unit |
 | `unit_cost` | `NUMERIC(14,2)` | No | NOT NULL |  | Cost per unit snapshot |
 | `line_total` | `NUMERIC(14,2)` | No | NOT NULL |  | Line value |
-| `restock_quantity` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | Quantity going back into sellable stock |
+| `restock_quantity` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Quantity going back into sellable stock |
 | `disposition` | `VARCHAR(20)` | No | NOT NULL · DEFAULT 'supplier' | `supplier` · `restock` · `quarantine` · `dispose` |  |
 | `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
 
@@ -1530,9 +1531,9 @@ Current stock projection per (batch, location). Unique on that pair.
 | `id` | `UUID` | No | PK |  | Row identity |
 | `batch_id` | `UUID` | No | REFERENCES `medicine_batches`(`id`) · NOT NULL |  | The batch |
 | `location_id` | `UUID` | No | REFERENCES `locations`(`id`) · NOT NULL |  | The location |
-| `quantity_on_hand` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | Physical quantity held |
-| `quantity_reserved` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | Quantity committed but not yet deducted |
-| `quantity_available` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | on_hand − reserved. The sellable figure |
+| `quantity_on_hand` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Physical quantity held |
+| `quantity_reserved` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Quantity committed but not yet deducted |
+| `quantity_available` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | on_hand − reserved. The sellable figure |
 | `version` | `INTEGER` | No | NOT NULL · DEFAULT 1 |  | Optimistic concurrency token. Bumped on every write |
 | `last_movement_id` | `UUID` | Yes | REFERENCES `stock_movements`(`id`) · NULLABLE |  | The movement that last changed this row |
 | `last_counted_at` | `TIMESTAMPTZ` | Yes | NULLABLE |  | Last physical count |
@@ -1565,9 +1566,9 @@ The append-only stock ledger. Every receipt, sale, return, adjustment and transf
 | `movement_type` | `VARCHAR(30)` | No | NOT NULL · INDEXED | `sale` · `sale_return` · `purchase_receipt` · `purchase_return` · `adjustment_addition` · `adjustment_subtraction` · `adjustment_expiry` · `adjustment_damage` · `adjustment_restock` · `transfer_out` · `transfer_in` · `stock_count` · `opening_balance` · `expiry_writeoff` |  |
 | `batch_id` | `UUID` | No | REFERENCES `medicine_batches`(`id`) · NOT NULL |  | The batch affected |
 | `location_id` | `UUID` | No | REFERENCES `locations`(`id`) · NOT NULL |  | The location affected |
-| `quantity_delta` | `NUMERIC(14,3)` | No | NOT NULL |  | Signed change. Negative for an outflow |
-| `quantity_before` | `NUMERIC(14,3)` | No | NOT NULL |  | On-hand before the movement |
-| `quantity_after` | `NUMERIC(14,3)` | No | NOT NULL |  | On-hand after the movement |
+| `quantity_delta` | `INTEGER` | No | NOT NULL |  | Signed change. Negative for an outflow |
+| `quantity_before` | `INTEGER` | No | NOT NULL |  | On-hand before the movement |
+| `quantity_after` | `INTEGER` | No | NOT NULL |  | On-hand after the movement |
 | `unit_cost_snapshot` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Cost at the time of the movement. The COGS basis |
 | `reference_type` | `VARCHAR(30)` | No | NOT NULL · INDEXED | `sale` · `purchase` · `goods_receipt` · `purchase_return` · `stock_adjustment` · `stock_transfer` · `stock_count` · `manual` |  |
 | `reference_id` | `UUID` | Yes | NULLABLE · INDEXED |  | The source document row |
@@ -1611,7 +1612,7 @@ Adjustment header. Batch-specific, with a mandatory reason.
 | `reason_note` | `TEXT` | Yes | NULLABLE |  | Additional detail |
 | `status` | `VARCHAR(20)` | No | NOT NULL · INDEXED · DEFAULT 'posted' | `draft` · `posted` · `cancelled` |  |
 | `business_date` | `DATE` | No | NOT NULL |  | Business date of the adjustment |
-| `total_quantity` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | Net quantity change |
+| `total_quantity` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Net quantity change |
 | `total_value` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Value of the change |
 | `idempotency_key` | `VARCHAR(128)` | Yes | UNIQUE · NULLABLE |  | Duplicate protection |
 | `created_by` | `UUID` | No | REFERENCES `staff_members`(`id`) · NOT NULL |  | Who adjusted |
@@ -1657,9 +1658,9 @@ Adjustment lines. Batch-specific.
 | `stock_adjustment_id` | `UUID` | No | REFERENCES `stock_adjustments`(`id`) · NOT NULL |  | Parent adjustment |
 | `medicine_id` | `UUID` | No | REFERENCES `medicines`(`id`) · NOT NULL |  | The medicine |
 | `batch_id` | `UUID` | No | REFERENCES `medicine_batches`(`id`) · NOT NULL |  | The batch adjusted |
-| `quantity` | `NUMERIC(14,3)` | No | NOT NULL |  | Magnitude of the change |
-| `quantity_before` | `NUMERIC(14,3)` | No | NOT NULL |  | On-hand before. Server-recomputed |
-| `quantity_after` | `NUMERIC(14,3)` | No | NOT NULL |  | On-hand after. Server-recomputed |
+| `quantity` | `INTEGER` | No | NOT NULL |  | Magnitude of the change |
+| `quantity_before` | `INTEGER` | No | NOT NULL |  | On-hand before. Server-recomputed |
+| `quantity_after` | `INTEGER` | No | NOT NULL |  | On-hand after. Server-recomputed |
 | `unit_cost` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Cost used for the value figure |
 | `total_value` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | quantity × unit_cost |
 | `reason_note` | `TEXT` | Yes | NULLABLE |  | Line-specific detail |
@@ -1695,7 +1696,7 @@ Transfer header between locations.
 | `transfer_date` | `DATE` | No | NOT NULL |  | Business date |
 | `dispatched_at` | `TIMESTAMPTZ` | Yes | NULLABLE |  | When dispatched. Outgoing movement written here |
 | `received_at` | `TIMESTAMPTZ` | Yes | NULLABLE |  | When received. Incoming movement written here |
-| `total_quantity` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | Total units moved |
+| `total_quantity` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Total units moved |
 | `total_value` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Total value moved |
 | `notes` | `TEXT` | Yes | NULLABLE |  | Notes |
 | `idempotency_key` | `VARCHAR(128)` | Yes | UNIQUE · NULLABLE |  | Duplicate protection |
@@ -1730,8 +1731,8 @@ Transfer lines. Batch-specific.
 | `stock_transfer_id` | `UUID` | No | REFERENCES `stock_transfers`(`id`) · NOT NULL |  | Parent transfer |
 | `medicine_id` | `UUID` | No | REFERENCES `medicines`(`id`) · NOT NULL |  | The medicine |
 | `batch_id` | `UUID` | No | REFERENCES `medicine_batches`(`id`) · NOT NULL |  | The batch moved |
-| `quantity` | `NUMERIC(14,3)` | No | NOT NULL |  | Quantity moved |
-| `quantity_received` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | Quantity actually received |
+| `quantity` | `INTEGER` | No | NOT NULL |  | Quantity moved |
+| `quantity_received` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Quantity actually received |
 | `unit_id` | `UUID` | No | REFERENCES `units`(`id`) · NOT NULL |  | The unit |
 | `unit_cost` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Cost snapshot for the transfer value |
 | `line_total` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Line value |
@@ -1776,7 +1777,7 @@ Physical stock count header.
 | `counted_by` | `UUID` | Yes | REFERENCES `staff_members`(`id`) · NULLABLE |  | Who counted |
 | `posted_by` | `UUID` | Yes | REFERENCES `staff_members`(`id`) · NULLABLE |  | Who posted the count |
 | `posted_at` | `TIMESTAMPTZ` | Yes | NULLABLE |  | Posting time |
-| `total_variance_quantity` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | Net quantity variance |
+| `total_variance_quantity` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Net quantity variance |
 | `total_variance_value` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Net value variance |
 | `notes` | `TEXT` | Yes | NULLABLE |  | Notes |
 | `idempotency_key` | `VARCHAR(128)` | Yes | UNIQUE · NULLABLE |  | Duplicate protection |
@@ -1816,9 +1817,9 @@ Count lines. One per batch counted.
 | `stock_count_id` | `UUID` | No | REFERENCES `stock_counts`(`id`) · NOT NULL |  | Parent count |
 | `medicine_id` | `UUID` | No | REFERENCES `medicines`(`id`) · NOT NULL |  | The medicine |
 | `batch_id` | `UUID` | No | REFERENCES `medicine_batches`(`id`) · NOT NULL |  | The batch counted |
-| `expected_quantity` | `NUMERIC(14,3)` | No | NOT NULL |  | System quantity at count time |
-| `counted_quantity` | `NUMERIC(14,3)` | Yes | NULLABLE |  | What was physically counted. NULL = not counted |
-| `variance_quantity` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | counted − expected |
+| `expected_quantity` | `INTEGER` | No | NOT NULL |  | System quantity at count time |
+| `counted_quantity` | `INTEGER` | Yes | NULLABLE |  | What was physically counted. NULL = not counted |
+| `variance_quantity` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | counted − expected |
 | `unit_cost` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Cost snapshot for the variance value |
 | `variance_value` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | variance_quantity × unit_cost |
 | `note` | `TEXT` | Yes | NULLABLE |  | Per-line note, e.g. a damaged pack |
@@ -2031,7 +2032,7 @@ Sale lines. Every line references a **specific batch** and carries full snapshot
 | `sale_id` | `UUID` | No | REFERENCES `sales`(`id`) · NOT NULL |  | Parent sale |
 | `medicine_id` | `UUID` | No | REFERENCES `medicines`(`id`) · NOT NULL |  | The medicine |
 | `batch_id` | `UUID` | No | REFERENCES `medicine_batches`(`id`) · NOT NULL |  | The batch sold |
-| `quantity` | `NUMERIC(14,3)` | No | NOT NULL |  | Quantity in unit_id |
+| `quantity` | `INTEGER` | No | NOT NULL |  | Quantity in unit_id |
 | `unit_id` | `UUID` | No | REFERENCES `units`(`id`) · NOT NULL |  | The unit sold in |
 | `unit_price` | `NUMERIC(14,2)` | No | NOT NULL |  | The price the cashier was shown |
 | `unit_cost_snapshot` | `NUMERIC(14,2)` | No | NOT NULL |  | The cost at sale time. The COGS basis |
@@ -2168,14 +2169,14 @@ Sales return lines. The refund is computed from the original lines.
 | `sale_item_id` | `UUID` | No | REFERENCES `sale_items`(`id`) · NOT NULL |  | The original line |
 | `medicine_id` | `UUID` | No | REFERENCES `medicines`(`id`) · NOT NULL |  | The medicine |
 | `batch_id` | `UUID` | No | REFERENCES `medicine_batches`(`id`) · NOT NULL |  | The batch |
-| `quantity` | `NUMERIC(14,3)` | No | NOT NULL |  | Quantity returned |
+| `quantity` | `INTEGER` | No | NOT NULL |  | Quantity returned |
 | `unit_id` | `UUID` | No | REFERENCES `units`(`id`) · NOT NULL |  | The unit |
 | `unit_price` | `NUMERIC(14,2)` | No | NOT NULL |  | Original unit price snapshot |
 | `unit_cost_snapshot` | `NUMERIC(14,2)` | No | NOT NULL |  | Original cost snapshot |
 | `discount_amount` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Original discount share |
 | `tax_amount` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Original tax share |
 | `line_total` | `NUMERIC(14,2)` | No | NOT NULL |  | Value of the returned portion |
-| `restock_quantity` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | Quantity returning to sellable stock |
+| `restock_quantity` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Quantity returning to sellable stock |
 | `disposition` | `VARCHAR(20)` | No | NOT NULL · DEFAULT 'return_to_stock' | `return_to_stock` · `quarantine` · `dispose` |  |
 | `reason_note` | `TEXT` | Yes | NULLABLE |  | Line-specific detail |
 | `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
@@ -2265,7 +2266,7 @@ Quotation lines.
 | `quotation_id` | `UUID` | No | REFERENCES `quotations`(`id`) · NOT NULL |  | Parent quotation |
 | `medicine_id` | `UUID` | No | REFERENCES `medicines`(`id`) · NOT NULL |  | The medicine quoted |
 | `batch_id` | `UUID` | Yes | REFERENCES `medicine_batches`(`id`) · NULLABLE · ON DELETE RESTRICT |  | The batch quoted, if specified |
-| `quantity` | `NUMERIC(14,3)` | No | NOT NULL |  | Quantity quoted |
+| `quantity` | `INTEGER` | No | NOT NULL |  | Quantity quoted |
 | `unit_id` | `UUID` | No | REFERENCES `units`(`id`) · NOT NULL · ON DELETE RESTRICT |  | The unit |
 | `unit_price` | `NUMERIC(14,2)` | No | NOT NULL |  | The quoted price |
 | `discount_percent` | `NUMERIC(7,4)` | No | NOT NULL · DEFAULT 0 |  | The discount, as a **percentage number** — `10.0000` is 10% |
@@ -2274,7 +2275,7 @@ Quotation lines.
 | `tax_amount` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Tax amount |
 | `line_total` | `NUMERIC(14,2)` | No | NOT NULL |  | Line total |
 | `medicine_name_snapshot` | `VARCHAR(250)` | No | NOT NULL |  | Name as quoted. A later rename does not rewrite the quote |
-| `available_quantity` | `NUMERIC(14,3)` | Yes | NULLABLE · DEFAULT 0 |  | Stock snapshot at quote time. Informational only |
+| `available_quantity` | `INTEGER` | Yes | NULLABLE · DEFAULT 0 |  | Stock snapshot at quote time. Informational only |
 | `notes` | `TEXT` | Yes | NULLABLE |  | Line notes |
 | `sort_order` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Display order |
 | `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
@@ -2362,13 +2363,13 @@ Prescribed medicines. The add modal today asks only for a **count of medicines**
 | `id` | `UUID` | No | PK |  | Row identity |
 | `prescription_id` | `UUID` | No | REFERENCES `prescriptions`(`id`) · NOT NULL |  | Parent prescription |
 | `medicine_id` | `UUID` | No | REFERENCES `medicines`(`id`) · NOT NULL |  | The prescribed medicine |
-| `quantity` | `NUMERIC(14,3)` | No | NOT NULL |  | Quantity prescribed |
+| `quantity` | `INTEGER` | No | NOT NULL |  | Quantity prescribed |
 | `unit_id` | `UUID` | No | REFERENCES `units`(`id`) · NOT NULL |  | The unit |
 | `dosage` | `VARCHAR(120)` | Yes | NULLABLE |  | e.g. 1 tablet |
 | `frequency` | `VARCHAR(120)` | Yes | NULLABLE |  | e.g. twice daily |
 | `duration` | `VARCHAR(120)` | Yes | NULLABLE |  | e.g. 7 days |
 | `instructions` | `TEXT` | Yes | NULLABLE |  | Full instruction text printed on the prescription |
-| `dispensed_quantity` | `NUMERIC(14,3)` | No | NOT NULL · DEFAULT 0 |  | Quantity dispensed so far |
+| `dispensed_quantity` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Quantity dispensed so far |
 | `status` | `VARCHAR(20)` | No | NOT NULL · INDEXED · DEFAULT 'pending' | `pending` · `partially_dispensed` · `dispensed` · `cancelled` |  |
 | `notes` | `TEXT` | Yes | NULLABLE |  | Line notes |
 | `sort_order` | `INTEGER` | No | NOT NULL · DEFAULT 0 |  | Display order on the print layout |
@@ -2436,7 +2437,7 @@ Dispensed lines. Each names the batch actually dispensed from.
 | `medicine_id` | `UUID` | No | REFERENCES `medicines`(`id`) · NOT NULL |  | The medicine |
 | `batch_id` | `UUID` | No | REFERENCES `medicine_batches`(`id`) · NOT NULL |  | The batch dispensed from |
 | `sale_item_id` | `UUID` | Yes | REFERENCES `sale_items`(`id`) · NULLABLE |  | The corresponding sale line |
-| `quantity` | `NUMERIC(14,3)` | No | NOT NULL |  | Quantity dispensed |
+| `quantity` | `INTEGER` | No | NOT NULL |  | Quantity dispensed |
 | `unit_id` | `UUID` | No | REFERENCES `units`(`id`) · NOT NULL |  | The unit |
 | `unit_price` | `NUMERIC(14,2)` | No | NOT NULL |  | The price charged |
 | `unit_cost_snapshot` | `NUMERIC(14,2)` | No | NOT NULL |  | Cost at dispense time |

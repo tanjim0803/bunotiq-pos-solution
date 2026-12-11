@@ -4,8 +4,9 @@
  * **Money and quantities are strings.** A JSON number is a float, and a
  * float is never money: `12.50` is twelve taka fifty poisha, and a
  * double cannot hold that exactly. The server sends the column's own
- * scale — `NUMERIC(14,2)` for money, `NUMERIC(14,3)` for a quantity —
- * and the frontend formats it without ever parsing it into a float.
+ * value — `NUMERIC(14,2)` for money, a whole `INTEGER` count for a
+ * quantity — and the frontend formats it without ever parsing it into a
+ * float.
  *
  * The types here are the **response** shapes. The request bodies are
  * declared next to the call that sends them, so a request that drifts
@@ -15,7 +16,7 @@
 /** A `NUMERIC(14,2)` money value, as a string. */
 export type Money = string;
 
-/** A `NUMERIC(14,3)` quantity value, as a string. */
+/** A whole-unit quantity, as an integer string: `"10"`. */
 export type Quantity = string;
 
 /** A `NUMERIC(7,4)` rate or percentage value, as a string. */

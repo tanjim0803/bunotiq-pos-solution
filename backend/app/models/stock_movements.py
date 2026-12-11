@@ -21,6 +21,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
@@ -97,9 +98,9 @@ class StockMovement(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         ForeignKey("locations.id", ondelete="CASCADE"), nullable=False
     )
 
-    quantity_delta: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
-    quantity_before: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
-    quantity_after: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    quantity_delta: Mapped[int] = mapped_column(Integer, nullable=False)
+    quantity_before: Mapped[int] = mapped_column(Integer, nullable=False)
+    quantity_after: Mapped[int] = mapped_column(Integer, nullable=False)
 
     unit_cost_snapshot: Mapped[Decimal] = mapped_column(
         Numeric(14, 2), nullable=False, server_default="0"

@@ -8,14 +8,13 @@ Cart validation rejects a line whose unit has no defined conversion for that
 medicine (`unit_conversion.missing`).
 """
 
-from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
     ForeignKey,
     Index,
-    Numeric,
+    Integer,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -47,7 +46,7 @@ class MedicineUnitConversion(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base)
     to_unit_id: Mapped[str] = mapped_column(
         ForeignKey("units.id", ondelete="RESTRICT"), nullable=False
     )
-    factor: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    factor: Mapped[int] = mapped_column(Integer, nullable=False)
     is_purchase_unit: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default="false"
     )

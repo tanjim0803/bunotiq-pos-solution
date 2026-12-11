@@ -19,7 +19,7 @@ export const SAMPLE_CART: LocalCart = {
     {
       medicine_id: "11111111-1111-4111-8111-111111111111",
       batch_id: "22222222-2222-4222-8222-222222222222",
-      quantity: "2.000",
+      quantity: "2",
       unit_id: "33333333-3333-4333-8333-333333333333",
       discount_percent: "0.0000",
     },

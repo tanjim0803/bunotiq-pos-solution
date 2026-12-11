@@ -11,10 +11,12 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000). The frontend calls the API
-on `/api/v1`, so the **backend must be running** and the reverse proxy must be
-routing `/api/*` to it — the frontend does not talk to the API directly and has
-no server-side fallback. See `docs/installation-guide.md` §4 for the whole
-stack.
+on `/api/v1`. In development `next.config.ts` rewrites `/api/*` to the API on
+`http://127.0.0.1:8000`, so **the backend only needs to be running** — the
+browser still sees a single origin, so the session cookie stays first-party
+and no CORS is involved. In production the reverse proxy owns `/api/*`
+(`infra/Caddyfile`) and this rewrite is not part of the deployed path. See
+`docs/installation-guide.md` §4 for the whole stack.
 
 Other scripts:
 

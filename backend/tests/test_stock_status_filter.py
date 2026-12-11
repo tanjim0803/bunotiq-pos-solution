@@ -40,7 +40,7 @@ def _today() -> date:
     return datetime.now(ZoneInfo("Asia/Dhaka")).date()
 
 
-async def _seed_medicine(*, reorder_level: str = "10") -> str:
+async def _seed_medicine(*, reorder_level: int = 10) -> str:
     """Create a medicine with its own reorder level, and return its id."""
     async with AsyncSessionLocal() as session:
         units = {
@@ -92,9 +92,9 @@ async def _seed_stock(batch_id: str, *, on_hand: str) -> str:
         level = StockLevel(
             batch_id=uuid.UUID(batch_id),
             location_id=location.id,
-            quantity_on_hand=on_hand,
-            quantity_reserved="0",
-            quantity_available=on_hand,
+            quantity_on_hand=int(on_hand),
+            quantity_reserved=0,
+            quantity_available=int(on_hand),
         )
         session.add(level)
         await session.commit()
@@ -103,7 +103,7 @@ async def _seed_stock(batch_id: str, *, on_hand: str) -> str:
 
 async def _seed_low_medicine() -> str:
     """A medicine whose available stock is at its reorder level."""
-    medicine_id = await _seed_medicine(reorder_level="10")
+    medicine_id = await _seed_medicine(reorder_level=10)
     batch_id = await _seed_batch(medicine_id)
     await _seed_stock(batch_id, on_hand="10")
     return medicine_id
@@ -111,7 +111,7 @@ async def _seed_low_medicine() -> str:
 
 async def _seed_healthy_medicine() -> str:
     """A medicine with plenty of stock, well above its reorder level."""
-    medicine_id = await _seed_medicine(reorder_level="10")
+    medicine_id = await _seed_medicine(reorder_level=10)
     batch_id = await _seed_batch(medicine_id)
     await _seed_stock(batch_id, on_hand="500")
     return medicine_id
@@ -119,7 +119,7 @@ async def _seed_healthy_medicine() -> str:
 
 async def _seed_empty_medicine() -> str:
     """A medicine with nothing physically on hand."""
-    medicine_id = await _seed_medicine(reorder_level="10")
+    medicine_id = await _seed_medicine(reorder_level=10)
     batch_id = await _seed_batch(medicine_id)
     await _seed_stock(batch_id, on_hand="0")
     return medicine_id
@@ -134,7 +134,7 @@ async def _seed_unstocked_medicine() -> str:
     from the low list and from the dashboard's count — while the shop
     was about to be asked for it and could not supply it.
     """
-    return await _seed_medicine(reorder_level="10")
+    return await _seed_medicine(reorder_level=10)
 
 
 async def _all_low_medicine_ids(client) -> set[str]:
@@ -184,7 +184,7 @@ async def test_the_medicine_list_low_filter_counts_across_the_batches(
 ) -> None:
     """The comparison is on the **sum** over the batches, not one batch."""
     client, _headers = owner_client
-    medicine_id = await _seed_medicine(reorder_level="10")
+    medicine_id = await _seed_medicine(reorder_level=10)
     first = await _seed_batch(medicine_id)
     second = await _seed_batch(medicine_id)
     # Each batch alone is below the reorder level; together they are above.

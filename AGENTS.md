@@ -107,7 +107,8 @@ backend/docker/            Dockerfile, compose.yaml, .env.example, backup/
 ### Money, stock and time
 
 - **Never use float for money.** `NUMERIC(14,2)` in the database. Rates
-  `NUMERIC(7,4)`, quantities `NUMERIC(14,3)`. Not in Python, not in TypeScript.
+  `NUMERIC(7,4)`, quantities `INTEGER` — whole units, never fractional. Not
+  in Python, not in TypeScript.
   JavaScript arithmetic is display-only.
 - **The server is the sole authority** on price, discount, tax and totals.
   Client-sent values are ignored and recomputed — never compared, never

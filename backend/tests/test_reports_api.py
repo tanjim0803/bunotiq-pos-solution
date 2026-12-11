@@ -369,7 +369,7 @@ async def test_the_sales_report_matches_the_hand_computed_example(
         client,
         headers,
         medicine_id=str(first),
-        quantity="2.000",
+        quantity="2",
         unit_price="12.50",
         discount_percent="10.0000",
         customer_id=str(customer_id),
@@ -378,7 +378,7 @@ async def test_the_sales_report_matches_the_hand_computed_example(
         client,
         headers,
         medicine_id=str(second),
-        quantity="1.000",
+        quantity="1",
         unit_price="5.00",
     )
 
@@ -436,7 +436,7 @@ async def test_the_sales_report_lists_the_top_medicines_by_revenue(
         client,
         headers,
         medicine_id=str(medicine_id),
-        quantity="100.000",
+        quantity="100",
         unit_price="12.50",
     )
 
@@ -444,7 +444,7 @@ async def test_the_sales_report_lists_the_top_medicines_by_revenue(
 
     row = next(r for r in data["top_medicines"] if r["medicine_id"] == str(medicine_id))
     # 100 boxes at 12.50 with no discount.
-    assert row["quantity"] == "100.000"
+    assert row["quantity"] == "100"
     assert row["revenue"] == "1250.00"
     # The list is cut at ten, so the row carries its rank.
     assert 1 <= row["rank"] <= 10
@@ -470,7 +470,7 @@ async def test_the_sales_report_attributes_the_sale_to_its_cashier(
         client,
         headers,
         medicine_id=str(medicine_id),
-        quantity="1.000",
+        quantity="1",
         unit_price="12.50",
     )
 
@@ -535,7 +535,7 @@ async def test_the_profit_and_loss_report_matches_the_hand_computed_example(
         client,
         headers,
         medicine_id=str(first),
-        quantity="2.000",
+        quantity="2",
         unit_price="12.50",
         discount_percent="10.0000",
         customer_id=str(customer_id),
@@ -544,7 +544,7 @@ async def test_the_profit_and_loss_report_matches_the_hand_computed_example(
         client,
         headers,
         medicine_id=str(second),
-        quantity="1.000",
+        quantity="1",
         unit_price="5.00",
     )
 
@@ -593,7 +593,7 @@ async def test_the_cost_of_goods_sold_is_the_snapshot_not_the_current_price(
         client,
         headers,
         medicine_id=str(medicine_id),
-        quantity="2.000",
+        quantity="2",
         unit_price="12.50",
     )
 
@@ -663,7 +663,7 @@ async def test_the_tax_report_reads_the_documents_snapshots(owner_client) -> Non
         client,
         headers,
         medicine_id=str(medicine_id),
-        quantity="2.000",
+        quantity="2",
         unit_price="12.50",
     )
 
@@ -694,7 +694,7 @@ async def test_the_tax_report_groups_by_the_snapshot_rate(owner_client) -> None:
         client,
         headers,
         medicine_id=str(medicine_id),
-        quantity="1.000",
+        quantity="1",
         unit_price="12.50",
     )
 
@@ -751,9 +751,9 @@ async def test_the_inventory_report_keeps_on_hand_reserved_and_available_apart(
         for r in data["low_stock"] + data["out_of_stock"]
         if r["medicine_id"] == str(medicine_id)
     )
-    assert row["quantity_on_hand"] == "100.000"
-    assert row["quantity_reserved"] == "15.000"
-    assert row["quantity_available"] == "85.000"
+    assert row["quantity_on_hand"] == "100"
+    assert row["quantity_reserved"] == "15"
+    assert row["quantity_available"] == "85"
     assert row["unit_cost"] == "8.20"
     assert row["value"] == "820.00"
 
@@ -782,8 +782,8 @@ async def test_the_inventory_report_lists_an_empty_shelf_as_out_of_stock(
     data = await _report(client, "inventory")
 
     row = next(r for r in data["out_of_stock"] if r["medicine_id"] == str(medicine_id))
-    assert row["quantity_on_hand"] == "0.000"
-    assert row["quantity_available"] == "0.000"
+    assert row["quantity_on_hand"] == "0"
+    assert row["quantity_available"] == "0"
 
 
 # --- expiry -------------------------------------------------------------------
@@ -818,7 +818,7 @@ async def test_the_expiry_report_groups_by_the_expiry_date(owner_client) -> None
     item = next(
         r for r in data["expiring_soon"] if r["medicine_id"] == str(medicine_id)
     )
-    assert item["quantity"] == "100.000"
+    assert item["quantity"] == "100"
     assert item["unit_cost"] == "8.20"
     assert item["value"] == "820.00"
     # 47 days of shelf life, minus the day that has passed.
@@ -830,7 +830,7 @@ async def test_the_expiry_report_groups_by_the_expiry_date(owner_client) -> None
     )
     assert grouped["value"] == "820.00"
     assert grouped["batch_count"] == 1
-    assert grouped["quantity"] == "100.000"
+    assert grouped["quantity"] == "100"
 
 
 @pytest.mark.asyncio
@@ -854,7 +854,7 @@ async def test_the_expiry_report_counts_an_expired_batch_as_expired(
     data = await _report(client, "expiry")
 
     item = next(r for r in data["expired"] if r["medicine_id"] == str(medicine_id))
-    assert item["quantity"] == "40.000"
+    assert item["quantity"] == "40"
     assert item["days_remaining"] < 0
     # 40 units at 8.20 = 328.00.
     assert item["value"] == "328.00"
@@ -910,7 +910,7 @@ async def test_the_customers_report_separates_revenue_from_the_balance(
         client,
         headers,
         medicine_id=str(medicine_id),
-        quantity="1.000",
+        quantity="1",
         unit_price="12.50",
         customer_id=str(customer_id),
     )
@@ -953,7 +953,7 @@ async def test_the_csv_carries_the_same_figures_as_the_json(owner_client) -> Non
         client,
         headers,
         medicine_id=str(medicine_id),
-        quantity="1.000",
+        quantity="1",
         unit_price="12.50",
     )
 

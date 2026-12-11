@@ -9,12 +9,15 @@ unit price → line discount → tax base → tax → line total
 ```
 
 Rounding is applied **once**, at the defined point. Money is never a
-float, and the scales are kept apart: money is `NUMERIC(14,2)`, quantities
-are `NUMERIC(14,3)` and rates are `NUMERIC(7,4)`.
+float, and the types are kept apart: money is `NUMERIC(14,2)`, quantities
+are `INTEGER` and rates are `NUMERIC(7,4)`.
 """
 
 from decimal import Decimal
 
+import pytest
+
+from app.core.errors import ApiError
 from app.services import pricing_service
 from app.services.pricing_service import (
     ResolvedTax,
@@ -39,11 +42,24 @@ def test_money_keeps_two_decimal_places() -> None:
     assert money_str(Decimal("12.505")) == "12.51"
 
 
-def test_quantity_keeps_three_decimal_places() -> None:
-    """The shelf holds fractions of a unit."""
-    assert quantity(Decimal("20")) == Decimal("20.000")
-    assert quantity_str(Decimal("20")) == "20.000"
-    assert quantity_str(Decimal("0.5")) == "0.500"
+def test_quantity_is_a_whole_number_of_units() -> None:
+    """The shelf holds units, so a quantity has no fraction digits."""
+    assert quantity(Decimal("20")) == 20
+    assert quantity("20") == 20
+    assert quantity_str(Decimal("20")) == "20"
+    assert quantity_str(10) == "10"
+
+
+def test_a_fractional_quantity_is_refused_not_rounded() -> None:
+    """`0.5` units is not a quantity this system records.
+
+    Rounding it to `1` would record a different amount from the one the
+    client asked for, which is the silent loss the rule exists to stop.
+    """
+    with pytest.raises(ApiError) as refused:
+        quantity(Decimal("0.5"))
+
+    assert refused.value.code == "validation.failed"
 
 
 def test_rate_keeps_four_decimal_places() -> None:
@@ -61,7 +77,7 @@ def test_money_rounds_half_up() -> None:
 def test_none_becomes_a_zero_at_the_right_scale() -> None:
     """A missing figure is a zero, at its column's scale."""
     assert money(None) == Decimal("0.00")
-    assert quantity(None) == Decimal("0.000")
+    assert quantity(None) == Decimal("0")
     assert rate(None) == Decimal("0.0000")
 
 

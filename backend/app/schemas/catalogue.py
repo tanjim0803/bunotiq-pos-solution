@@ -254,11 +254,11 @@ class MedicineCreate(BaseModel):
     manufacturer_id: uuid.UUID | None = None
     base_unit_id: uuid.UUID
     sale_unit_id: uuid.UUID
-    pack_size: Decimal = Field(default=Decimal("1"), gt=0)
+    pack_size: int = Field(default=1, gt=0)
     requires_prescription: bool = False
     is_controlled: bool = False
     is_narcotic: bool = False
-    reorder_level: Decimal = Field(default=Decimal("0"), ge=0)
+    reorder_level: int = Field(default=0, ge=0)
     default_purchase_price: Decimal = Field(default=Decimal("0"), ge=0)
     default_selling_price: Decimal = Field(default=Decimal("0"), ge=0)
     default_mrp: Decimal = Field(default=Decimal("0"), ge=0)
@@ -281,11 +281,11 @@ class MedicineUpdate(BaseModel):
     manufacturer_id: uuid.UUID | None = None
     base_unit_id: uuid.UUID | None = None
     sale_unit_id: uuid.UUID | None = None
-    pack_size: Decimal | None = Field(default=None, gt=0)
+    pack_size: int | None = Field(default=None, gt=0)
     requires_prescription: bool | None = None
     is_controlled: bool | None = None
     is_narcotic: bool | None = None
-    reorder_level: Decimal | None = Field(default=None, ge=0)
+    reorder_level: int | None = Field(default=None, ge=0)
     default_purchase_price: Decimal | None = Field(default=None, ge=0)
     default_selling_price: Decimal | None = Field(default=None, ge=0)
     default_mrp: Decimal | None = Field(default=None, ge=0)
@@ -356,7 +356,7 @@ class UnitConversionCreate(BaseModel):
 
     from_unit_id: uuid.UUID
     to_unit_id: uuid.UUID
-    factor: Decimal = Field(gt=0)
+    factor: int = Field(gt=0)
     is_purchase_unit: bool = False
     is_sale_unit: bool = False
 

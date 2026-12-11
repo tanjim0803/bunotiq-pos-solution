@@ -79,7 +79,7 @@ async def _stock_quantity(batch_id: str, location_id: str) -> Decimal:
         {"batch_id": batch_id, "location_id": location_id},
     )
     if not rows:
-        return Decimal("0.000")
+        return Decimal("0")
     return Decimal(str(rows[0]["quantity_on_hand"]))
 
 
@@ -264,7 +264,7 @@ class TestRaisingAQuotation:
 
         assert response.status_code == 201, response.text
         item = response.json()["data"]["items"][0]
-        assert item["available_quantity"] == "100.000"
+        assert item["available_quantity"] == "100"
 
     async def test_a_quotation_may_quote_a_medicine_with_no_batch(self, owner_client):
         """A quote is not pinned to a batch, and the price still resolves."""
@@ -721,7 +721,7 @@ class TestTheConversion:
         assert response.status_code == 201, response.text
 
         after = await _stock_quantity(batch_id, location_id)
-        assert after == before - Decimal("2.000")
+        assert after == before - Decimal("2")
 
         movements = await _second_connection(
             "SELECT movement_type, quantity_delta, reference_type "
@@ -731,7 +731,7 @@ class TestTheConversion:
         )
         assert len(movements) == 1
         assert movements[0]["movement_type"] == "sale"
-        assert Decimal(str(movements[0]["quantity_delta"])) == Decimal("-2.000")
+        assert Decimal(str(movements[0]["quantity_delta"])) == Decimal("-2")
         assert movements[0]["reference_type"] == "sale"
 
     async def test_the_sale_carries_the_lines(self, owner_client):
@@ -756,7 +756,7 @@ class TestTheConversion:
         )
         assert len(items) == 1
         assert str(items[0]["medicine_id"]) == medicine_id
-        assert Decimal(str(items[0]["quantity"])) == Decimal("2.000")
+        assert Decimal(str(items[0]["quantity"])) == Decimal("2")
         assert Decimal(str(items[0]["unit_price"])) == Decimal("12.50")
 
     async def test_the_quotation_is_not_mutated_into_a_sale(self, owner_client):

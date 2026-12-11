@@ -96,9 +96,9 @@ async def test_money_and_quantities_travel_as_strings(owner_client) -> None:
     # Money is `NUMERIC(14,2)` — two places, always.
     assert body["default_selling_price"] == "12.50"
     assert body["default_mrp"] == "15.00"
-    # Quantities are `NUMERIC(14,3)` — the shelf holds fractions of a unit.
-    assert body["pack_size"] == "20.000"
-    assert body["reorder_level"] == "10.000"
+    # Quantities are `INTEGER` — the shelf holds whole units.
+    assert body["pack_size"] == "20"
+    assert body["reorder_level"] == "10"
 
 
 @pytest.mark.asyncio

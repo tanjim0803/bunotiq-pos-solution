@@ -23,6 +23,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
@@ -76,8 +77,8 @@ class GoodsReceipt(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
     receipt_date: Mapped[date] = mapped_column(Date, nullable=False)
     supplier_delivery_note_number: Mapped[str | None] = mapped_column(String(60))
 
-    total_quantity: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="0"
+    total_quantity: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
     )
     total_value: Mapped[Decimal] = mapped_column(
         Numeric(14, 2), nullable=False, server_default="0"

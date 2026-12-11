@@ -70,12 +70,14 @@ import { useBusinessSettings } from "@/components/settings/business-settings-pro
 import { useResource } from "@/hooks/use-resource";
 import { ApiError } from "@/lib/offline/api";
 import {
+  createSale,
   listPaymentMethods,
   validateSale,
+  type LineProblem,
   type PaymentMethod,
   type SaleValidateResponse,
-  type ValidatedLine,
 } from "@/lib/api/sales";
+import { newIdempotencyKey } from "@/lib/api/purchasing";
 import {
   listMedicines,
   listUnits,
@@ -93,8 +95,8 @@ import { cn } from "@/lib/utils";
  *
  * The **batch** is part of the line because FEFO may split a quantity
  * across two batches: the server says which batch to use, and the till
- * shows it. `quantity` is a string because a quantity is a
- * `NUMERIC(14,3)` — `20.500` is twenty and a half.
+ * shows it. `quantity` is a string because it crosses the wire as one —
+ * a whole number of units, `"3"` for three.
  */
 type CartLine = {
   medicine_id: string;
@@ -110,11 +112,11 @@ function lineKey(line: CartLine): string {
   return `${line.medicine_id}:${line.batch_id ?? "-"}`;
 }
 
-/** One quantity up or down, keeping the string scale. */
+/** One whole unit up or down. A quantity is an integer count of units. */
 function stepQuantity(quantity: string, delta: number): string {
-  const value = Number(quantity) + delta;
-  if (value <= 0) return "0.000";
-  return value.toFixed(3);
+  const value = Math.round(Number(quantity)) + delta;
+  if (value <= 0) return "0";
+  return String(value);
 }
 
 // --- the catalogue tile --------------------------------------------------------
@@ -241,6 +243,20 @@ export default function PointOfSalePage() {
    */
   const validateRef = useRef(0);
 
+  /**
+   * The idempotency key of the checkout in progress.
+   *
+   * The key is minted **once per cart** and reused on every retry: a
+   * "Pay" that times out and is pressed again must return the original
+   * sale, not post a second one. A changed cart, a changed customer or a
+   * completed sale starts a fresh key.
+   */
+  const saleKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    saleKeyRef.current = null;
+  }, [cart, customerId]);
+
   useEffect(() => {
     // The empty cart is not priced — there is nothing to price, and
     // asking the server about it would be noise.
@@ -294,6 +310,54 @@ export default function PointOfSalePage() {
   const lineDiscountTotal = totals?.line_discount_total ?? "0.00";
   const taxTotal = totals?.tax_total ?? "0.00";
 
+  /**
+   * The server answers **one entry per allocation**, not one per cart
+   * line: FEFO may split a line across two batches. The cart renders
+   * one row per cart line, so the allocations are keyed by the
+   * response's `line_index` and folded back together here.
+   */
+  const pricedByLine = useMemo(() => {
+    const byLine = new Map<
+      number,
+      {
+        medicine_id: string;
+        unit_price: string;
+        line_total_cents: number;
+        problems: LineProblem[];
+      }
+    >();
+
+    for (const item of validated?.items ?? []) {
+      const cents = Math.round(Number(item.line_total) * 100);
+      const existing = byLine.get(item.line_index);
+
+      if (existing) {
+        existing.line_total_cents += cents;
+        for (const problem of item.problems) {
+          if (!existing.problems.some((seen) => seen.code === problem.code)) {
+            existing.problems.push(problem);
+          }
+        }
+      } else {
+        byLine.set(item.line_index, {
+          medicine_id: item.medicine_id,
+          unit_price: item.unit_price,
+          line_total_cents: cents,
+          problems: [...item.problems],
+        });
+      }
+    }
+
+    return byLine;
+  }, [validated]);
+
+  /** The number of units in the order — the sum of the quantities, not
+   * the number of rows. Whole units sum to a whole unit. */
+  const totalQuantity = cart.reduce(
+    (sum, line) => sum + Math.round(Number(line.quantity)),
+    0,
+  );
+
   const customer = useMemo(
     () => customers.data?.find((row) => row.id === customerId) ?? null,
     [customers.data, customerId],
@@ -345,7 +409,7 @@ export default function PointOfSalePage() {
           medicine_id: medicine.id,
           batch_id: null,
           unit_id: unitId,
-          quantity: "1.000",
+          quantity: "1",
           discount_percent: "0.0000",
         },
       ];
@@ -397,15 +461,15 @@ export default function PointOfSalePage() {
         if (lineKey(line) !== key) return [line];
 
         const next = stepQuantity(line.quantity, delta);
-        return next === "0.000" ? [] : [{ ...line, quantity: next }];
+        return next === "0" ? [] : [{ ...line, quantity: next }];
       }),
     );
   }
 
-  /** The server's answer for one line, if it has one. */
-  function lineFor(index: number): ValidatedLine | null {
+  /** The server's answer for one cart line, if it has one. */
+  function lineFor(index: number) {
     if (cart.length === 0) return null;
-    return validated?.items[index] ?? null;
+    return pricedByLine.get(index) ?? null;
   }
 
   /** The problems the server found on one line. */
@@ -427,29 +491,33 @@ export default function PointOfSalePage() {
       const method = tenderMethod;
       const amount = method?.is_cash ? tenderAmount || grandTotal : grandTotal;
 
-      const { createSale } = await import("@/lib/api/sales");
+      const key = (saleKeyRef.current ??= newIdempotencyKey());
 
-      const response = await createSale({
-        customer_id: customerId || null,
-        items: cart.map((line) => ({
-          medicine_id: line.medicine_id,
-          batch_id: line.batch_id,
-          quantity: line.quantity,
-          unit_id: line.unit_id,
-          discount_percent: line.discount_percent,
-        })),
-        payments: method
-          ? [
-              {
-                payment_method_id: method.id,
-                amount,
-                reference_number: null,
-              },
-            ]
-          : [],
-        tender_amount: method?.is_cash ? tenderAmount || null : null,
-      });
+      const response = await createSale(
+        {
+          customer_id: customerId || null,
+          items: cart.map((line) => ({
+            medicine_id: line.medicine_id,
+            batch_id: line.batch_id,
+            quantity: line.quantity,
+            unit_id: line.unit_id,
+            discount_percent: line.discount_percent,
+          })),
+          payments: method
+            ? [
+                {
+                  payment_method_id: method.id,
+                  amount,
+                  reference_number: null,
+                },
+              ]
+            : [],
+          tender_amount: method?.is_cash ? tenderAmount || null : null,
+        },
+        key,
+      );
 
+      saleKeyRef.current = null;
       setSale({
         id: response.data.id,
         sale_number: response.data.sale_number,
@@ -594,7 +662,7 @@ export default function PointOfSalePage() {
             </h2>
             <p className="text-[10.5px] text-[#a9bca6]" aria-live="polite">
               {t("pos.cartSummary", {
-                items: cart.length,
+                items: formatQuantity(totalQuantity),
                 lines: cart.length,
               })}
             </p>
@@ -706,7 +774,9 @@ export default function PointOfSalePage() {
                       </button>
                     </div>
                     <span className="w-[64px] shrink-0 text-right text-[11.5px] font-semibold text-[#f3f7ec] tabular-nums">
-                      {priced ? formatCurrency(priced.line_total) : "—"}
+                      {priced
+                        ? formatCurrency(priced.line_total_cents / 100)
+                        : "—"}
                     </span>
                   </li>
                 );

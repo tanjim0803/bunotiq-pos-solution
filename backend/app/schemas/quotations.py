@@ -1,9 +1,8 @@
 """Quotation request and response bodies.
 
-**Money and quantities travel as strings, at the column's own scale.**
+**Money and quantities travel as strings.**
 `12.50` is not `12.5`, and a float would round the amount the customer
-is quoted. A quantity is `20.000` because the shelf holds fractions of a
-unit.
+is quoted. A quantity is a whole number of units — `20`, never `20.000`.
 
 **The request carries no price and no total.** The server is the sole
 authority on price, discount, tax and totals (ACC-16): a client-sent
@@ -40,7 +39,7 @@ class QuotationItemInput(BaseModel):
 
     medicine_id: uuid.UUID
     batch_id: uuid.UUID | None = None
-    quantity: str = Field(..., description="A NUMERIC(14,3) string")
+    quantity: str = Field(..., description="A whole number of units")
     unit_id: uuid.UUID
     #: The discount the operator applied, as a **percentage number**.
     #: `10.0000` is 10%. A tax *rate* is a ratio; a discount is not.

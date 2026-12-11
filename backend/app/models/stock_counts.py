@@ -26,6 +26,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
@@ -97,8 +98,8 @@ class StockCount(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
     posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     #: The net variance across every line. Recomputed at posting.
-    total_variance_quantity: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="0"
+    total_variance_quantity: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
     )
 
     #: The value of the net variance. Recomputed at posting.

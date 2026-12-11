@@ -62,7 +62,7 @@ class SaleItem(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         ForeignKey("medicine_batches.id", ondelete="RESTRICT"), nullable=False
     )
 
-    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("units.id", ondelete="RESTRICT"), nullable=False
     )

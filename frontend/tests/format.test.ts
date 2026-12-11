@@ -122,10 +122,17 @@ describe("the locales", () => {
 });
 
 describe("the numbers", () => {
-  it("keep a quantity at the server's own scale", () => {
-    // 20.000 is not 21, and 20.500 must not look like 20.000.
-    expect(formatQuantity("20.000", "en")).toContain("20.000");
-    expect(formatQuantity("20.500", "en")).toContain("20.500");
+  it("renders a quantity as a whole number of units", () => {
+    // A quantity is an integer count of whole units, so it never shows
+    // a fraction — "10", not "10.000".
+    expect(formatQuantity("10", "en")).toBe("10");
+    expect(formatQuantity("10", "en")).not.toContain(".");
+    expect(formatQuantity("0", "en")).toBe("0");
+    expect(formatQuantity("-2", "en")).toContain("-2");
+    // Bangla renders it the same way: Latin digits, no fraction.
+    expect(formatQuantity("10", "bn")).toBe("10");
+    // Grouping is still South Asian.
+    expect(formatQuantity("1250", "en")).toContain("1,250");
   });
 
   it("count to three fraction digits by default", () => {

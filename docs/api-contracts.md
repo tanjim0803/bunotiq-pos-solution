@@ -63,7 +63,8 @@ constrained), `docs/database-erd.html` (the relationships, drawn),
 | Denied access | `403`, not a `404` used as cover — unless hiding existence is a deliberate PHI decision, documented per route |
 | Timestamps | ISO-8601 with offset, UTC (`2026-12-05T09:15:00Z`) |
 | Business dates | `YYYY-MM-DD`, `Asia/Dhaka` calendar day |
-| Money | Decimal **as a JSON number**, never a string. `NUMERIC(14,2)` on the server, `Decimal` in Python, `number` in TypeScript. JavaScript arithmetic on money is display-only |
+| Money | Decimal **as a JSON string**, never a number — `"48250.00"`, not `48250.0`. `NUMERIC(14,2)` on the server, `Decimal` in Python, `string` in TypeScript. JavaScript arithmetic on money is display-only |
+| Quantity | String, **integer-valued** — `"10"` is ten units, never `"10.000"` and never a bare JSON number. `INTEGER` on the server, `int` in Python, `string` in TypeScript. A fractional quantity is refused, not rounded |
 | Identifiers | UUID v4 strings |
 | Casing | `snake_case` in JSON |
 
@@ -778,12 +779,12 @@ gain the ability to re-hash it.
   "category": { "id": "…", "name": "Analgesic" },
   "base_unit": { "id": "…", "code": "TAB", "name": "Tablet" },
   "sale_unit": { "id": "…", "code": "TAB", "name": "Tablet" },
-  "pack_size": "1.000",
+  "pack_size": "1",
   "requires_prescription": false,
   "is_controlled": false,
   "default_selling_price": "12.50",
   "default_mrp": "15.00",
-  "reorder_level": "0.000",
+  "reorder_level": "0",
   "is_active": true
 }
 ```
@@ -930,9 +931,9 @@ defined conversion for that medicine.
   },
   "medicine": { "id": "…", "name": "Napa Extra", "generic_name": "Paracetamol" },
   "location": { "id": "…", "name": "Main Store" },
-  "quantity_on_hand": "120.000",
-  "quantity_reserved": "10.000",
-  "quantity_available": "110.000",
+  "quantity_on_hand": "120",
+  "quantity_reserved": "10",
+  "quantity_available": "110",
   "last_counted_at": null
 }
 ```
@@ -966,7 +967,7 @@ The append-only ledger for a batch, newest first. Each movement carries
   "reason_note": "Two cartons crushed",
   "business_date": "2026-12-05",
   "items": [
-    { "medicine_id": "…", "batch_id": "…", "quantity": "2.000" }
+    { "medicine_id": "…", "batch_id": "…", "quantity": "2" }
   ]
 }
 ```
@@ -975,7 +976,7 @@ The append-only ledger for a batch, newest first. Each movement carries
 `restock` — **all five**, including `restock`.
 
 **The quantity on the wire is positive; the direction comes from the
-type.** A client asking for a subtraction of 2 sends `quantity: "2.000"`
+type.** A client asking for a subtraction of 2 sends `quantity: "2"`
 and `adjustment_type: "subtraction"`. A negative quantity would be asking
 the server to work out whether it means "remove two" or "add minus two",
 and the answer would depend on the type — two readings of one field is
@@ -1016,11 +1017,11 @@ with the original adjustment)
     "location_id": "…",
     "location_name": "Main Pharmacy",
     "business_date": "2026-12-05",
-    "total_quantity": "-2.000",
+    "total_quantity": "-2",
     "total_value": "16.40",
     "items": [
-      { "medicine_id": "…", "batch_id": "…", "quantity": "-2.000",
-        "quantity_before": "5.000", "quantity_after": "3.000",
+      { "medicine_id": "…", "batch_id": "…", "quantity": "-2",
+        "quantity_before": "5", "quantity_after": "3",
         "unit_cost": "8.20", "total_value": "16.40" }
     ]
   }
@@ -1047,7 +1048,7 @@ The list takes `location_id`, `adjustment_type`, `status`, `page` and
   "to_location_id": "…",
   "transfer_date": "2026-12-05",
   "items": [
-    { "medicine_id": "…", "batch_id": "…", "quantity": "10.000", "unit_id": "…" }
+    { "medicine_id": "…", "batch_id": "…", "quantity": "10", "unit_id": "…" }
   ]
 }
 ```
@@ -1133,7 +1134,7 @@ writes nothing.
   "customer_id": null,
   "location_id": "…",
   "items": [
-    { "medicine_id": "…", "batch_id": null, "quantity": "10.000",
+    { "medicine_id": "…", "batch_id": null, "quantity": "10",
       "unit_id": "…", "discount_percent": "10.0000" }
   ],
   "invoice_discount_amount": "0.00",
@@ -1154,7 +1155,7 @@ writes nothing.
         "batch_id": "…",
         "suggested_batch_id": "…",
         "suggested_batch_reason": "fefo",
-        "quantity": "10.000",
+        "quantity": "10",
         "unit_id": "…",
         "unit_price": "12.50",
         "unit_cost": "8.20",
@@ -1164,7 +1165,7 @@ writes nothing.
         "tax_rate": "0.0000",
         "tax_amount": "0.00",
         "line_total": "100.00",
-        "available_quantity": "110.000",
+        "available_quantity": "110",
         "problems": [
           { "code": "batch.expired", "params": { "expiry_date": "2026-11-30" } }
         ]
@@ -1210,7 +1211,7 @@ them at once.
   "customer_note": null,
   "invoice_discount_amount": "0.00",
   "items": [
-    { "medicine_id": "…", "batch_id": "…", "quantity": "10.000",
+    { "medicine_id": "…", "batch_id": "…", "quantity": "10",
       "unit_id": "…", "discount_percent": "10.0000" }
   ],
   "payments": [
@@ -1262,7 +1263,7 @@ primary duplicate guard for an offline sale.
         "batch_number": "B-2214",
         "expiry_date": "2027-03-31",
         "manufacturer": "Square",
-        "quantity": "10.000",
+        "quantity": "10",
         "unit": { "id": "…", "code": "TAB", "name": "Tablet" },
         "unit_price": "12.50",
         "unit_cost_snapshot": "8.20",
@@ -1361,7 +1362,7 @@ the shop has to be able to tell the two apart (staff guide §9.2).
         "generic_name": "Paracetamol",
         "batch_number": "B-1234",
         "expiry_date": "2027-06-30",
-        "quantity": "10.000",
+        "quantity": "10",
         "unit_name": "BOX",
         "unit_price": "12.50",
         "discount_percent": "10.0000",
@@ -1477,7 +1478,7 @@ the ledger holds what was actually taken, split across batches.
   "reason_note": "Box crushed",
   "restock_approved": false,
   "items": [
-    { "sale_item_id": "…", "quantity": "2.000", "restock_quantity": "0.000",
+    { "sale_item_id": "…", "quantity": "2", "restock_quantity": "0",
       "disposition": "quarantine" }
   ],
   "refund_amount": "20.00",
@@ -1575,7 +1576,7 @@ reserves no stock and posts nothing to the ledger.
     {
       "medicine_id": "…",
       "batch_id": null,
-      "quantity": "10.000",
+      "quantity": "10",
       "unit_id": "…",
       "discount_percent": "10.0000",
       "notes": null
@@ -1772,7 +1773,7 @@ A ledger-wide view across all customers, for the reports.
   "notes": null,
   "clinical_notes": "…",
   "items": [
-    { "medicine_id": "…", "quantity": "20.000", "unit_id": "…",
+    { "medicine_id": "…", "quantity": "20", "unit_id": "…",
       "dosage": "1 tablet", "frequency": "twice daily",
       "duration": "7 days", "instructions": "After meals" }
   ]
@@ -1796,8 +1797,8 @@ A ledger-wide view across all customers, for the reports.
     "valid_until": "2027-01-04",
     "priority": "normal",
     "items": [
-      { "id": "…", "medicine_id": "…", "quantity": "20.000",
-        "dispensed_quantity": "0.000", "status": "pending",
+      { "id": "…", "medicine_id": "…", "quantity": "20",
+        "dispensed_quantity": "0", "status": "pending",
         "dosage": "1 tablet", "frequency": "twice daily", "duration": "7 days" }
     ],
     "created_at": "2026-12-05T09:15:00Z"
@@ -1852,7 +1853,7 @@ explicit request for a PHI-only resource.
 ```json
 {
   "items": [
-    { "prescription_item_id": "…", "batch_id": "…", "quantity": "10.000" }
+    { "prescription_item_id": "…", "batch_id": "…", "quantity": "10" }
   ],
   "payments": [
     { "payment_method_id": "…", "amount": "125.00" }
@@ -2497,9 +2498,8 @@ location.
 **Money arrives as a string.** The server sends `"48250.00"`, not
 `48250.0`. A float cannot hold every amount of money exactly, and a
 dashboard that adds a hundred floats and is a fraction of a taka out is
-a dashboard the shop cannot trust against the bank. Quantities keep the
-column's own scale — `"20.000"` is twenty, at three decimal places,
-and it is not shown as `21`.
+a dashboard the shop cannot trust against the bank. Quantities are strings
+too, whole units only — `"20"` is twenty units, never `20.0`.
 
 **There are no deltas.** An earlier draft of this contract promised a
 `today_sales_delta_percent` against "same period yesterday". There is
@@ -3197,7 +3197,7 @@ own transaction** — one failure does not block the batch.
         "operation_id": "uuid",
         "result_status": "rejected",
         "error_code": "stock.insufficient",
-        "error_params": { "requested": "10.000", "available": "4.000" }
+        "error_params": { "requested": "10", "available": "4" }
       }
     ],
     "accepted": 1, "already_processed": 1, "rejected": 1, "conflict": 1
@@ -3441,7 +3441,7 @@ This is the shape the server expects.
     "customer_id": null,
     "location_id": "uuid",
     "items": [
-      { "medicine_id": "uuid", "batch_id": "uuid", "quantity": "10.000",
+      { "medicine_id": "uuid", "batch_id": "uuid", "quantity": "10",
         "unit_id": "uuid", "discount_percent": "0.0000" }
     ],
     "payments": [
@@ -3749,7 +3749,7 @@ at all — a failure part-way through a document leaves **zero** rows behind
 rather than a header with no lines. The services flush; the router commits.
 
 **The quantity on the wire is positive; the direction comes from the
-type.** An adjustment sends `quantity: "2.000"` with
+type.** An adjustment sends `quantity: "2"` with
 `adjustment_type: "subtraction"`, never `-2`. A negative quantity would
 be asking the server to work out whether it means "remove two" or "add
 minus two", and the answer would depend on the type — two readings of one

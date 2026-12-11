@@ -312,11 +312,21 @@ export type SaleReceipt = {
   show_signature: boolean;
 };
 
-/** Post the sale. */
+/** Post the sale.
+ *
+ * **The key is required.** The server refuses a checkout without an
+ * `Idempotency-Key`, and the key makes a retry return the original sale
+ * rather than writing a second one. The caller passes the key it minted
+ * for this cart so a retry after a timeout reuses it; when it does not,
+ * one is minted here.
+ */
 export function createSale(
   body: SaleCreateRequest,
+  idempotencyKey?: string,
 ): Promise<DataResponse<Sale>> {
-  return post<DataResponse<Sale>>("/sales", body);
+  return post<DataResponse<Sale>>("/sales", body, {
+    "Idempotency-Key": idempotencyKey ?? newIdempotencyKey(),
+  });
 }
 
 /**

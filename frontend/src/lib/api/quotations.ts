@@ -13,9 +13,9 @@
  * **percentage number** — `10.0000` is 10% — because a discount is not
  * a rate.
  *
- * **Money and quantities travel as strings**, at the column's own scale:
- * money is `NUMERIC(14,2)` and a quantity is `NUMERIC(14,3)`. The
- * frontend formats them and never parses them into a float.
+ * **Money and quantities travel as strings**: money is
+ * `NUMERIC(14,2)` and a quantity is a whole number of units (`"10"`).
+ * The frontend formats them and never parses them into a float.
  *
  * **Every write carries an `Idempotency-Key`.** The key is minted once
  * per logical operation and reused on every retry, so a double-tap on

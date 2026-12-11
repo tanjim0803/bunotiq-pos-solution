@@ -37,6 +37,7 @@ import {
 import { useMessages } from "@/components/offline/message-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
 import { useFormReset } from "@/hooks/use-form-reset";
+import { isWholeQuantity } from "@/lib/validators";
 import {
   ADJUSTMENT_REASON_CODES,
   ADJUSTMENT_TYPES,
@@ -100,7 +101,10 @@ export function NewAdjustmentModal({
 
   async function save() {
     const items = lines
-      .filter((line) => line.medicine_id && line.batch_id && line.quantity.trim())
+      .filter(
+        (line) =>
+          line.medicine_id && line.batch_id && isWholeQuantity(line.quantity),
+      )
       .map((line) => ({
         medicine_id: line.medicine_id,
         batch_id: line.batch_id,
@@ -131,7 +135,8 @@ export function NewAdjustmentModal({
     Boolean(adjustmentType) &&
     Boolean(reasonCode) &&
     lines.some(
-      (line) => line.medicine_id && line.batch_id && line.quantity.trim(),
+      (line) =>
+        line.medicine_id && line.batch_id && isWholeQuantity(line.quantity),
     );
 
   return (

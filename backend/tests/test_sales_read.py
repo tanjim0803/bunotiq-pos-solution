@@ -32,7 +32,7 @@ from tests.pos_fixtures import (
 )
 
 
-async def _cart(medicine_id: str, *, quantity: str = "10.000") -> dict:
+async def _cart(medicine_id: str, *, quantity: str = "10") -> dict:
     """A cart body for one line."""
     units = await unit_ids()
     return {
@@ -51,7 +51,7 @@ async def _cart(medicine_id: str, *, quantity: str = "10.000") -> dict:
 async def _cash_body(
     medicine_id: str,
     *,
-    quantity: str = "10.000",
+    quantity: str = "10",
     amount: str = "125.00",
     owner_id: str,
 ) -> dict:
@@ -154,7 +154,7 @@ async def test_one_sale_is_read_back_with_its_lines(owner_client, owner) -> None
     assert len(sale["items"]) == 1
     item = sale["items"][0]
     assert item["batch_id"] == batch_id
-    assert item["quantity"] == "10.000"
+    assert item["quantity"] == "10"
     assert item["unit_price"] == "12.50"
     assert item["line_total"] == "125.00"
 
@@ -212,7 +212,7 @@ async def test_a_split_line_is_read_back_as_two_lines(owner_client, owner) -> No
 
     body = await _cash_body(
         medicine_id,
-        quantity="10.000",
+        quantity="10",
         amount="125.00",
         owner_id=str(owner["staff_member_id"]),
     )
@@ -225,9 +225,9 @@ async def test_a_split_line_is_read_back_as_two_lines(owner_client, owner) -> No
 
     assert len(items) == 2
     assert items[0]["batch_id"] == early
-    assert items[0]["quantity"] == "5.000"
+    assert items[0]["quantity"] == "5"
     assert items[1]["batch_id"] == late
-    assert items[1]["quantity"] == "5.000"
+    assert items[1]["quantity"] == "5"
 
     # The two lines add up to the sale's total.
     assert sum(float(item["line_total"]) for item in items) == 125.0
@@ -430,7 +430,7 @@ async def test_the_ledger_sorts_by_grand_total(owner_client, owner) -> None:
         headers,
         await _cash_body(
             medicine_id,
-            quantity="2.000",
+            quantity="2",
             amount="25.00",
             owner_id=str(owner["staff_member_id"]),
         ),
@@ -440,7 +440,7 @@ async def test_the_ledger_sorts_by_grand_total(owner_client, owner) -> None:
         headers,
         await _cash_body(
             medicine_id,
-            quantity="10.000",
+            quantity="10",
             amount="125.00",
             owner_id=str(owner["staff_member_id"]),
         ),

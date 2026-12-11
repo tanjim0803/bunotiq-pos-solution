@@ -12,7 +12,7 @@ cannot drift because the vocabulary lives in one place
 (`app.models.stock_adjustments`).
 
 **The quantity on the wire is positive; the direction comes from the
-type.** A client asking for a subtraction of 2 sends `quantity: 2.000`
+type.** A client asking for a subtraction of 2 sends `quantity: 2`
 and `adjustment_type: "subtraction"`. The signed delta the ledger carries
 is computed here. This is deliberate: a client that sent `-2` would be
 asking the server to work out whether a negative quantity means "remove
@@ -88,7 +88,7 @@ class AdjustmentItemInput:
     batch_id: uuid.UUID
     #: The magnitude of the change. **Positive** — the direction comes
     #: from the adjustment's type.
-    quantity: Decimal
+    quantity: int
     reason_note: str | None = None
 
 
@@ -171,7 +171,7 @@ async def create_adjustment(
     sign = Decimal("1") if increasing else Decimal("-1")
 
     writes: list[stock_write_service.StockWrite] = []
-    planned: list[tuple[AdjustmentItemInput, Decimal, Decimal]] = []
+    planned: list[tuple[AdjustmentItemInput, Decimal, int]] = []
 
     for item in payload.items:
         batch = batches[item.batch_id]

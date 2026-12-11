@@ -116,7 +116,7 @@ async def _post_sale(
     headers: dict,
     *,
     medicine_id: str,
-    quantity: str = "10.000",
+    quantity: str = "10",
     amount: str = "125.00",
     customer_id: str | None = None,
 ) -> dict:
@@ -256,7 +256,7 @@ async def test_the_lines_add_up_to_the_subtotal(owner_client) -> None:
     assert line["medicine_name"]
     assert line["batch_number"]
     assert line["expiry_date"]
-    assert line["quantity"] == "10.000"
+    assert line["quantity"] == "10"
     assert line["unit_price"] == "12.50"
     assert line["line_total"] == "125.00"
 

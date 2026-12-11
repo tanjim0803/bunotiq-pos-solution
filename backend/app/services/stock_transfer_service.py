@@ -31,7 +31,6 @@ goes nowhere is not a transfer.
 import uuid
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func, select
@@ -72,7 +71,7 @@ class TransferItemInput:
 
     medicine_id: uuid.UUID
     batch_id: uuid.UUID
-    quantity: Decimal
+    quantity: int
     unit_id: uuid.UUID
 
 
@@ -557,7 +556,7 @@ async def _phase_key_matches(
 
 async def _source_available(
     session: AsyncSession, *, batch_id: uuid.UUID, location_id: uuid.UUID
-) -> Decimal:
+) -> int:
     """What the source location holds of a batch."""
     from app.models.stock_levels import StockLevel
 

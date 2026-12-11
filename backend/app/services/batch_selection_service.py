@@ -58,8 +58,8 @@ class BatchOption:
     batch_number: str
     expiry_date: date
     status: str
-    quantity_available: Decimal
-    quantity_on_hand: Decimal
+    quantity_available: int
+    quantity_on_hand: int
     selling_price: Decimal
     unit_cost: Decimal
     #: Whether this is the batch the server would pick.
@@ -93,7 +93,7 @@ class BatchSelection:
     #: override audit row.
     skipped_batch_id: uuid.UUID | None = None
     #: The total quantity the line could actually be filled for.
-    available_quantity: Decimal = Decimal("0.000")
+    available_quantity: int = 0
     #: The problems found, as machine-readable codes.
     problems: list[dict[str, Any]] = field(default_factory=list)
 
@@ -112,10 +112,10 @@ class BatchAllocation:
     batch_id: uuid.UUID
     batch_number: str
     expiry_date: date
-    quantity: Decimal
+    quantity: int
     selling_price: Decimal
     unit_cost: Decimal
-    quantity_before: Decimal
+    quantity_before: int
 
 
 def _business_today() -> date:
@@ -260,7 +260,7 @@ async def select_batches(
     *,
     medicine_id: uuid.UUID,
     location_id: uuid.UUID,
-    requested_quantity: Decimal,
+    requested_quantity: int,
     requested_batch_id: uuid.UUID | None = None,
     may_override: bool = False,
     override_reason: str | None = None,
@@ -298,8 +298,8 @@ async def select_batches(
                     "code": "stock.insufficient",
                     "params": {
                         "medicine_id": str(medicine_id),
-                        "requested": f"{requested_quantity:.3f}",
-                        "available": "0.000",
+                        "requested": str(requested_quantity),
+                        "available": "0",
                     },
                 }
             )
@@ -389,8 +389,8 @@ async def select_batches(
                 "code": "stock.insufficient",
                 "params": {
                     "batch_id": str(named.id),
-                    "requested": f"{requested_quantity:.3f}",
-                    "available": f"{level.quantity_available:.3f}",
+                    "requested": str(requested_quantity),
+                    "available": str(level.quantity_available),
                 },
             }
         )
@@ -438,7 +438,7 @@ async def select_batches(
 
 def _allocate_across(
     options: list[BatchOption],
-    requested_quantity: Decimal,
+    requested_quantity: int,
     selection: BatchSelection,
 ) -> None:
     """Fill the requested quantity from the batches, in expiry order.
@@ -447,7 +447,7 @@ def _allocate_across(
     batches — the shelf that expires first is sold first.
     """
     remaining = requested_quantity
-    total_available = Decimal("0.000")
+    total_available = 0
 
     for option in options:
         if remaining <= 0:
@@ -476,8 +476,8 @@ def _allocate_across(
             {
                 "code": "stock.insufficient",
                 "params": {
-                    "requested": f"{requested_quantity:.3f}",
-                    "available": f"{total_available:.3f}",
+                    "requested": str(requested_quantity),
+                    "available": str(total_available),
                 },
             }
         )

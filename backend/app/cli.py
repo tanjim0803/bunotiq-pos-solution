@@ -161,6 +161,42 @@ async def create_owner(
         return 0
 
 
+async def run_seed_demo(
+    *,
+    email: str,
+    password: str | None = None,
+) -> int:
+    """Seed the development demo dataset.
+
+    **Not a production command.** It refuses to run when `APP_ENV` is
+    `production`, because it writes a fictional pharmacy over whatever is
+    in the database. The owner's password is read from
+    `BUNOTIQ_OWNER_PASSWORD` when it is not given, and otherwise falls
+    back to the documented development value — which is printed, so
+    nobody has to read the source to sign in.
+    """
+    from app.config import app_settings
+    from app.demo import seed_demo
+    from app.demo.seed import DEFAULT_DEMO_PASSWORD
+
+    if app_settings.is_production:
+        return _fail(
+            "seed-demo is a development command. It is refused when APP_ENV=production."
+        )
+
+    resolved = password or os.getenv(OWNER_PASSWORD_ENV) or DEFAULT_DEMO_PASSWORD
+
+    async with AsyncSessionLocal() as session:
+        summary = await seed_demo(session, owner_email=email, password=resolved)
+        await session.commit()
+
+    print(summary.report())
+    if not summary.already_seeded:
+        print(f"  {'email':<24} {summary.owner_email}")
+        print(f"  {'password':<24} {resolved}")
+    return 0
+
+
 async def issue_reset_token(identifier: str) -> int:
     """Mint a password-reset token and print it.
 
@@ -449,6 +485,29 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     reset.add_argument("identifier", help="The email or username.")
 
+    demo = commands.add_parser(
+        "seed-demo",
+        help=(
+            "Seed a development demo dataset: staff, catalogue, stock, "
+            "customers, purchases, sales, prescriptions and finance. "
+            "Refused when APP_ENV=production."
+        ),
+    )
+    demo.add_argument(
+        "--email",
+        default="owner@ybunotiq-pharmacy.com",
+        help="The owner's email. Created if it does not exist.",
+    )
+    demo.add_argument(
+        "--password",
+        default=None,
+        help=(
+            "The password for the demo staff. Read from "
+            f"{OWNER_PASSWORD_ENV} when omitted, else the documented "
+            "development value."
+        ),
+    )
+
     commands.add_parser(
         "expire-prescriptions",
         help="Mark the prescriptions that have passed their validity.",
@@ -611,6 +670,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "issue-reset-token":
         return asyncio.run(issue_reset_token(args.identifier))
+
+    if args.command == "seed-demo":
+        return asyncio.run(
+            run_seed_demo(
+                email=args.email,
+                password=args.password,
+            )
+        )
 
     if args.command == "expire-prescriptions":
         from app.workers import prescription_expiry

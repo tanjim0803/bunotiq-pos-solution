@@ -32,6 +32,7 @@ import {
 import { useMessages } from "@/components/offline/message-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
 import { useFormReset } from "@/hooks/use-form-reset";
+import { isWholeQuantity } from "@/lib/validators";
 import { createStockCount, listLocations, type Location } from "@/lib/api/stock";
 
 type NewCountModalProps = {
@@ -96,7 +97,13 @@ export function NewCountModal({
 
   const complete =
     Boolean(locationId) &&
-    lines.some((line) => line.medicine_id && line.batch_id);
+    lines.some((line) => line.medicine_id && line.batch_id) &&
+    // A quantity that is there must be whole units — a fractional count
+    // is not a count the server accepts, so the line reads as unfilled
+    // until it is fixed.
+    lines.every(
+      (line) => !line.quantity.trim() || isWholeQuantity(line.quantity),
+    );
 
   return (
     <Modal

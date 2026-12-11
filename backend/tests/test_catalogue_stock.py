@@ -104,9 +104,9 @@ async def _seed_stock(
         level = StockLevel(
             batch_id=uuid.UUID(batch_id),
             location_id=location.id,
-            quantity_on_hand=on_hand,
-            quantity_reserved=reserved,
-            quantity_available=(float(on_hand) - float(reserved)),
+            quantity_on_hand=int(on_hand),
+            quantity_reserved=int(reserved),
+            quantity_available=int(on_hand) - int(reserved),
         )
         session.add(level)
         await session.commit()
@@ -132,9 +132,9 @@ async def _seed_movement(
             movement_type=movement_type,
             batch_id=uuid.UUID(batch_id),
             location_id=location.id,
-            quantity_delta=delta,
-            quantity_before=before,
-            quantity_after=after,
+            quantity_delta=int(delta),
+            quantity_before=int(before),
+            quantity_after=int(after),
             unit_cost_snapshot=8.20,
             reference_type="goods_receipt",
             reference_number=f"GRN-{uuid.uuid4().hex[:6].upper()}",
@@ -203,7 +203,7 @@ async def test_a_recalled_batch_is_not_sellable(owner_client) -> None:
 
 @pytest.mark.asyncio
 async def test_a_batch_carries_its_money_and_quantity(owner_client) -> None:
-    """Money is two places; quantities are three."""
+    """Money is two places; quantities are whole units."""
     client, _headers = owner_client
     medicine_id = await _seed_medicine()
     batch_id = await _seed_batch(medicine_id, expiry_in_days=100)
@@ -215,7 +215,7 @@ async def test_a_batch_carries_its_money_and_quantity(owner_client) -> None:
     assert by_id[batch_id]["unit_cost"] == "8.20"
     assert by_id[batch_id]["selling_price"] == "12.50"
     assert by_id[batch_id]["mrp"] == "15.00"
-    assert by_id[batch_id]["quantity_available"] == "120.000"
+    assert by_id[batch_id]["quantity_available"] == "120"
 
 
 @pytest.mark.asyncio
@@ -249,9 +249,9 @@ async def test_on_hand_reserved_and_available_are_three_figures(owner_client) ->
     assert len(rows) == 1
 
     row = rows[0]
-    assert row["quantity_on_hand"] == "120.000"
-    assert row["quantity_reserved"] == "10.000"
-    assert row["quantity_available"] == "110.000"
+    assert row["quantity_on_hand"] == "120"
+    assert row["quantity_reserved"] == "10"
+    assert row["quantity_available"] == "110"
 
 
 @pytest.mark.asyncio
@@ -366,9 +366,9 @@ async def test_the_ledger_carries_the_balance_before_and_after(owner_client) -> 
 
     newest = rows[0]
     assert newest["movement_type"] == "sale"
-    assert newest["quantity_delta"] == "-10.000"
-    assert newest["quantity_before"] == "120.000"
-    assert newest["quantity_after"] == "110.000"
+    assert newest["quantity_delta"] == "-10"
+    assert newest["quantity_before"] == "120"
+    assert newest["quantity_after"] == "110"
     assert newest["unit_cost_snapshot"] == "8.20"
     assert newest["reference_type"] == "goods_receipt"
 
@@ -439,8 +439,8 @@ async def test_the_expiry_report_lists_the_batches_about_to_expire(
 
     row = next(row for row in rows if row["id"] == soon)
     assert row["days_remaining"] == 30
-    assert row["quantity_on_hand"] == "40.000"
-    assert row["quantity_available"] == "40.000"
+    assert row["quantity_on_hand"] == "40"
+    assert row["quantity_available"] == "40"
 
 
 @pytest.mark.asyncio

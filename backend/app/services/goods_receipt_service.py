@@ -100,7 +100,7 @@ class LineInput:
 # --- helpers -----------------------------------------------------------------
 
 
-def _parse_quantity(value: Any, field: str) -> Decimal:
+def _parse_quantity(value: Any, field: str) -> int:
     """A quantity from a request field. A quantity must be positive."""
     parsed = purchase_order_service._parse_quantity(value, field)
     return parsed
@@ -183,7 +183,7 @@ async def _existing_batch(
     ).scalar_one_or_none()
 
 
-def _net_quantity(quantity: Decimal, rejection: Decimal) -> Decimal:
+def _net_quantity(quantity: int, rejection: int) -> int:
     """The quantity that actually enters stock.
 
     The rejected quantity is what the supplier refused on arrival. Those
@@ -840,7 +840,7 @@ async def _apply_received_to_order(
 async def _received_by_medicine(
     session: AsyncSession,
     receipt_filter: Any,
-) -> dict[uuid.UUID, Decimal]:
+) -> dict[uuid.UUID, int]:
     """The net quantity received, per medicine, from the posted receipts.
 
     Only **posted** receipts count — a draft receipt has moved nothing.
@@ -874,11 +874,11 @@ async def _received_by_medicine(
         .all()
     )
 
-    received: dict[uuid.UUID, Decimal] = {}
+    received: dict[uuid.UUID, int] = {}
     for line in lines:
         net = _net_quantity(line.quantity, line.rejection_quantity)
         received[line.medicine_id] = pricing_service.quantity(
-            received.get(line.medicine_id, Decimal("0")) + net
+            received.get(line.medicine_id, 0) + net
         )
     return received
 

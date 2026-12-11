@@ -253,7 +253,7 @@ async def test_defining_a_conversion(owner_client) -> None:
 
     assert response.status_code == 201, response.text
     body = response.json()
-    assert body["factor"] == "20.000"
+    assert body["factor"] == "20"
     assert body["from_unit"]["code"] == "BOX"
     assert body["to_unit"]["code"] == "PCS"
     assert body["is_sale_unit"] is True

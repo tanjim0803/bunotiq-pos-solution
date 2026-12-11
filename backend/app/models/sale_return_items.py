@@ -17,6 +17,7 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
@@ -63,7 +64,7 @@ class SaleReturnItem(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         ForeignKey("medicine_batches.id", ondelete="RESTRICT"), nullable=False
     )
 
-    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("units.id", ondelete="RESTRICT"), nullable=False
     )
@@ -84,8 +85,8 @@ class SaleReturnItem(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     line_total: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
 
     #: The portion returning to sellable stock.
-    restock_quantity: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="0"
+    restock_quantity: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
     )
     disposition: Mapped[str] = mapped_column(
         String(20), nullable=False, server_default="return_to_stock"

@@ -144,8 +144,8 @@ async def test_the_reserved_quantity_is_honoured() -> None:
         )
 
     assert len(options) == 1
-    assert options[0].quantity_available == Decimal("60.000")
-    assert options[0].quantity_on_hand == Decimal("100.000")
+    assert options[0].quantity_available == Decimal("60")
+    assert options[0].quantity_on_hand == Decimal("100")
 
 
 # --- the selection ------------------------------------------------------------
@@ -165,13 +165,13 @@ async def test_the_earliest_expiry_batch_is_chosen() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
         )
 
     assert selection.is_satisfied
     assert len(selection.allocations) == 1
     assert selection.allocations[0].batch_id == uuid.UUID(early)
-    assert selection.allocations[0].quantity == Decimal("10.000")
+    assert selection.allocations[0].quantity == Decimal("10")
     assert selection.suggested_batch_id == uuid.UUID(early)
     assert selection.suggested_batch_reason == batch_selection_service.REASON_FEFO
 
@@ -194,7 +194,7 @@ async def test_a_line_is_split_across_batches_in_expiry_order() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
         )
 
     assert selection.is_satisfied
@@ -202,9 +202,9 @@ async def test_a_line_is_split_across_batches_in_expiry_order() -> None:
 
     first, second = selection.allocations
     assert first.batch_id == uuid.UUID(early)
-    assert first.quantity == Decimal("5.000")
+    assert first.quantity == Decimal("5")
     assert second.batch_id == uuid.UUID(late)
-    assert second.quantity == Decimal("5.000")
+    assert second.quantity == Decimal("5")
 
 
 @pytest.mark.asyncio
@@ -222,7 +222,7 @@ async def test_a_line_spanning_three_batches_is_split_three_ways() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
         )
 
     assert selection.is_satisfied
@@ -232,9 +232,9 @@ async def test_a_line_spanning_three_batches_is_split_three_ways() -> None:
         uuid.UUID(third),
     ]
     assert [a.quantity for a in selection.allocations] == [
-        Decimal("4.000"),
-        Decimal("4.000"),
-        Decimal("2.000"),
+        Decimal("4"),
+        Decimal("4"),
+        Decimal("2"),
     ]
 
 
@@ -250,12 +250,12 @@ async def test_a_line_larger_than_the_shelf_is_a_shortage() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
         )
 
     assert not selection.is_satisfied
     assert "stock.insufficient" in _codes(selection)
-    assert selection.available_quantity == Decimal("5.000")
+    assert selection.available_quantity == Decimal("5")
 
 
 @pytest.mark.asyncio
@@ -268,7 +268,7 @@ async def test_no_stock_at_all_is_a_shortage() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
         )
 
     assert not selection.is_satisfied
@@ -293,7 +293,7 @@ async def test_a_named_sellable_batch_is_used() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
             requested_batch_id=uuid.UUID(early),
             may_override=True,
             override_reason="The later batch is reserved for a prescription",
@@ -321,7 +321,7 @@ async def test_an_expired_named_batch_is_refused_and_never_overridable() -> None
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
             requested_batch_id=uuid.UUID(expired),
             may_override=True,
             override_reason="A reason is supplied and it still does not matter",
@@ -343,7 +343,7 @@ async def test_a_recalled_named_batch_is_refused() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
             requested_batch_id=uuid.UUID(recalled),
             may_override=True,
             override_reason="A reason is supplied and it still does not matter",
@@ -364,7 +364,7 @@ async def test_a_quarantined_named_batch_is_refused() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
             requested_batch_id=uuid.UUID(quarantined),
             may_override=True,
             override_reason="A reason is supplied and it still does not matter",
@@ -386,7 +386,7 @@ async def test_a_batch_of_another_medicine_is_refused() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
             requested_batch_id=uuid.UUID(other_batch),
             may_override=True,
             override_reason="A reason is supplied and it still does not matter",
@@ -405,7 +405,7 @@ async def test_an_unknown_batch_is_refused() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
             requested_batch_id=uuid.uuid4(),
         )
 
@@ -430,12 +430,12 @@ async def test_a_named_batch_whose_stock_is_gone_is_a_shortage() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
             requested_batch_id=uuid.UUID(batch_id),
         )
 
     assert _codes(selection) == ["stock.insufficient"]
-    assert selection.available_quantity == Decimal("0.000")
+    assert selection.available_quantity == Decimal("0")
 
 
 # --- the override -------------------------------------------------------------
@@ -455,7 +455,7 @@ async def test_an_override_without_the_permission_is_refused() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
             requested_batch_id=uuid.UUID(chosen),
             may_override=False,
             override_reason="The earlier batch is on hold",
@@ -479,7 +479,7 @@ async def test_an_override_without_a_reason_is_refused() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
             requested_batch_id=uuid.UUID(chosen),
             may_override=True,
             override_reason="   ",
@@ -502,7 +502,7 @@ async def test_an_override_records_the_batch_it_skipped() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
             requested_batch_id=uuid.UUID(chosen),
             may_override=True,
             override_reason="The earlier batch is on hold",
@@ -531,7 +531,7 @@ async def test_choosing_the_fefo_batch_is_not_an_override() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
             requested_batch_id=uuid.UUID(fefo),
             may_override=False,
             override_reason=None,
@@ -563,7 +563,7 @@ async def test_a_batch_expiring_today_is_already_expired() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
         )
 
     assert not selection.is_satisfied
@@ -582,7 +582,7 @@ async def test_a_batch_expiring_tomorrow_is_still_sellable() -> None:
             session,
             medicine_id=uuid.UUID(medicine_id),
             location_id=await _location_id(),
-            requested_quantity=Decimal("10.000"),
+            requested_quantity=Decimal("10"),
         )
 
     assert selection.is_satisfied
@@ -608,7 +608,7 @@ async def test_the_stock_level_can_be_locked_for_update() -> None:
         )
 
     assert level is not None
-    assert level.quantity_available == Decimal("7.000")
+    assert level.quantity_available == Decimal("7")
 
 
 @pytest.mark.asyncio

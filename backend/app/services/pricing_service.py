@@ -30,12 +30,13 @@ Two things this module deliberately does **not** do:
 import uuid
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import ApiError
 from app.models.business_settings import BusinessSettings
 from app.models.customer_groups import CustomerGroup
 from app.models.medicine_batches import MedicineBatch
@@ -44,9 +45,6 @@ from app.models.tax_rules import TaxRule
 
 #: Money is `NUMERIC(14,2)`. Two decimal places, always.
 MONEY_QUANTUM = Decimal("0.01")
-
-#: Quantities are `NUMERIC(14,3)`.
-QUANTITY_QUANTUM = Decimal("0.001")
 
 #: Rates are `NUMERIC(7,4)` — a ratio, so `0.1500` is 15%.
 RATE_QUANTUM = Decimal("0.0001")
@@ -81,15 +79,33 @@ def money(value: Decimal | None) -> Decimal:
     return Decimal(value).quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
 
 
-def quantity(value: Decimal | None) -> Decimal:
-    """A `NUMERIC(14,3)` value, rounded to the column's scale.
+def quantity(value: Decimal | int | str | None, *, field: str = "quantity") -> int:
+    """An integer quantity — a whole number of units.
 
-    The shelf holds fractions of a unit, so the quantity keeps three
-    decimal places.
+    A quantity is `INTEGER` (data-dictionary §2): the shelf holds whole
+    units, so `20.500` is not a quantity this system records. A
+    fractional value reaching here means a client sent something the
+    contract forbids, and it is **refused rather than rounded** —
+    rounding would silently record a different amount from the one
+    asked for, and the caller has a field name to report.
     """
     if value is None:
-        return Decimal("0.000")
-    return Decimal(value).quantize(QUANTITY_QUANTUM, rounding=ROUND_HALF_UP)
+        return 0
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, ValueError) as exc:
+        raise ApiError(
+            "validation.failed",
+            f"The {field} is not a valid number.",
+            params={"field": field},
+        ) from exc
+    if parsed != parsed.to_integral_value():
+        raise ApiError(
+            "validation.failed",
+            f"The {field} must be a whole number.",
+            params={"field": field},
+        )
+    return int(parsed)
 
 
 def rate(value: Decimal | None) -> Decimal:
@@ -136,9 +152,9 @@ def money_str(value: Decimal | None) -> str:
     return f"{money(value):.2f}"
 
 
-def quantity_str(value: Decimal | None) -> str:
-    """A `NUMERIC(14,3)` as the string the contract shows."""
-    return f"{quantity(value):.3f}"
+def quantity_str(value: Decimal | int | str | None) -> str:
+    """A quantity as the string the contract shows — a whole number."""
+    return str(quantity(value))
 
 
 def rate_str(value: Decimal | None) -> str:
@@ -179,7 +195,8 @@ class PricedLine:
     #: always comes from a `BatchAllocation`, and an allocation always
     #: names a batch.
     batch_id: uuid.UUID
-    quantity: Decimal
+    #: The quantity, in whole units.
+    quantity: int
     unit_id: uuid.UUID
     unit_price: Decimal
     unit_cost: Decimal
@@ -197,7 +214,7 @@ class PricedLine:
     manufacturer: str | None = None
     unit_name: str = ""
     #: The quantity available in this batch, for the cart's display.
-    available_quantity: Decimal = Decimal("0.000")
+    available_quantity: int = 0
     #: Whether the medicine requires a prescription.
     requires_prescription: bool = False
     #: The line's position in the cart.

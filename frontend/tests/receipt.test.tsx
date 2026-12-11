@@ -54,7 +54,7 @@ function receipt(overrides: Partial<Receipt> = {}): Receipt {
         generic_name: "Paracetamol",
         batch_number: "B-1234",
         expiry_date: "2027-06-30",
-        quantity: "10.000",
+        quantity: "10",
         unit_name: "BOX",
         unit_price: "12.50",
         discount_percent: "10.0000",
@@ -141,10 +141,8 @@ describe("the receipt", () => {
 
     expect(screen.getByText("Napa Extra 500mg")).toBeTruthy();
     expect(screen.getByText(/B-1234/)).toBeTruthy();
-    // The quantity is printed with the server's own scale — "10.000",
-    // not "10". A quantity written to fewer decimals is a quantity
-    // the cashier cannot check against the box.
-    expect(screen.getByText(/10\.000\s+BOX/)).toBeTruthy();
+    // The quantity is a whole number of units — "10", never "10.000".
+    expect(screen.getByText(/10\s+BOX/)).toBeTruthy();
   });
 
   it("shows the tax and the discount when the shop asked for them", () => {

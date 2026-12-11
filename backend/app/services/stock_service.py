@@ -24,7 +24,7 @@ from app.models.medicine_batches import MedicineBatch
 from app.models.medicines import Medicine
 from app.models.stock_levels import StockLevel
 from app.models.stock_movements import StockMovement
-from app.services import stock_status_service
+from app.services import pricing_service, stock_status_service
 
 #: The stock statuses a stock row can be filtered by (api-contracts §4.1).
 #: The definitions live in `stock_status_service`, so the medicine list,
@@ -45,14 +45,9 @@ def _money_str(value: Decimal | None) -> str:
     return f"{value:.2f}"
 
 
-def _quantity_str(value: Decimal | None) -> str:
-    """A `NUMERIC(14,3)` as the string the contract shows.
-
-    Quantities are `NUMERIC(14,3)` — the shelf holds fractions of a unit.
-    """
-    if value is None:
-        return "0.000"
-    return f"{value:.3f}"
+def _quantity_str(value: int | Decimal | None) -> str:
+    """A quantity as the string the contract shows — a whole number."""
+    return pricing_service.quantity_str(value)
 
 
 def _business_today() -> date:

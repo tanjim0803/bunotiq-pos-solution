@@ -19,7 +19,6 @@ level (F-34) — not merely prevented by the application.
 
 import uuid
 from datetime import datetime
-from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
@@ -27,7 +26,6 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
-    Numeric,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -58,14 +56,14 @@ class StockLevel(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
         ForeignKey("locations.id", ondelete="CASCADE"), nullable=False
     )
 
-    quantity_on_hand: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="0"
+    quantity_on_hand: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
     )
-    quantity_reserved: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="0"
+    quantity_reserved: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
     )
-    quantity_available: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="0"
+    quantity_available: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
     )
 
     # The optimistic concurrency token. Checkout bumps it on every write, so

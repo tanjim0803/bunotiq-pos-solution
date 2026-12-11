@@ -173,7 +173,7 @@ async def _owner_session_id(email: str) -> uuid.UUID:
 
 async def _sale_payload(
     *,
-    quantity: str = "2.000",
+    quantity: str = "2",
     medicine_id: str | None = None,
     batch_id: str | None = None,
 ) -> dict:
@@ -459,7 +459,7 @@ async def test_an_altered_payload_is_a_conflict(owner_client) -> None:
 
     # The same operation id, an altered payload, and the **old** hash —
     # exactly the bug the hash exists to catch.
-    altered = await _sale_payload(quantity="9.000")
+    altered = await _sale_payload(quantity="9")
     conflict = await _push(
         client,
         device_key,
@@ -540,7 +540,7 @@ async def test_a_partial_batch_failure_keeps_the_successes(owner_client) -> None
     _device_id, device_key = await _register_device(client, headers)
 
     good_payload = await _sale_payload()
-    bad_payload = await _sale_payload(quantity="999999.000")
+    bad_payload = await _sale_payload(quantity="999999")
 
     result = await _push(
         client,
@@ -591,7 +591,7 @@ async def test_a_sale_that_cannot_be_posted_is_rejected_not_lost(owner_client) -
     await seed_stock(batch_id, on_hand="1")
 
     payload = await _sale_payload(
-        medicine_id=medicine_id, batch_id=batch_id, quantity="50.000"
+        medicine_id=medicine_id, batch_id=batch_id, quantity="50"
     )
 
     result = await _push(client, device_key, [_operation(payload)])
@@ -832,7 +832,7 @@ async def test_the_status_counts_the_refusals(owner_client) -> None:
     """A refused operation is visible in the counts — it never disappears."""
     client, headers = owner_client
     _device_id, device_key = await _register_device(client, headers)
-    payload = await _sale_payload(quantity="999999.000")
+    payload = await _sale_payload(quantity="999999")
 
     await _push(client, device_key, [_operation(payload)])
 

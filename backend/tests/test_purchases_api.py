@@ -890,8 +890,8 @@ async def test_posting_a_goods_receipt_creates_the_batch_and_the_stock(owner_cli
             .all()
         )
         assert len(levels) == 1
-        assert levels[0].quantity_on_hand == Decimal("10.000")
-        assert levels[0].quantity_available == Decimal("10.000")
+        assert levels[0].quantity_on_hand == Decimal("10")
+        assert levels[0].quantity_available == Decimal("10")
 
         movements = list(
             (
@@ -904,7 +904,7 @@ async def test_posting_a_goods_receipt_creates_the_batch_and_the_stock(owner_cli
         )
         assert len(movements) == 1
         assert movements[0].movement_type == "purchase_receipt"
-        assert movements[0].quantity_delta == Decimal("10.000")
+        assert movements[0].quantity_delta == Decimal("10")
         assert movements[0].quantity_delta > 0
         assert movements[0].reference_type == "goods_receipt"
         assert movements[0].reference_id == uuid.UUID(receipt["id"])
@@ -1114,7 +1114,7 @@ async def test_over_receipt_is_refused_and_the_order_is_unchanged(owner_client):
             .scalars()
             .all()
         )
-        assert items[0].received_quantity == Decimal("0.000")
+        assert items[0].received_quantity == Decimal("0")
 
         batches = list(
             (
@@ -1180,7 +1180,7 @@ async def test_a_partial_receipt_leaves_the_order_in_transit(owner_client):
             .scalars()
             .all()
         )
-        assert items[0].received_quantity == Decimal("10.000")
+        assert items[0].received_quantity == Decimal("10")
 
         refreshed = (
             await session.execute(
@@ -1215,7 +1215,7 @@ async def test_a_partial_receipt_leaves_the_order_in_transit(owner_client):
             .scalars()
             .all()
         )
-        assert items[0].received_quantity == Decimal("20.000")
+        assert items[0].received_quantity == Decimal("20")
 
         refreshed = (
             await session.execute(
@@ -1268,7 +1268,7 @@ async def test_the_rejected_quantity_enters_no_stock(owner_client):
             .all()
         )
         assert len(movements) == 1
-        assert movements[0].quantity_delta == Decimal("10.000")
+        assert movements[0].quantity_delta == Decimal("10")
 
         levels = list(
             (
@@ -1279,7 +1279,7 @@ async def test_the_rejected_quantity_enters_no_stock(owner_client):
             .scalars()
             .all()
         )
-        assert levels[0].quantity_on_hand == Decimal("10.000")
+        assert levels[0].quantity_on_hand == Decimal("10")
 
 
 async def test_the_three_numbers_are_never_conflated(owner_client):

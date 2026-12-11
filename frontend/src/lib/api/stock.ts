@@ -17,7 +17,7 @@
  * shelf's history reads as one story rather than three.
  *
  * **The quantity on the wire is positive; the direction comes from the
- * type.** An adjustment sends `quantity: 2.000` and
+ * type.** An adjustment sends `quantity: 2` and
  * `adjustment_type: "subtraction"`, never `-2`. The server computes
  * the signed delta, because "remove two" and "add minus two" are two
  * readings of one field and a sign error becomes a stock error.

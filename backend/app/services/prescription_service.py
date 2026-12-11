@@ -94,8 +94,8 @@ def _parse_decimal(value: Any, field: str) -> Decimal:
         ) from exc
 
 
-def _parse_quantity(value: Any, field: str = "quantity") -> Decimal:
-    """A quantity, which must be positive."""
+def _parse_quantity(value: Any, field: str = "quantity") -> int:
+    """A quantity: a whole number of units, which must be positive."""
     parsed = pricing_service.quantity(_parse_decimal(value, field))
     if parsed <= 0:
         raise ApiError(
@@ -844,8 +844,8 @@ async def assert_dispensable(
     return prescription
 
 
-def line_owed(item: PrescriptionItem) -> Decimal:
-    """How much of a line is still owed."""
+def line_owed(item: PrescriptionItem) -> int:
+    """How much of a line is still owed, in whole units."""
     return pricing_service.quantity(item.quantity - item.dispensed_quantity)
 
 

@@ -172,7 +172,7 @@ class CartContext:
     prescription_id: uuid.UUID | None = None
     #: The medicines the attached prescription covers, and how much of each
     #: is still owed. Empty when no prescription is attached.
-    prescribed_medicines: dict[uuid.UUID, Decimal] = field(default_factory=dict)
+    prescribed_medicines: dict[uuid.UUID, int] = field(default_factory=dict)
 
 
 @dataclass
@@ -256,7 +256,7 @@ async def _resolve_context(
             session, customer.customer_group_id
         )
 
-    prescribed_medicines: dict[uuid.UUID, Decimal] = {}
+    prescribed_medicines: dict[uuid.UUID, int] = {}
     if prescription_id is not None:
         prescribed_medicines = await _prescribed_owed(session, prescription_id)
 
@@ -273,7 +273,7 @@ async def _resolve_context(
 
 async def _prescribed_owed(
     session: AsyncSession, prescription_id: uuid.UUID
-) -> dict[uuid.UUID, Decimal]:
+) -> dict[uuid.UUID, int]:
     """The medicines a prescription still owes, and how much of each.
 
     A line that is cancelled, or one that has already been dispensed in
@@ -294,7 +294,7 @@ async def _prescribed_owed(
         .all()
     )
 
-    owed: dict[uuid.UUID, Decimal] = {}
+    owed: dict[uuid.UUID, int] = {}
     for row in rows:
         if row.status == "cancelled":
             continue
@@ -347,7 +347,7 @@ def _prescription_covers(context: CartContext, medicine_id: uuid.UUID) -> bool:
     """
     if context.prescription_id is None:
         return False
-    return context.prescribed_medicines.get(medicine_id, Decimal("0")) > 0
+    return context.prescribed_medicines.get(medicine_id, 0) > 0
 
 
 async def _price_line(
@@ -526,7 +526,7 @@ async def _price_allocations(
     effective_discount: Decimal,
     tax: pricing_service.ResolvedTax,
     line_index: int,
-    available_quantity: Decimal,
+    available_quantity: int,
 ) -> list[PricedLine]:
     """Price each batch allocation of a cart line.
 
@@ -740,7 +740,7 @@ async def validate_cart(
                         else None
                     ),
                     "suggested_batch_reason": result.suggested_batch_reason,
-                    "quantity": pricing_service.quantity_str(Decimal("0.000")),
+                    "quantity": pricing_service.quantity_str(0),
                     "unit_id": str(item.unit_id),
                     "unit_price": pricing_service.money_str(Decimal("0.00")),
                     "unit_cost": pricing_service.money_str(Decimal("0.00")),
@@ -750,9 +750,7 @@ async def validate_cart(
                     "tax_rate": pricing_service.rate_str(Decimal("0.0000")),
                     "tax_amount": pricing_service.money_str(Decimal("0.00")),
                     "line_total": pricing_service.money_str(Decimal("0.00")),
-                    "available_quantity": pricing_service.quantity_str(
-                        Decimal("0.000")
-                    ),
+                    "available_quantity": pricing_service.quantity_str(0),
                     "problems": [
                         {"code": problem["code"], "params": problem.get("params", {})}
                         for problem in result.problems

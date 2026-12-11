@@ -34,6 +34,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
@@ -108,8 +109,8 @@ class StockTransfer(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
     received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     #: The quantity moving, summed over the lines.
-    total_quantity: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="0"
+    total_quantity: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
     )
 
     #: The value moving, summed over the lines.

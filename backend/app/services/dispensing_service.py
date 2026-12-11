@@ -30,7 +30,7 @@ from the batch's `selling_price` and the customer's group discount, exactly
 as a till sale is.
 
 **A partial dispense is first-class** (ACC-12): a line dispensed 10 of 20
-keeps `dispensed_quantity = 10.000`, the header becomes
+keeps `dispensed_quantity = 10`, the header becomes
 `partially_dispensed`, and only the 10 that left the shelf is deducted.
 
 **A line split across two batches** produces two `sale_items` and two
@@ -464,13 +464,13 @@ async def create_dispensing(
     for line in lines:
         by_medicine.setdefault(line.medicine_id, []).append(line)
 
-    consumed: dict[uuid.UUID, Decimal] = {}
+    consumed: dict[uuid.UUID, int] = {}
     for sale_item in sale_items:
         candidates = by_medicine.get(sale_item.medicine_id)
         if not candidates:
             continue
         line = candidates[0]
-        already = consumed.get(line.id, Decimal("0.000"))
+        already = consumed.get(line.id, 0)
         remaining = sale_item.quantity
 
         session.add(
@@ -496,7 +496,7 @@ async def create_dispensing(
     # remainder owed (ACC-12).
     for line in lines:
         line.dispensed_quantity = pricing_service.quantity(
-            line.dispensed_quantity + consumed.get(line.id, Decimal("0.000"))
+            line.dispensed_quantity + consumed.get(line.id, 0)
         )
 
     await prescription_service.recalculate_statuses(session, prescription)

@@ -10,7 +10,7 @@
  * posted, and every figure on it is a figure the server computed.
  *
  * **The quantity on the row is signed, and that is the point.** An
- * `addition` of 20 is `+20.000` and a `damage` of 20 is `-20.000`, and
+ * `addition` of 20 is `+20` and a `damage` of 20 is `-20`, and
  * the page shows the sign — because the direction is the whole point
  * of the row. The client never sends a negative quantity; the server
  * decides the direction from the type.

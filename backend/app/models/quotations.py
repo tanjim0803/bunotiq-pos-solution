@@ -223,7 +223,7 @@ class QuotationItem(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         ForeignKey("medicine_batches.id", ondelete="RESTRICT"), nullable=True
     )
 
-    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("units.id", ondelete="RESTRICT"), nullable=False
     )
@@ -257,8 +257,8 @@ class QuotationItem(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     #: What the shelf held when the quote was raised. **A display
     #: snapshot, not a reservation and not a live figure.** A quotation
     #: reserves no stock (DEC-14).
-    available_quantity: Mapped[Decimal | None] = mapped_column(
-        Numeric(14, 3), server_default="0"
+    available_quantity: Mapped[int | None] = mapped_column(
+        Integer, server_default="0"
     )
 
     notes: Mapped[str | None] = mapped_column(Text)

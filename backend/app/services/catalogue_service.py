@@ -37,7 +37,7 @@ from app.models.medicine_unit_conversions import MedicineUnitConversion
 from app.models.medicines import Medicine
 from app.models.stock_levels import StockLevel
 from app.models.units import Unit
-from app.services import number_sequence_service, stock_status_service
+from app.services import number_sequence_service, pricing_service, stock_status_service
 
 #: The stock statuses a medicine can be filtered by (api-contracts §3.1).
 #: The definitions live in `stock_status_service`, so the medicine list,
@@ -81,16 +81,9 @@ def _money_str(value: Decimal | None) -> str:
     return f"{value:.2f}"
 
 
-def _quantity_str(value: Decimal | None) -> str:
-    """A `NUMERIC(14,3)` as the string the contract shows.
-
-    Quantities are `NUMERIC(14,3)` — the shelf holds fractions of a unit
-    (a half tablet dispensed from a strip). Three decimal places always,
-    because that is the column's scale.
-    """
-    if value is None:
-        return "0.000"
-    return f"{value:.3f}"
+def _quantity_str(value: int | Decimal | None) -> str:
+    """A quantity as the string the contract shows — a whole number."""
+    return pricing_service.quantity_str(value)
 
 
 # --- reference data -----------------------------------------------------------
@@ -635,11 +628,11 @@ async def create_medicine(
     brand_id: uuid.UUID | None = None,
     category_id: uuid.UUID | None = None,
     manufacturer_id: uuid.UUID | None = None,
-    pack_size: Decimal = Decimal("1"),
+    pack_size: int = 1,
     requires_prescription: bool = False,
     is_controlled: bool = False,
     is_narcotic: bool = False,
-    reorder_level: Decimal = Decimal("0"),
+    reorder_level: int = 0,
     default_purchase_price: Decimal = Decimal("0"),
     default_selling_price: Decimal = Decimal("0"),
     default_mrp: Decimal = Decimal("0"),
@@ -986,7 +979,7 @@ async def add_unit_conversion(
     medicine_id: uuid.UUID,
     from_unit_id: uuid.UUID,
     to_unit_id: uuid.UUID,
-    factor: Decimal,
+    factor: int,
     is_purchase_unit: bool = False,
     is_sale_unit: bool = False,
 ) -> MedicineUnitConversion:
@@ -1054,7 +1047,7 @@ async def conversion_for(
     medicine_id: uuid.UUID,
     from_unit_id: uuid.UUID,
     to_unit_id: uuid.UUID,
-) -> Decimal | None:
+) -> int | None:
     """The conversion factor for a pair of units on one medicine.
 
     `None` when there is none — which is what makes a cart line
@@ -1068,7 +1061,7 @@ async def conversion_for(
         )
     )
     factor = result.scalar_one_or_none()
-    return None if factor is None else Decimal(str(factor))
+    return None if factor is None else int(factor)
 
 
 # --- batches ------------------------------------------------------------------

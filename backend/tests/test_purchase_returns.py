@@ -692,7 +692,7 @@ async def test_approving_a_restock_return_writes_a_positive_movement(owner_clien
         assert len(movements) == 2
         movement = movements[-1]
         assert movement.movement_type == "purchase_return"
-        assert movement.quantity_delta == Decimal("4.000")
+        assert movement.quantity_delta == Decimal("4")
         assert movement.quantity_delta > 0
         assert (
             movement.quantity_after
@@ -705,8 +705,8 @@ async def test_approving_a_restock_return_writes_a_positive_movement(owner_clien
             )
         ).scalar_one()
         # The receipt put 10 on the shelf; the return put 4 back.
-        assert level.quantity_on_hand == Decimal("14.000")
-        assert level.quantity_available == Decimal("14.000")
+        assert level.quantity_on_hand == Decimal("14")
+        assert level.quantity_available == Decimal("14")
 
 
 async def test_approving_a_supplier_return_writes_no_movement(owner_client):
@@ -1209,4 +1209,4 @@ async def test_the_purchase_lines_carry_their_received_quantity(owner_client):
             .all()
         )
         assert len(items) == 1
-        assert items[0].received_quantity == Decimal("10.000")
+        assert items[0].received_quantity == Decimal("10")

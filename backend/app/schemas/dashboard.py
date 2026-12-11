@@ -64,7 +64,7 @@ class TopMedicine(BaseModel):
     medicine_id: str
     name: str
     generic_name: str | None = None
-    quantity_sold: Decimal
+    quantity_sold: str
     total_sales: Decimal
 
 
@@ -74,9 +74,9 @@ class LowStockItem(BaseModel):
     medicine_id: str
     name: str
     generic_name: str | None = None
-    quantity_on_hand: Decimal
-    quantity_available: Decimal
-    reorder_level: Decimal
+    quantity_on_hand: str
+    quantity_available: str
+    reorder_level: str
 
 
 class ExpiringBatch(BaseModel):
@@ -88,7 +88,7 @@ class ExpiringBatch(BaseModel):
     batch_number: str
     expiry_date: dt.date
     days_remaining: int
-    quantity_on_hand: Decimal
+    quantity_on_hand: str
 
 
 class RecentSale(BaseModel):
@@ -118,7 +118,7 @@ class CategoryStock(BaseModel):
     """The stock on hand, in one category."""
 
     name: str = Field(description="The category's name, or `Uncategorised`.")
-    quantity: Decimal = Field(description="The quantity on hand.")
+    quantity: str = Field(description="The quantity on hand.")
     value: Decimal = Field(description="The value of the stock, at cost.")
 
 

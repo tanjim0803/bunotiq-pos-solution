@@ -1,10 +1,10 @@
 """Sales request and response bodies.
 
-**Money and quantities travel as strings, at the column's own scale.**
+**Money and quantities travel as strings.**
 `12.50` is not `12.5`, and a float would round the amount the customer
-pays. A quantity is `20.000` because the shelf holds fractions of a unit.
-The two are formatted by separate helpers, so a `NUMERIC(14,2)` and a
-`NUMERIC(14,3)` can never be confused.
+pays. A quantity is a whole number of units — `20`, never `20.000`. The
+two are formatted by separate helpers, so a money string and a quantity
+string can never be confused.
 
 The **validate** request carries only the *intent* — which medicine, which
 quantity, which unit, and the discount the cashier applied. It carries no
@@ -29,7 +29,7 @@ class SaleItemInput(BaseModel):
 
     medicine_id: uuid.UUID
     batch_id: uuid.UUID | None = None
-    quantity: str = Field(..., description="A NUMERIC(14,3) string")
+    quantity: str = Field(..., description="A whole number of units")
     unit_id: uuid.UUID
     #: The discount the cashier applied, as a **percentage number**.
     #: `10.0000` is 10%. A tax *rate* is a ratio; a discount is not.
@@ -369,10 +369,10 @@ class SaleReturnItemInput(BaseModel):
     """
 
     sale_item_id: uuid.UUID
-    quantity: str = Field(..., description="A NUMERIC(14,3) string")
+    quantity: str = Field(..., description="A whole number of units")
     #: The portion that goes back on the shelf. It may be **less** than
     #: the quantity returned — a damaged box is returned but not restocked.
-    restock_quantity: str = Field(default="0.000")
+    restock_quantity: str = Field(default="0")
     #: `return_to_stock`, `quarantine` or `dispose`.
     disposition: str = Field(default="return_to_stock")
     reason_note: str | None = None

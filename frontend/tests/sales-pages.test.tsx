@@ -101,7 +101,7 @@ function receiptPayload(overrides: Partial<SaleReceipt> = {}): SaleReceipt {
         generic_name: "Paracetamol",
         batch_number: "B-2291",
         expiry_date: "2027-06-30",
-        quantity: "10.000",
+        quantity: "10",
         unit_name: "Strip",
         unit_price: "50.00",
         discount_percent: "0.0000",

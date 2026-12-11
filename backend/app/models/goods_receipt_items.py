@@ -23,6 +23,7 @@ from sqlalchemy import (
     Date,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
@@ -64,7 +65,7 @@ class GoodsReceiptItem(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     batch_number: Mapped[str] = mapped_column(String(80), nullable=False)
     manufacture_date: Mapped[date | None] = mapped_column(Date)
     expiry_date: Mapped[date] = mapped_column(Date, nullable=False)
-    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("units.id", ondelete="RESTRICT"), nullable=False
     )
@@ -81,7 +82,7 @@ class GoodsReceiptItem(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         ForeignKey("medicine_batches.id", ondelete="SET NULL"),
         nullable=True,
     )
-    rejection_quantity: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="0"
+    rejection_quantity: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
     )
     notes: Mapped[str | None] = mapped_column(Text)

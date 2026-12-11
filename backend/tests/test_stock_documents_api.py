@@ -98,7 +98,7 @@ async def _level_quantity(batch_id: str, location_id: str) -> Decimal:
                 {"batch_id": batch_id, "location_id": location_id},
             )
             value = row.scalar_one_or_none()
-            return Decimal(str(value)) if value is not None else Decimal("0.000")
+            return Decimal(str(value)) if value is not None else Decimal("0")
     finally:
         await engine.dispose()
 
@@ -183,11 +183,11 @@ class TestTheStockAdjustment:
 
         assert body["adjustment_type"] == "addition"
         assert body["status"] == "posted"
-        assert body["total_quantity"] == "5.000"
-        assert body["items"][0]["quantity_before"] == "100.000"
-        assert body["items"][0]["quantity_after"] == "105.000"
+        assert body["total_quantity"] == "5"
+        assert body["items"][0]["quantity_before"] == "100"
+        assert body["items"][0]["quantity_after"] == "105"
 
-        assert await _level_quantity(batch_id, location_id) == Decimal("105.000")
+        assert await _level_quantity(batch_id, location_id) == Decimal("105")
 
     async def test_a_restock_increases_the_shelf(self, owner_client):
         """A `restock` moves the quantity up, like an `addition`."""
@@ -213,8 +213,8 @@ class TestTheStockAdjustment:
 
         assert response.status_code == 201, response.text
         body = response.json()["data"]
-        assert body["items"][0]["quantity_before"] == "40.000"
-        assert body["items"][0]["quantity_after"] == "52.000"
+        assert body["items"][0]["quantity_before"] == "40"
+        assert body["items"][0]["quantity_after"] == "52"
 
     @pytest.mark.parametrize(
         ("adjustment_type", "reason_code"),
@@ -250,11 +250,11 @@ class TestTheStockAdjustment:
 
         assert response.status_code == 201, response.text
         body = response.json()["data"]
-        assert body["items"][0]["quantity_before"] == "100.000"
-        assert body["items"][0]["quantity_after"] == "93.000"
-        assert body["items"][0]["quantity"] == "-7.000"
+        assert body["items"][0]["quantity_before"] == "100"
+        assert body["items"][0]["quantity_after"] == "93"
+        assert body["items"][0]["quantity"] == "-7"
 
-        assert await _level_quantity(batch_id, location_id) == Decimal("93.000")
+        assert await _level_quantity(batch_id, location_id) == Decimal("93")
 
     async def test_the_ledger_carries_the_balance_before_and_after(self, owner_client):
         """Every movement says what the shelf held before and after.
@@ -292,9 +292,9 @@ class TestTheStockAdjustment:
         movement = movements[0]
         assert movement["movement_type"] == "adjustment_subtraction"
         assert movement["reference_type"] == "stock_adjustment"
-        assert Decimal(str(movement["quantity_delta"])) == Decimal("-4.000")
-        assert Decimal(str(movement["quantity_before"])) == Decimal("100.000")
-        assert Decimal(str(movement["quantity_after"])) == Decimal("96.000")
+        assert Decimal(str(movement["quantity_delta"])) == Decimal("-4")
+        assert Decimal(str(movement["quantity_before"])) == Decimal("100")
+        assert Decimal(str(movement["quantity_after"])) == Decimal("96")
         assert Decimal(str(movement["quantity_before"])) + Decimal(
             str(movement["quantity_delta"])
         ) == Decimal(str(movement["quantity_after"]))
@@ -368,11 +368,11 @@ class TestTheStockAdjustment:
         error = response.json()["error"]
         assert error["code"] == "stock.negative_blocked"
         assert error["params"]["batch_id"] == batch_id
-        assert error["params"]["quantity_before"] == "10.000"
-        assert error["params"]["quantity_delta"] == "-25.000"
+        assert error["params"]["quantity_before"] == "10"
+        assert error["params"]["quantity_delta"] == "-25"
 
         # The shelf is untouched.
-        assert await _level_quantity(batch_id, location_id) == Decimal("10.000")
+        assert await _level_quantity(batch_id, location_id) == Decimal("10")
 
     async def test_a_negative_adjustment_leaves_no_rows_behind(self, owner_client):
         """A refused adjustment writes no header, no lines and no movements.
@@ -575,7 +575,7 @@ class TestTheStockAdjustment:
         assert second.json()["data"]["id"] == first.json()["data"]["id"]
 
         # The shelf moved once, not twice.
-        assert await _level_quantity(batch_id, location_id) == Decimal("103.000")
+        assert await _level_quantity(batch_id, location_id) == Decimal("103")
 
     async def test_the_adjustment_can_be_read_back(self, owner_client):
         """The document survives the request that made it."""
@@ -674,10 +674,10 @@ class TestTheStockTransfer:
         assert response.status_code == 201, response.text
         body = response.json()["data"]
         assert body["status"] == "draft"
-        assert body["total_quantity"] == "10.000"
+        assert body["total_quantity"] == "10"
 
         # Nothing moved.
-        assert await _level_quantity(batch_id, from_location) == Decimal("100.000")
+        assert await _level_quantity(batch_id, from_location) == Decimal("100")
 
     async def test_a_transfer_to_the_same_location_is_refused(self, owner_client):
         """A transfer that goes nowhere is not a transfer."""
@@ -768,14 +768,14 @@ class TestTheStockTransfer:
         assert body["status"] == "dispatched"
         assert body["dispatched_at"] is not None
 
-        assert await _level_quantity(batch_id, from_location) == Decimal("70.000")
+        assert await _level_quantity(batch_id, from_location) == Decimal("70")
 
         movements = await _movements_for(transfer_id)
         assert len(movements) == 1
         assert movements[0]["movement_type"] == "transfer_out"
-        assert Decimal(str(movements[0]["quantity_delta"])) == Decimal("-30.000")
-        assert Decimal(str(movements[0]["quantity_before"])) == Decimal("100.000")
-        assert Decimal(str(movements[0]["quantity_after"])) == Decimal("70.000")
+        assert Decimal(str(movements[0]["quantity_delta"])) == Decimal("-30")
+        assert Decimal(str(movements[0]["quantity_before"])) == Decimal("100")
+        assert Decimal(str(movements[0]["quantity_after"])) == Decimal("70")
 
     async def test_receiving_puts_the_stock_on_the_destination(self, owner_client):
         """Receiving writes a `transfer_in` and raises the destination."""
@@ -817,9 +817,9 @@ class TestTheStockTransfer:
         body = response.json()["data"]
         assert body["status"] == "received"
         assert body["received_at"] is not None
-        assert body["items"][0]["quantity_received"] == "30.000"
+        assert body["items"][0]["quantity_received"] == "30"
 
-        assert await _level_quantity(batch_id, to_location) == Decimal("30.000")
+        assert await _level_quantity(batch_id, to_location) == Decimal("30")
 
     async def test_the_two_movements_are_equal_and_opposite(self, owner_client):
         """The source loses exactly what the destination gains.
@@ -867,9 +867,9 @@ class TestTheStockTransfer:
 
         out_delta = Decimal(str(by_type["transfer_out"]["quantity_delta"]))
         in_delta = Decimal(str(by_type["transfer_in"]["quantity_delta"]))
-        assert out_delta == Decimal("-30.000")
-        assert in_delta == Decimal("30.000")
-        assert out_delta + in_delta == Decimal("0.000")
+        assert out_delta == Decimal("-30")
+        assert in_delta == Decimal("30")
+        assert out_delta + in_delta == Decimal("0")
 
     async def test_the_total_across_the_two_locations_is_conserved(self, owner_client):
         """The stock neither appears nor disappears across a transfer."""
@@ -913,7 +913,7 @@ class TestTheStockTransfer:
             batch_id, to_location
         )
 
-        assert after == before == Decimal("100.000")
+        assert after == before == Decimal("100")
 
     async def test_a_transfer_cannot_be_received_before_it_is_dispatched(
         self, owner_client
@@ -990,7 +990,7 @@ class TestTheStockTransfer:
         assert second.json()["error"]["code"] == "stock_transfer.not_dispatchable"
 
         # The stock left the source once.
-        assert await _level_quantity(batch_id, from_location) == Decimal("95.000")
+        assert await _level_quantity(batch_id, from_location) == Decimal("95")
 
     async def test_a_replayed_dispatch_does_not_take_the_stock_twice(
         self, owner_client
@@ -1032,7 +1032,7 @@ class TestTheStockTransfer:
         )
 
         assert second.status_code == 200, second.text
-        assert await _level_quantity(batch_id, from_location) == Decimal("95.000")
+        assert await _level_quantity(batch_id, from_location) == Decimal("95")
 
         movements = await _movements_for(transfer_id)
         assert len(movements) == 1
@@ -1102,9 +1102,9 @@ class TestTheStockCount:
         assert body["posted_at"] is None
 
         # The expected quantity is not known until posting.
-        assert body["items"][0]["expected_quantity"] == "0.000"
+        assert body["items"][0]["expected_quantity"] == "0"
 
-        assert await _level_quantity(batch_id, location_id) == Decimal("100.000")
+        assert await _level_quantity(batch_id, location_id) == Decimal("100")
 
     async def test_posting_snapshots_the_system_quantity(self, owner_client):
         """The variance is measured against what the shelf held.
@@ -1143,15 +1143,15 @@ class TestTheStockCount:
         assert body["posted_at"] is not None
 
         item = body["items"][0]
-        assert item["expected_quantity"] == "100.000"
-        assert item["counted_quantity"] == "97.000"
-        assert item["variance_quantity"] == "-3.000"
+        assert item["expected_quantity"] == "100"
+        assert item["counted_quantity"] == "97"
+        assert item["variance_quantity"] == "-3"
         assert item["variance_value"] == "-24.60"
 
-        assert body["total_variance_quantity"] == "-3.000"
+        assert body["total_variance_quantity"] == "-3"
         assert body["total_variance_value"] == "-24.60"
 
-        assert await _level_quantity(batch_id, location_id) == Decimal("97.000")
+        assert await _level_quantity(batch_id, location_id) == Decimal("97")
 
     async def test_the_count_writes_a_movement(self, owner_client):
         """A count's variance lands in the ledger."""
@@ -1184,9 +1184,9 @@ class TestTheStockCount:
         movement = movements[0]
         assert movement["movement_type"] == "stock_count"
         assert movement["reference_type"] == "stock_count"
-        assert Decimal(str(movement["quantity_delta"])) == Decimal("-3.000")
-        assert Decimal(str(movement["quantity_before"])) == Decimal("100.000")
-        assert Decimal(str(movement["quantity_after"])) == Decimal("97.000")
+        assert Decimal(str(movement["quantity_delta"])) == Decimal("-3")
+        assert Decimal(str(movement["quantity_before"])) == Decimal("100")
+        assert Decimal(str(movement["quantity_after"])) == Decimal("97")
 
     async def test_a_line_counted_correctly_writes_no_movement(self, owner_client):
         """Nothing changed, so there is nothing to record.
@@ -1220,7 +1220,7 @@ class TestTheStockCount:
 
         assert response.status_code == 200, response.text
         body = response.json()["data"]
-        assert body["items"][0]["variance_quantity"] == "0.000"
+        assert body["items"][0]["variance_quantity"] == "0"
 
         assert await _movements_for(count_id) == []
 
@@ -1260,7 +1260,7 @@ class TestTheStockCount:
         assert response.json()["error"]["code"] == "stock.count_not_counted"
 
         # The shelf is untouched and no movement was written.
-        assert await _level_quantity(batch_id, location_id) == Decimal("100.000")
+        assert await _level_quantity(batch_id, location_id) == Decimal("100")
         assert await _movements_for(count_id) == []
 
     async def test_a_counted_zero_takes_the_stock_off_the_shelf(self, owner_client):
@@ -1290,7 +1290,7 @@ class TestTheStockCount:
         )
 
         assert response.status_code == 200, response.text
-        assert await _level_quantity(batch_id, location_id) == Decimal("0.000")
+        assert await _level_quantity(batch_id, location_id) == Decimal("0")
 
     async def test_a_count_can_correct_the_stock_upwards(self, owner_client):
         """A count that finds more than the system believed is a correction.
@@ -1325,8 +1325,8 @@ class TestTheStockCount:
 
         assert response.status_code == 200, response.text
         body = response.json()["data"]
-        assert body["items"][0]["variance_quantity"] == "15.000"
-        assert await _level_quantity(batch_id, location_id) == Decimal("25.000")
+        assert body["items"][0]["variance_quantity"] == "15"
+        assert await _level_quantity(batch_id, location_id) == Decimal("25")
 
     async def test_a_count_can_be_posted_only_once(self, owner_client):
         """A second posting with a new key is refused.
@@ -1369,7 +1369,7 @@ class TestTheStockCount:
         assert second.json()["error"]["code"] == "stock_count.already_posted"
 
         # The stock moved once.
-        assert await _level_quantity(batch_id, location_id) == Decimal("97.000")
+        assert await _level_quantity(batch_id, location_id) == Decimal("97")
         assert len(await _movements_for(count_id)) == 1
 
     async def test_a_replayed_posting_posts_the_count_once(self, owner_client):
@@ -1406,7 +1406,7 @@ class TestTheStockCount:
         )
 
         assert second.status_code == 200, second.text
-        assert await _level_quantity(batch_id, location_id) == Decimal("97.000")
+        assert await _level_quantity(batch_id, location_id) == Decimal("97")
         assert len(await _movements_for(count_id)) == 1
 
     async def test_the_count_can_be_read_back(self, owner_client):

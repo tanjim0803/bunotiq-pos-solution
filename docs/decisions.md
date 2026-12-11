@@ -984,7 +984,7 @@ disagree with the till about any of them.
   everything from the batch's `selling_price` and the customer's group
   discount, exactly as a till sale.
 - A **partial dispense is first-class** (ACC-12): a line dispensed 10 of 20
-  keeps `dispensed_quantity = 10.000` and `status = 'partially_dispensed'`,
+  keeps `dispensed_quantity = 10` and `status = 'partially_dispensed'`,
   and only the 10 that left the shelf is deducted.
 - A line split across two batches produces **two** `sale_items` and **two**
   `dispensing_items`, each with its own `batch_id` — the existing FEFO
@@ -1775,7 +1775,7 @@ to do with the stock. The writer sorts the pairs before it locks them, so
 the order is the same every time.
 
 **The quantity on the wire is positive; the direction comes from the type.**
-A client asking for a subtraction of 2 sends `quantity: 2.000` and
+A client asking for a subtraction of 2 sends `quantity: 2` and
 `adjustment_type: "subtraction"`. The signed delta the ledger carries is
 computed server-side. A client that sent `-2` would be asking the server to
 work out whether a negative quantity means "remove two" or "add minus two",

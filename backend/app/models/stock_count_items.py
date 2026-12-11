@@ -20,6 +20,7 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     Text,
 )
@@ -58,17 +59,17 @@ class StockCountItem(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     )
 
     #: What the system believed the shelf held, snapshotted at posting.
-    expected_quantity: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="0"
+    expected_quantity: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
     )
 
     #: What was physically counted. **NULL means not counted**, which is not
     #: the same as counted as zero.
-    counted_quantity: Mapped[Decimal | None] = mapped_column(Numeric(14, 3))
+    counted_quantity: Mapped[int | None] = mapped_column(Integer)
 
     #: `counted - expected`. Zero until the count is posted.
-    variance_quantity: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="0"
+    variance_quantity: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
     )
 
     #: The batch's unit cost, snapshotted.

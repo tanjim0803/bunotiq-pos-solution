@@ -630,7 +630,7 @@ async def process_return(
             )
 
         # A line cannot be returned more than it was sold.
-        already_returned = Decimal("0.00")
+        already_returned = 0
         for other in written:
             if other.sale_item_id == sale_item.id:
                 already_returned += other.quantity
@@ -663,7 +663,7 @@ async def process_return(
         # The money comes from the **original line's snapshots**, scaled to
         # the quantity being returned. A partial return of a ten-unit line
         # refunds a tenth of what that line was worth.
-        ratio = quantity / sale_item.quantity
+        ratio = Decimal(quantity) / Decimal(sale_item.quantity)
         line_discount = pricing_service.money(sale_item.discount_amount * ratio)
         line_tax = pricing_service.money(sale_item.tax_amount * ratio)
         line_total = pricing_service.money(sale_item.line_total * ratio)

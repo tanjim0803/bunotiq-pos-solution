@@ -1476,7 +1476,7 @@ async def _medicine_category_map(
 
 async def _reorder_level_map(
     session: AsyncSession, medicine_ids: set[uuid.UUID]
-) -> dict[uuid.UUID, Decimal]:
+) -> dict[uuid.UUID, int]:
     """Each medicine's reorder level."""
     if not medicine_ids:
         return {}

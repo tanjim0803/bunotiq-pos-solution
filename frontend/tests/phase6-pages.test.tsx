@@ -46,14 +46,16 @@ afterEach(() => {
 
 /** A fetch that answers each path with its own body. */
 function stubRoutes(routes: Record<string, unknown>) {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const path = url.split("?")[0];
 
     for (const [prefix, body] of Object.entries(routes)) {
       if (path === prefix || path.endsWith(prefix)) {
         return new Response(JSON.stringify(body), {
-          status: 200,
+          // The one write in these tests — posting the till's sale —
+          // answers `201`, like the real checkout.
+          status: init?.method === "POST" ? 201 : 200,
           headers: { "Content-Type": "application/json" },
         });
       }
@@ -190,7 +192,7 @@ describe("the till", () => {
               batch_id: "b1",
               suggested_batch_id: "b1",
               suggested_batch_reason: null,
-              quantity: "1.000",
+              quantity: "1",
               unit_id: "u1",
               unit_price: "25.00",
               unit_cost: "18.00",
@@ -200,7 +202,7 @@ describe("the till", () => {
               tax_rate: "0.0000",
               tax_amount: "0.00",
               line_total: "22.50",
-              available_quantity: "500.000",
+              available_quantity: "500",
               problems: [],
             },
           ],
@@ -226,6 +228,9 @@ describe("the till", () => {
         },
       ],
       "/units": [{ id: "u1", name: "Tablet", base_unit: true }],
+      "/sales": {
+        data: { id: "s1", sale_number: "INV-1", grand_total: "22.50" },
+      },
       // The till reads the business settings so it knows whether a
       // receipt should print by itself when a sale is posted.
       "/settings/business": {
@@ -288,5 +293,31 @@ describe("the till", () => {
     await waitFor(() => {
       expect(screen.getByText("Group discount")).toBeTruthy();
     });
+
+    // The line price and the total come from the server's dry run. A
+    // cart that holds a line must never sit at zero.
+    await waitFor(() => {
+      expect(screen.getAllByText("BDT 22.50").length).toBeGreaterThan(0);
+    });
+
+    // Paying posts the cart, and the checkout carries the idempotency
+    // key the server requires. A missing key is refused outright, and a
+    // key minted afresh on every retry posts the sale twice.
+    fireEvent.click(screen.getByText("Pay BDT 22.50"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Sale complete")).toBeTruthy();
+    });
+
+    const posted = fetchMock.mock.calls.find(([input, init]) => {
+      return (
+        String(input).endsWith("/sales") &&
+        (init as RequestInit | undefined)?.method === "POST"
+      );
+    });
+    expect(posted).toBeTruthy();
+
+    const headers = new Headers((posted?.[1] as RequestInit | undefined)?.headers);
+    expect(headers.get("Idempotency-Key")).toBeTruthy();
   });
 });

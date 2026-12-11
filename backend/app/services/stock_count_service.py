@@ -31,7 +31,6 @@ database refuses the edit (migration `0014`).
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func, select
@@ -76,7 +75,7 @@ class CountItemInput:
 
     medicine_id: uuid.UUID
     batch_id: uuid.UUID
-    counted_quantity: Decimal | None = None
+    counted_quantity: int | None = None
     note: str | None = None
 
 
@@ -249,7 +248,7 @@ async def post_count(
     )
 
     writes: list[stock_write_service.StockWrite] = []
-    planned: list[tuple[StockCountItem, Decimal, Decimal]] = []
+    planned: list[tuple[StockCountItem, int, int]] = []
 
     for item in items:
         expected = system_quantities.get(item.batch_id, pricing_service.quantity(None))
@@ -558,7 +557,7 @@ async def _system_quantities(
     items: list[StockCountItem],
     *,
     location_id: uuid.UUID,
-) -> dict[uuid.UUID, Decimal]:
+) -> dict[uuid.UUID, int]:
     """What the system believed the shelf held, per batch.
 
     This is the **snapshot** the variance is measured against. It is read

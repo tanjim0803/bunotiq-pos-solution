@@ -23,6 +23,10 @@ Two rules run through the whole module:
   way the ledger computes them and rounded the same way.
 - **A voided sale is not money.** Voided sales are counted separately
   and subtracted once, never counted and subtracted twice.
+- **A quantity is a whole number of units, sent as a string.** The shelf
+  counts strips, not fractions, so every quantity here goes through
+  `pricing_service.quantity_str` — the same helper the stock, sale and
+  receipt endpoints use, so a figure reads the same wherever it appears.
 """
 
 import uuid
@@ -41,7 +45,7 @@ from app.models.purchase_orders import PurchaseOrder
 from app.models.sale_items import SaleItem
 from app.models.sales import Sale
 from app.models.stock_levels import StockLevel
-from app.services import stock_status_service
+from app.services import pricing_service, stock_status_service
 
 #: The sale status that means the sale is money.
 STATUS_POSTED = "posted"
@@ -182,7 +186,7 @@ class TopMedicine:
     medicine_id: str = ""
     name: str = ""
     generic_name: str | None = None
-    quantity_sold: Decimal = Decimal("0")
+    quantity_sold: str = "0"
     total_sales: Decimal = Decimal("0")
 
     def as_dict(self) -> dict[str, Any]:
@@ -203,9 +207,9 @@ class LowStockItem:
     medicine_id: str = ""
     name: str = ""
     generic_name: str | None = None
-    quantity_on_hand: Decimal = Decimal("0")
-    quantity_available: Decimal = Decimal("0")
-    reorder_level: Decimal = Decimal("0")
+    quantity_on_hand: str = "0"
+    quantity_available: str = "0"
+    reorder_level: str = "0"
 
     def as_dict(self) -> dict[str, Any]:
         """The row, as the API reports it."""
@@ -229,7 +233,7 @@ class ExpiringBatch:
     batch_number: str = ""
     expiry_date: date = date(1970, 1, 1)
     days_remaining: int = 0
-    quantity_on_hand: Decimal = Decimal("0")
+    quantity_on_hand: str = "0"
 
     def as_dict(self) -> dict[str, Any]:
         """The row, as the API reports it."""
@@ -299,8 +303,8 @@ class CategoryStock:
     #: The category's name, or "Uncategorised".
     name: str = ""
 
-    #: The quantity on hand.
-    quantity: Decimal = Decimal("0")
+    #: The quantity on hand, as the whole-unit string the contract shows.
+    quantity: str = "0"
 
     #: The value of the stock, at cost.
     value: Decimal = Decimal("0")
@@ -571,9 +575,9 @@ async def _low_stock(
             medicine_id=str(row.id),
             name=row.name,
             generic_name=row.generic_name,
-            quantity_on_hand=_money(row.on_hand),
-            quantity_available=_money(row.available),
-            reorder_level=_money(row.reorder_level),
+            quantity_on_hand=pricing_service.quantity_str(row.on_hand),
+            quantity_available=pricing_service.quantity_str(row.available),
+            reorder_level=pricing_service.quantity_str(row.reorder_level),
         )
         for row in (rows if limit is None else rows[:limit])
     ]
@@ -607,7 +611,7 @@ async def _expiring_batches(
     stock = (
         select(
             StockLevel.batch_id.label("batch_id"),
-            func.coalesce(func.sum(StockLevel.quantity_on_hand), Decimal("0")).label(
+            func.coalesce(func.sum(StockLevel.quantity_on_hand), 0).label(
                 "on_hand"
             ),
         )
@@ -686,7 +690,7 @@ async def _expiring_batches(
             batch_number=row.batch_number,
             expiry_date=row.expiry_date,
             days_remaining=(row.expiry_date - today).days,
-            quantity_on_hand=_money(row.on_hand),
+            quantity_on_hand=pricing_service.quantity_str(row.on_hand),
         )
         for row in (rows if limit is None else rows[:limit])
     ]
@@ -771,7 +775,7 @@ async def _top_medicines(
             SaleItem.medicine_id,
             func.min(SaleItem.medicine_name_snapshot).label("name"),
             func.min(SaleItem.generic_name_snapshot).label("generic_name"),
-            func.coalesce(func.sum(SaleItem.quantity), Decimal("0")).label("quantity"),
+            func.coalesce(func.sum(SaleItem.quantity), 0).label("quantity"),
             func.coalesce(func.sum(SaleItem.line_total), Decimal("0")).label("total"),
         )
         .select_from(SaleItem)
@@ -793,7 +797,7 @@ async def _top_medicines(
             medicine_id=str(row.medicine_id),
             name=row.name,
             generic_name=row.generic_name,
-            quantity_sold=_money(row.quantity),
+            quantity_sold=pricing_service.quantity_str(row.quantity),
             total_sales=_money(row.total),
         )
         for row in rows
@@ -919,7 +923,7 @@ async def _stock_by_category(
     stock = (
         select(
             StockLevel.batch_id.label("batch_id"),
-            func.coalesce(func.sum(StockLevel.quantity_on_hand), Decimal("0")).label(
+            func.coalesce(func.sum(StockLevel.quantity_on_hand), 0).label(
                 "on_hand"
             ),
         )
@@ -930,7 +934,7 @@ async def _stock_by_category(
     query = (
         select(
             func.coalesce(Category.name, "Uncategorised").label("name"),
-            func.coalesce(func.sum(stock.c.on_hand), Decimal("0")).label("quantity"),
+            func.coalesce(func.sum(stock.c.on_hand), 0).label("quantity"),
             func.coalesce(
                 func.sum(stock.c.on_hand * MedicineBatch.unit_cost), Decimal("0")
             ).label("value"),
@@ -951,7 +955,7 @@ async def _stock_by_category(
     return [
         CategoryStock(
             name=row.name,
-            quantity=_money(row.quantity),
+            quantity=pricing_service.quantity_str(row.quantity),
             value=_money(row.value),
         )
         for row in rows

@@ -317,7 +317,7 @@ function LineRow({
           <TextField
             id={`${line.key}-quantity`}
             type="number"
-            step="0.001"
+            step="1"
             min="0"
             placeholder={allowEmptyQuantity ? "—" : "0"}
             value={line.quantity}

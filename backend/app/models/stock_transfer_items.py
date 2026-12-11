@@ -19,6 +19,7 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -56,11 +57,11 @@ class StockTransferItem(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     )
 
     #: The quantity being sent.
-    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
 
     #: The quantity that arrived. Zero until the transfer is received.
-    quantity_received: Mapped[Decimal] = mapped_column(
-        Numeric(14, 3), nullable=False, server_default="0"
+    quantity_received: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
     )
 
     #: The unit the quantity is expressed in.

@@ -40,7 +40,7 @@ from app.models.sales import Sale
 from app.models.stock_movements import StockMovement
 
 
-async def _cart(medicine_id: str, *, quantity: str = "10.000", **extra) -> dict:
+async def _cart(medicine_id: str, *, quantity: str = "10", **extra) -> dict:
     """A cart body for one line."""
     units = await unit_ids()
     item = {
@@ -57,7 +57,7 @@ async def _cart(medicine_id: str, *, quantity: str = "10.000", **extra) -> dict:
 async def _cash_body(
     medicine_id: str,
     *,
-    quantity: str = "10.000",
+    quantity: str = "10",
     amount: str = "125.00",
     **extra,
 ) -> dict:
@@ -106,7 +106,7 @@ async def test_a_sale_is_posted_with_the_server_s_prices(owner_client) -> None:
     await seed_stock(batch_id, on_hand="100")
 
     methods = await payment_method_ids()
-    body = await _cart(medicine_id, quantity="10.000")
+    body = await _cart(medicine_id, quantity="10")
     body["cash_register_session_id"] = await open_register_session(
         staff_member_id=str(await _owner_id())
     )
@@ -126,8 +126,38 @@ async def test_a_sale_is_posted_with_the_server_s_prices(owner_client) -> None:
     assert data["change_amount"] == "0.00"
     assert data["balance_due"] == "0.00"
     assert len(data["items"]) == 1
-    assert data["items"][0]["quantity"] == "10.000"
+    assert data["items"][0]["quantity"] == "10"
     assert data["items"][0]["unit_price"] == "12.50"
+
+
+@pytest.mark.asyncio
+async def test_the_dry_run_answers_in_the_data_envelope(owner_client) -> None:
+    """The validate answer is wrapped, and it carries the server's totals.
+
+    The till reads `data.totals` and `data.items`. A bare body here left
+    the current-order panel showing zero for every figure, even though
+    the cart held lines.
+    """
+    client, headers = owner_client
+    medicine_id = await seed_medicine(selling_price="12.50")
+    batch_id = await seed_batch(medicine_id)
+    await seed_stock(batch_id, on_hand="100")
+
+    response = await client.post(
+        "/api/v1/sales/validate",
+        json=await _cart(medicine_id, quantity="10"),
+        headers=headers,
+    )
+
+    assert response.status_code == 200, response.text
+
+    body = response.json()
+    assert "data" in body
+    data = body["data"]
+    assert data["totals"]["subtotal"] == "125.00"
+    assert data["totals"]["grand_total"] == "125.00"
+    assert len(data["items"]) == 1
+    assert data["items"][0]["line_total"] == "125.00"
 
 
 async def _owner_id() -> uuid.UUID:
@@ -155,7 +185,7 @@ async def test_the_change_is_computed_server_side(owner_client) -> None:
     batch_id = await seed_batch(medicine_id)
     await seed_stock(batch_id, on_hand="100")
 
-    body = await _cash_body(medicine_id, quantity="10.000", amount="200.00")
+    body = await _cash_body(medicine_id, quantity="10", amount="200.00")
 
     response = await _checkout(client, headers, body)
 
@@ -179,7 +209,7 @@ async def test_a_part_payment_leaves_a_balance_due(owner_client) -> None:
     await seed_stock(batch_id, on_hand="100")
 
     methods = await payment_method_ids()
-    body = await _cart(medicine_id, quantity="10.000")
+    body = await _cart(medicine_id, quantity="10")
     body["payments"] = [
         {
             "payment_method_id": methods["card"],
@@ -209,7 +239,7 @@ async def test_the_stock_is_deducted_and_the_ledger_records_it(owner_client) -> 
     batch_id = await seed_batch(medicine_id)
     await seed_stock(batch_id, on_hand="100")
 
-    body = await _cash_body(medicine_id, quantity="10.000", amount="125.00")
+    body = await _cash_body(medicine_id, quantity="10", amount="125.00")
 
     response = await _checkout(client, headers, body)
     assert response.status_code == 201, response.text
@@ -245,7 +275,7 @@ async def test_fefo_picks_the_earliest_expiry_batch(owner_client) -> None:
     await seed_stock(later, on_hand="100")
     await seed_stock(sooner, on_hand="100")
 
-    body = await _cash_body(medicine_id, quantity="10.000", amount="125.00")
+    body = await _cash_body(medicine_id, quantity="10", amount="125.00")
 
     response = await _checkout(client, headers, body)
     assert response.status_code == 201, response.text
@@ -268,7 +298,7 @@ async def test_a_line_that_exceeds_the_first_batch_is_split(owner_client) -> Non
     await seed_stock(first, on_hand="20")
     await seed_stock(second, on_hand="100")
 
-    body = await _cash_body(medicine_id, quantity="30.000", amount="375.00")
+    body = await _cash_body(medicine_id, quantity="30", amount="375.00")
 
     response = await _checkout(client, headers, body)
     assert response.status_code == 201, response.text
@@ -279,9 +309,9 @@ async def test_a_line_that_exceeds_the_first_batch_is_split(owner_client) -> Non
     # is actually receiving.
     assert len(data["items"]) == 2
     assert data["items"][0]["batch_id"] == first
-    assert data["items"][0]["quantity"] == "20.000"
+    assert data["items"][0]["quantity"] == "20"
     assert data["items"][1]["batch_id"] == second
-    assert data["items"][1]["quantity"] == "10.000"
+    assert data["items"][1]["quantity"] == "10"
     assert data["grand_total"] == "375.00"
 
     first_level = await stock_level_for(first)
@@ -298,7 +328,7 @@ async def test_an_expired_batch_is_never_sold(owner_client) -> None:
     expired = await seed_batch(medicine_id, expiry_in_days=-1)
     await seed_stock(expired, on_hand="100")
 
-    body = await _cash_body(medicine_id, quantity="10.000", amount="125.00")
+    body = await _cash_body(medicine_id, quantity="10", amount="125.00")
     body["items"][0]["batch_id"] = expired
 
     before = await _count_sales()
@@ -319,7 +349,7 @@ async def test_a_recalled_batch_is_never_sold(owner_client) -> None:
     recalled = await seed_batch(medicine_id, status="recalled")
     await seed_stock(recalled, on_hand="100")
 
-    body = await _cash_body(medicine_id, quantity="10.000", amount="125.00")
+    body = await _cash_body(medicine_id, quantity="10", amount="125.00")
     body["items"][0]["batch_id"] = recalled
     body["items"][0]["batch_override_reason"] = "The earlier batch is recalled"
 
@@ -337,7 +367,7 @@ async def test_a_quarantined_batch_is_never_sold(owner_client) -> None:
     quarantined = await seed_batch(medicine_id, status="quarantined")
     await seed_stock(quarantined, on_hand="100")
 
-    body = await _cash_body(medicine_id, quantity="10.000", amount="125.00")
+    body = await _cash_body(medicine_id, quantity="10", amount="125.00")
     body["items"][0]["batch_id"] = quarantined
     body["items"][0]["batch_override_reason"] = "Pending a quality check"
 
@@ -355,7 +385,7 @@ async def test_insufficient_stock_is_refused_and_writes_nothing(owner_client) ->
     batch_id = await seed_batch(medicine_id)
     await seed_stock(batch_id, on_hand="5")
 
-    body = await _cash_body(medicine_id, quantity="10.000", amount="125.00")
+    body = await _cash_body(medicine_id, quantity="10", amount="125.00")
 
     before = await _count_sales()
     response = await _checkout(client, headers, body)
@@ -382,7 +412,7 @@ async def test_a_batch_override_is_audited_within_the_sale(owner_client) -> None
     await seed_stock(fefo, on_hand="100")
     await seed_stock(chosen, on_hand="100")
 
-    body = await _cash_body(medicine_id, quantity="10.000", amount="125.00")
+    body = await _cash_body(medicine_id, quantity="10", amount="125.00")
     body["items"][0]["batch_id"] = chosen
     body["items"][0]["batch_override_reason"] = "The earlier batch is on hold"
 
@@ -424,7 +454,7 @@ async def test_an_override_without_a_reason_is_refused(owner_client) -> None:
     chosen = await seed_batch(medicine_id, expiry_in_days=300)
     await seed_stock(chosen, on_hand="100")
 
-    body = await _cash_body(medicine_id, quantity="10.000", amount="125.00")
+    body = await _cash_body(medicine_id, quantity="10", amount="125.00")
     body["items"][0]["batch_id"] = chosen
 
     response = await _checkout(client, headers, body)
@@ -444,7 +474,7 @@ async def test_a_repeat_of_the_same_key_returns_the_original_sale(owner_client) 
     batch_id = await seed_batch(medicine_id)
     await seed_stock(batch_id, on_hand="100")
 
-    body = await _cash_body(medicine_id, quantity="10.000", amount="125.00")
+    body = await _cash_body(medicine_id, quantity="10", amount="125.00")
 
     key = str(uuid.uuid4())
     before = await _count_sales()
@@ -475,7 +505,7 @@ async def test_a_repeat_of_the_same_local_sale_id_returns_the_original(
     await seed_stock(batch_id, on_hand="100")
 
     local_sale_id = str(uuid.uuid4())
-    body = await _cash_body(medicine_id, quantity="10.000", amount="125.00")
+    body = await _cash_body(medicine_id, quantity="10", amount="125.00")
     body["local_sale_id"] = local_sale_id
 
     before = await _count_sales()
@@ -498,7 +528,7 @@ async def test_a_checkout_without_an_idempotency_key_is_refused(owner_client) ->
     batch_id = await seed_batch(medicine_id)
     await seed_stock(batch_id, on_hand="100")
 
-    body = await _cash_body(medicine_id, quantity="10.000", amount="125.00")
+    body = await _cash_body(medicine_id, quantity="10", amount="125.00")
 
     response = await client.post("/api/v1/sales", json=body, headers=headers)
 
@@ -517,7 +547,7 @@ async def test_a_tampered_client_price_does_not_change_the_sale(owner_client) ->
     batch_id = await seed_batch(medicine_id)
     await seed_stock(batch_id, on_hand="100")
 
-    body = await _cash_body(medicine_id, quantity="10.000", amount="125.00")
+    body = await _cash_body(medicine_id, quantity="10", amount="125.00")
     # The client tries to buy ten tablets for one taka each.
     body["items"][0]["unit_price"] = "0.10"
     body["total"] = "1.00"
@@ -539,7 +569,7 @@ async def test_a_tampered_client_total_does_not_change_the_sale(owner_client) ->
     batch_id = await seed_batch(medicine_id)
     await seed_stock(batch_id, on_hand="100")
 
-    body = await _cash_body(medicine_id, quantity="10.000", amount="125.00")
+    body = await _cash_body(medicine_id, quantity="10", amount="125.00")
     body["grand_total"] = "1.00"
 
     response = await _checkout(client, headers, body)
@@ -566,7 +596,7 @@ async def test_the_group_discount_applies_to_everyone_who_can_sell(
     batch_id = await seed_batch(medicine_id)
     await seed_stock(batch_id, on_hand="100")
 
-    body = await _cash_body(medicine_id, quantity="10.000", amount="125.00")
+    body = await _cash_body(medicine_id, quantity="10", amount="125.00")
     body["customer_id"] = customer_id
 
     response = await _checkout(client, headers, body)
@@ -594,7 +624,7 @@ async def test_a_discount_above_the_group_cap_is_refused(owner_client) -> None:
     await seed_stock(batch_id, on_hand="100")
 
     methods = await payment_method_ids()
-    body = await _cart(medicine_id, quantity="10.000")
+    body = await _cart(medicine_id, quantity="10")
     body["customer_id"] = customer_id
     body["items"][0]["discount_percent"] = "15.0000"
     body["payments"] = [{"payment_method_id": methods["cash"], "amount": "125.00"}]
@@ -619,7 +649,7 @@ async def test_a_card_payment_needs_a_reference(owner_client) -> None:
     await seed_stock(batch_id, on_hand="100")
 
     methods = await payment_method_ids()
-    body = await _cart(medicine_id, quantity="10.000")
+    body = await _cart(medicine_id, quantity="10")
     body["payments"] = [{"payment_method_id": methods["card"], "amount": "125.00"}]
 
     response = await _checkout(client, headers, body)
@@ -637,7 +667,7 @@ async def test_a_store_credit_tender_needs_a_customer(owner_client) -> None:
     await seed_stock(batch_id, on_hand="100")
 
     methods = await payment_method_ids()
-    body = await _cart(medicine_id, quantity="10.000")
+    body = await _cart(medicine_id, quantity="10")
     body["payments"] = [
         {"payment_method_id": methods["store_credit"], "amount": "125.00"}
     ]
@@ -659,7 +689,7 @@ async def test_store_credit_beyond_the_balance_is_refused(owner_client) -> None:
     await seed_stock(batch_id, on_hand="100")
 
     methods = await payment_method_ids()
-    body = await _cart(medicine_id, quantity="10.000")
+    body = await _cart(medicine_id, quantity="10")
     body["customer_id"] = customer_id
     body["payments"] = [
         {"payment_method_id": methods["store_credit"], "amount": "125.00"}
@@ -680,7 +710,7 @@ async def test_a_cash_sale_needs_an_open_register_session(owner_client) -> None:
     await seed_stock(batch_id, on_hand="100")
 
     methods = await payment_method_ids()
-    body = await _cart(medicine_id, quantity="10.000")
+    body = await _cart(medicine_id, quantity="10")
     body["payments"] = [{"payment_method_id": methods["cash"], "amount": "125.00"}]
 
     before = await _count_sales()
@@ -700,7 +730,7 @@ async def test_a_cash_sale_posts_a_cash_movement(owner_client) -> None:
     await seed_stock(batch_id, on_hand="100")
 
     methods = await payment_method_ids()
-    body = await _cart(medicine_id, quantity="10.000")
+    body = await _cart(medicine_id, quantity="10")
     body["cash_register_session_id"] = await open_register_session(
         staff_member_id=str(await _owner_id())
     )
@@ -750,7 +780,7 @@ async def test_a_failure_in_the_last_step_leaves_zero_rows(owner_client) -> None
 
     # A card payment with no reference fails in the payment step — after
     # the cart has been priced and the sale number allocated.
-    body = await _cart(medicine_id, quantity="10.000")
+    body = await _cart(medicine_id, quantity="10")
     body["payments"] = [{"payment_method_id": methods["card"], "amount": "125.00"}]
 
     sales_before = await _count_sales()

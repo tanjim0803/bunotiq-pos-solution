@@ -43,7 +43,7 @@ them is out of scope.
 | Layer | State |
 |---|---|
 | `frontend/` | **Wired against the API.** 62 pages, design system, every screen reading the server's answer. 209 tests. The catalogue holds **1424 keys** in two locales. |
-| `backend/` | **Built.** 201 live endpoints, FastAPI, async SQLAlchemy, Alembic at head `0018`, PostgreSQL 16. |
+| `backend/` | **Built.** 201 live endpoints, FastAPI, async SQLAlchemy, Alembic at head `0019`, PostgreSQL 16. |
 | Database | **Contract figures:** 72 tables, 993 columns, 174 foreign keys, 70 permissions in 15 groups. (The live database holds 74 tables · 998 columns — see §4.) Migrations run and round-trip against PostgreSQL. |
 | Auth | Opaque server-side sessions, Argon2id, server-enforced RBAC on every route, CSRF, device approval, 2FA. |
 | Tests | 1108 backend tests, 209 frontend tests. |
@@ -200,7 +200,7 @@ bunotiq-pos-solution/
 > quotation tables came with the Phase 9 Wave 5 migration `0015`, the
 > two notification tables came with the Phase 9 Wave 6 migration `0016`,
 > and `bank_accounts` and `appearance_settings` came with the Phase 9
-> Wave 7 migration `0018`. The **live** schema at head `0018` carries
+> Wave 7 migration `0018`. The **live** schema at head `0019` carries
 > **74 tables · 998 columns · 174 foreign keys** — the two beyond the
 > **contract's** 72 tables · 993 columns · 174 foreign keys are
 > `audit_chain_state`, an internal table from migration `0011`, and
@@ -222,7 +222,8 @@ bunotiq-pos-solution/
 
 ### Money, time and identity
 
-- Money is `NUMERIC(14,2)`. Rates `NUMERIC(7,4)`. Quantities `NUMERIC(14,3)`.
+- Money is `NUMERIC(14,2)`. Rates `NUMERIC(7,4)`. Quantities `INTEGER` —
+  whole units only, never fractional.
   **Never float, in the database, in Python, or in TypeScript.**
 - Timestamps are `TIMESTAMPTZ` in UTC. Business dates are `DATE` in
   `Asia/Dhaka`.
@@ -1403,7 +1404,7 @@ same batch cannot deadlock, and cannot both read the same "before" figure.
 
 **The direction of an adjustment comes from its type, not from the sign of
 the number on the wire.** A client asking for a subtraction of 2 sends
-`quantity: 2.000` and `adjustment_type: "subtraction"`; the signed delta
+`quantity: 2` and `adjustment_type: "subtraction"`; the signed delta
 the ledger carries is computed server-side. `addition` and `restock`
 increase, `subtraction`, `expiry` and `damage` decrease, and a subtraction
 that would drive the shelf negative is **refused** with a message naming the
@@ -1514,7 +1515,7 @@ a shop that did not exist.
 
 **The schema.** Migration `0016_notifications` creates two tables —
 `notifications` (14 columns) and `notification_recipients` (7 columns).
-The live schema at head `0018` is
+The live schema at head `0019` is
 **74 tables · 998 columns · 174 foreign keys · 70 permissions in 15 groups ·
 19 number sequences · 5 roles · 6 customer groups**. The two tables beyond
 the contract's 72 are `audit_chain_state` and `alembic_version`.
@@ -1566,7 +1567,7 @@ the server's answer.
 
 **The schema.** Migration `0018_bank_and_appearance` creates two tables —
 `bank_accounts` (11 columns) and `appearance_settings` (4 columns). The live
-schema at head `0018` is
+schema at head `0019` is
 **74 tables · 998 columns · 174 foreign keys · 70 permissions in 15 groups ·
 19 number sequences · 5 roles · 6 customer groups**. The two tables beyond
 the contract's 72 are `audit_chain_state` and `alembic_version`.

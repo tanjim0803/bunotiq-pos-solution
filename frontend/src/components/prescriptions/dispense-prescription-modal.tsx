@@ -227,8 +227,9 @@ const DispenseForm = forwardRef<
                   <div className="w-[112px]">
                     <TextField
                       label={t("prescriptions.dispenseModal.quantity")}
-                      type="text"
-                      inputMode="decimal"
+                      type="number"
+                      step="1"
+                      min="0"
                       value={quantities[item.id] ?? String(remaining)}
                       onChange={(event) =>
                         setQuantities((current) => ({

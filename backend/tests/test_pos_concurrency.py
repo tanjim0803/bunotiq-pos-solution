@@ -113,21 +113,21 @@ async def test_two_terminals_cannot_both_sell_the_last_unit(owner) -> None:
     medicine_id = await seed_medicine(selling_price="12.50")
     batch_id = await seed_batch(medicine_id)
     # Exactly one unit on the shelf.
-    await seed_stock(batch_id, on_hand="1.000")
+    await seed_stock(batch_id, on_hand="1")
 
     actor_id = owner["staff_member_id"]
     key_a = str(uuid.uuid4())
     key_b = str(uuid.uuid4())
     request_a = await _sale_request(
         medicine_id,
-        quantity="1.000",
+        quantity="1",
         batch_id=batch_id,
         cash="12.50",
         actor_id=actor_id,
     )
     request_b = await _sale_request(
         medicine_id,
-        quantity="1.000",
+        quantity="1",
         batch_id=batch_id,
         cash="12.50",
         actor_id=actor_id,
@@ -157,7 +157,7 @@ async def test_two_terminals_cannot_both_sell_the_last_unit(owner) -> None:
 
     # One sale was written, and the shelf is empty — not negative.
     assert await _sale_count() == before + 1
-    assert await _available(batch_id) == Decimal("0.000")
+    assert await _available(batch_id) == Decimal("0")
 
 
 @pytest.mark.asyncio
@@ -171,21 +171,21 @@ async def test_a_terminal_that_waits_for_the_lock_sees_the_new_quantity(owner) -
     medicine_id = await seed_medicine(selling_price="12.50")
     batch_id = await seed_batch(medicine_id)
     # Three units, and two terminals each want two.
-    await seed_stock(batch_id, on_hand="3.000")
+    await seed_stock(batch_id, on_hand="3")
 
     actor_id = owner["staff_member_id"]
     key_a = str(uuid.uuid4())
     key_b = str(uuid.uuid4())
     request_a = await _sale_request(
         medicine_id,
-        quantity="2.000",
+        quantity="2",
         batch_id=batch_id,
         cash="25.00",
         actor_id=actor_id,
     )
     request_b = await _sale_request(
         medicine_id,
-        quantity="2.000",
+        quantity="2",
         batch_id=batch_id,
         cash="25.00",
         actor_id=actor_id,
@@ -210,7 +210,7 @@ async def test_a_terminal_that_waits_for_the_lock_sees_the_new_quantity(owner) -
 
     # One sale, and the one unit that was left.
     assert await _sale_count() == before + 1
-    assert await _available(batch_id) == Decimal("1.000")
+    assert await _available(batch_id) == Decimal("1")
 
 
 @pytest.mark.asyncio
@@ -223,21 +223,21 @@ async def test_two_terminals_can_both_sell_when_there_is_enough_stock(owner) -> 
     """
     medicine_id = await seed_medicine(selling_price="12.50")
     batch_id = await seed_batch(medicine_id)
-    await seed_stock(batch_id, on_hand="100.000")
+    await seed_stock(batch_id, on_hand="100")
 
     actor_id = owner["staff_member_id"]
     key_a = str(uuid.uuid4())
     key_b = str(uuid.uuid4())
     request_a = await _sale_request(
         medicine_id,
-        quantity="10.000",
+        quantity="10",
         batch_id=batch_id,
         cash="125.00",
         actor_id=actor_id,
     )
     request_b = await _sale_request(
         medicine_id,
-        quantity="10.000",
+        quantity="10",
         batch_id=batch_id,
         cash="125.00",
         actor_id=actor_id,
@@ -257,7 +257,7 @@ async def test_two_terminals_can_both_sell_when_there_is_enough_stock(owner) -> 
     assert not failures, f"both terminals should succeed: {failures}"
 
     assert await _sale_count() == before + 2
-    assert await _available(batch_id) == Decimal("80.000")
+    assert await _available(batch_id) == Decimal("80")
 
 
 @pytest.mark.asyncio
@@ -274,22 +274,22 @@ async def test_two_terminals_selling_different_batches_do_not_block_each_other(
     medicine_b = await seed_medicine(selling_price="20.00")
     batch_a = await seed_batch(medicine_a)
     batch_b = await seed_batch(medicine_b)
-    await seed_stock(batch_a, on_hand="100.000")
-    await seed_stock(batch_b, on_hand="100.000")
+    await seed_stock(batch_a, on_hand="100")
+    await seed_stock(batch_b, on_hand="100")
 
     actor_id = owner["staff_member_id"]
     key_a = str(uuid.uuid4())
     key_b = str(uuid.uuid4())
     request_a = await _sale_request(
         medicine_a,
-        quantity="10.000",
+        quantity="10",
         batch_id=batch_a,
         cash="125.00",
         actor_id=actor_id,
     )
     request_b = await _sale_request(
         medicine_b,
-        quantity="10.000",
+        quantity="10",
         batch_id=batch_b,
         cash="200.00",
         actor_id=actor_id,
@@ -309,8 +309,8 @@ async def test_two_terminals_selling_different_batches_do_not_block_each_other(
     assert not failures, f"both terminals should succeed: {failures}"
 
     assert await _sale_count() == before + 2
-    assert await _available(batch_a) == Decimal("90.000")
-    assert await _available(batch_b) == Decimal("90.000")
+    assert await _available(batch_a) == Decimal("90")
+    assert await _available(batch_b) == Decimal("90")
 
 
 @pytest.mark.asyncio
@@ -326,21 +326,21 @@ async def test_a_refused_concurrent_checkout_writes_nothing(owner) -> None:
 
     medicine_id = await seed_medicine(selling_price="12.50")
     batch_id = await seed_batch(medicine_id)
-    await seed_stock(batch_id, on_hand="1.000")
+    await seed_stock(batch_id, on_hand="1")
 
     actor_id = owner["staff_member_id"]
     key_a = str(uuid.uuid4())
     key_b = str(uuid.uuid4())
     request_a = await _sale_request(
         medicine_id,
-        quantity="1.000",
+        quantity="1",
         batch_id=batch_id,
         cash="12.50",
         actor_id=actor_id,
     )
     request_b = await _sale_request(
         medicine_id,
-        quantity="1.000",
+        quantity="1",
         batch_id=batch_id,
         cash="12.50",
         actor_id=actor_id,
